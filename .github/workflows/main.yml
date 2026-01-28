@@ -21,55 +21,50 @@ jobs:
           cache: gradle
 
       - name: Grant execute permission for Gradle wrapper
-        run: chmod +x cicd/gradlew
+        run: chmod +x gradlew
 
       - name: Clean build (compile + test)
-        working-directory: cicd
         run: ./gradlew clean build
 
       - name: Run Checkstyle
-        working-directory: cicd
         run: ./gradlew checkstyleMain checkstyleTest
 
       - name: Run SpotBugs
-        working-directory: cicd
         run: ./gradlew spotbugsMain
 
       - name: Generate JaCoCo report
-        working-directory: cicd
         run: ./gradlew jacocoTestReport
 
       - name: Generate Javadocs
-        working-directory: cicd
         run: ./gradlew javadoc
 
       - name: Upload test reports
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
-          path: cicd/build/test-results/test/
+          path: build/test-results/test/
 
       - name: Upload JaCoCo report
         uses: actions/upload-artifact@v4
         with:
           name: jacoco-report
-          path: cicd/build/reports/jacoco/test/html/
+          path: build/reports/jacoco/test/html/
 
       - name: Upload Javadocs
         uses: actions/upload-artifact@v4
         with:
           name: javadocs
-          path: cicd/build/docs/javadoc/
+          path: build/docs/javadoc/
 
       - name: Upload SpotBugs report
         uses: actions/upload-artifact@v4
         with:
           name: spotbugs-report
-          path: cicd/build/reports/spotbugs/main.html
+          path: build/reports/spotbugs/main.html
 
       - name: Upload bootJar
         uses: actions/upload-artifact@v4
         with:
           name: app-jar
-          path: cicd/build/libs/*.jar
+          path: build/libs/*.jar
 
