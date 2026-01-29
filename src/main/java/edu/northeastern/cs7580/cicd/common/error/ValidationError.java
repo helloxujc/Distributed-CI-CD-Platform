@@ -18,7 +18,9 @@ package edu.northeastern.cs7580.cicd.common.error;
  * <p>Callers should generally assert on {@code code} rather than exact message formatting.
  */
 public class ValidationError extends RuntimeException {
+
     private final String code;
+
     private final String message;
 
     /**

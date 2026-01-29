@@ -1,6 +1,5 @@
 package edu.northeastern.cs7580.cicd.pipeline;
 
-import edu.northeastern.cs7580.cicd.common.error.ValidationError;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -12,6 +11,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import edu.northeastern.cs7580.cicd.common.error.ValidationError;
 
 /**
  * Validates the {@code needs} relationships between jobs in a pipeline.
@@ -51,7 +52,7 @@ public class NeedsValidator {
     Map<String, JobView> jobsByName = jobs.stream()
         .collect(Collectors.toMap(JobView::name, j -> j));
 
-    for (JobView job : jobs){
+    for (JobView job : jobs) {
       List<String> needs = job.needs();
 
       if (needs == null) {
@@ -61,14 +62,14 @@ public class NeedsValidator {
         errors.add(new ValidationError("NEEDS_EMPTY", "Job '" +
             job.name() + "' has needs: [] but needs must be a non-empty list if present."));
       }
-      for (String need : needs){
+      for (String need : needs) {
         JobView dependencyJob = jobsByName.get(need);
-        if (dependencyJob == null){
+        if (dependencyJob == null) {
           errors.add(new ValidationError("NEEDS_UNDEFINED_JOB", "Job '" +
               job.name() + "' has needs on undefined job '" + need + "'."));
           continue;
         }
-        if (!dependencyJob.stage().equals(job.stage())){
+        if (!dependencyJob.stage().equals(job.stage())) {
           errors.add(new ValidationError(
               "NEEDS_CROSS_STAGE",
               "Job '" + job.name() + "' (stage '" + job.stage()
@@ -136,7 +137,9 @@ public class NeedsValidator {
     for (String node : graph.keySet()) {
       if (!visited.contains(node)) {
         Optional<List<String>> cycle = dfs(node, graph, visited, inStack, stack);
-        if (cycle.isPresent()) return cycle;
+        if (cycle.isPresent()) {
+          return cycle;
+        }
       }
     }
     return Optional.empty();
@@ -156,7 +159,9 @@ public class NeedsValidator {
     for (String next : graph.getOrDefault(node, List.of())) {
       if (!visited.contains(next)) {
         Optional<List<String>> cycle = dfs(next, graph, visited, inStack, stack);
-        if (cycle.isPresent()) return cycle;
+        if (cycle.isPresent()) {
+          return cycle;
+        }
       } else if (inStack.contains(next)) {
         return Optional.of(extractCycle(stack, next));
       }
