@@ -22,6 +22,15 @@ import picocli.CommandLine.Command;
 public class CicdCli {
 
   /**
+   * Creates a new CLI entry point.
+   *
+   * <p>This constructor is intentionally empty.
+   */
+  public CicdCli() {
+    // Default constructor.
+  }
+
+  /**
    * Application entry point.
    *
    * <p>Delegates command-line argument parsing and execution to Picocli and
