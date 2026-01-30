@@ -1,5 +1,6 @@
 package edu.northeastern.cs7580.cicd.pipeline.services;
 
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
@@ -203,18 +204,26 @@ public class PipelineValidationService {
   public Pipeline validateFile(Path filePath, boolean checkUniqueness) {
     log.info("Validating pipeline file: {}", filePath);
 
+    ValidationErrorCollector errorCollector = new ValidationErrorCollector(filePath);
+
     try {
       Map<String, Object> yamlData = parseYaml(filePath);
 
-      yamlValidator.validateBasicStructure(filePath, yamlData);
+      if (errorCollector.hasErrors()) {
+        errorCollector.throwIfHasErrors();
+      }
 
-      Pipeline pipeline = buildPipelineModel(filePath, yamlData);
+      yamlValidator.validateBasicStructure(filePath, yamlData, errorCollector);
 
-      stageValidator.validateStages(filePath, pipeline);
+      Pipeline pipeline = buildPipelineModel(filePath, yamlData, errorCollector);
 
-      jobValidator.validateJobs(filePath, pipeline);
+      stageValidator.validateStages(filePath, pipeline, errorCollector);
 
-      needValidator.validateNeeds(filePath, pipeline);
+      jobValidator.validateJobs(filePath, pipeline, errorCollector);
+
+      needValidator.validateNeeds(filePath, pipeline, errorCollector);
+
+      errorCollector.throwIfHasErrors();
 
       log.info("Pipeline '{}' validated successfully", pipeline.getPipeline().getName());
       return pipeline;
@@ -222,7 +231,9 @@ public class PipelineValidationService {
     } catch (ValidationException e) {
       throw e;
     } catch (Exception e) {
-      log.error("Validation failed", e);
+      log.error("Unexpected validation error", e);
+      errorCollector.addError("Unexpected error: " + e.getMessage());
+      errorCollector.throwIfHasErrors();
       throw new ValidationException(filePath + ":0:0: ERROR, " + e.getMessage());
     }
   }

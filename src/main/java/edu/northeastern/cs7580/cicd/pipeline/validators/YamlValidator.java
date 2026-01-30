@@ -1,5 +1,6 @@
 package edu.northeastern.cs7580.cicd.pipeline.validators;
 
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
 import edu.northeastern.cs7580.cicd.pipeline.entities.PipelineMetadata;
@@ -141,57 +142,45 @@ public class YamlValidator {
    * @see Pipeline
    * @see PipelineMetadata
    */
-  public void validateBasicStructure(Path filePath, Map<String, Object> yamlData) {
+  public void validateBasicStructure(
+      Path filePath,
+      Map<String, Object> yamlData,
+      ValidationErrorCollector errorCollector) {
+
+    // Check for pipeline section
     if (!yamlData.containsKey("pipeline")) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, Missing required 'pipeline' section"
-      );
+      errorCollector.addError(1, 0, "Missing required 'pipeline' section");
+      return;
     }
 
     Object pipelineObj = yamlData.get("pipeline");
     if (!(pipelineObj instanceof Map)) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, 'pipeline' must be a map/object"
-      );
+      errorCollector.addError(1, 0,
+          "'pipeline' must be a map/object");
+      return;
     }
 
     Map<String, Object> pipeline = (Map<String, Object>) pipelineObj;
 
+    // Check pipeline.name
     if (!pipeline.containsKey("name")) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, Missing required 'pipeline.name'"
-      );
+      errorCollector.addError(2, 0, "Missing required 'pipeline.name' field");
+    } else {
+      Object nameObj = pipeline.get("name");
+      if (!(nameObj instanceof String)) {
+        errorCollector.addError(2, 2,
+            "Wrong type for 'pipeline.name'. Expected String, got " +
+                nameObj.getClass().getSimpleName());
+      }
     }
 
-    Object nameObj = pipeline.get("name");
-    if (nameObj == null) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, wrong type of value given for "
-              + "pipeline.name. Expected String, given null"
-      );
-    }
-    if (!(nameObj instanceof String)) {
-      throw new ValidationException(
-          String.format(
-              "%s:0:0: ERROR, wrong type of value given for pipeline.name. "
-                  + "Expected String, given %s",
-              filePath,
-              nameObj.getClass().getSimpleName()
-          )
-      );
-    }
-
+    // Check pipeline.description (optional, but if present must be String)
     if (pipeline.containsKey("description")) {
       Object descObj = pipeline.get("description");
       if (!(descObj instanceof String)) {
-        throw new ValidationException(
-            String.format(
-                "%s:0:0: ERROR, wrong type of value given for "
-                    + "pipeline.description. Expected String, given %s",
-                filePath,
-                descObj.getClass().getSimpleName()
-            )
-        );
+        errorCollector.addError(3, 2,
+            "Wrong type for 'pipeline.description'. Expected String, got " +
+                descObj.getClass().getSimpleName());
       }
     }
   }
