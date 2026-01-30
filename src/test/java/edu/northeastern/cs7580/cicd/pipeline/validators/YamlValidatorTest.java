@@ -1,4 +1,4 @@
-package edu.northeastern.cs7580.cicd.validators;
+package edu.northeastern.cs7580.cicd.pipeline.validators;
 
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -9,7 +9,8 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import edu.northeastern.cs7580.cicd.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipeline.validators.YamlValidator;
 
 class YamlValidatorTest {
 
