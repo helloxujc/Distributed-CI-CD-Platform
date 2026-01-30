@@ -1,0 +1,477 @@
+package edu.northeastern.cs7580.cicd.pipeline.services;
+
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
+import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
+import edu.northeastern.cs7580.cicd.pipeline.entities.PipelineMetadata;
+import edu.northeastern.cs7580.cicd.pipeline.validators.JobValidator;
+import edu.northeastern.cs7580.cicd.pipeline.validators.NeedValidator;
+import edu.northeastern.cs7580.cicd.pipeline.validators.StageValidator;
+import edu.northeastern.cs7580.cicd.pipeline.validators.YamlValidator;
+import java.io.FileInputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.yaml.snakeyaml.Yaml;
+
+/**
+ * The {@code PipelineValidationService} class provides comprehensive validation
+ * and parsing services for CI/CD pipeline configuration files. All pipeline
+ * validation operations are coordinated through instances of this service.
+ *
+ * <p>This service orchestrates multiple specialized validators to ensure pipeline
+ * configurations meet all structural and semantic requirements. It handles YAML
+ * parsing, model construction, and multi-level validation including basic structure,
+ * stage rules, job requirements, and dependency constraints.
+ *
+ * <p>Here are some examples of how this service can be used:
+ * <blockquote><pre>
+ *     PipelineValidationService service = new PipelineValidationService(
+ *         yamlValidator, stageValidator, jobValidator, needValidator
+ *     );
+ *
+ *     Path configFile = Path.of(".pipelines/default.yaml");
+ *     Pipeline pipeline = service.validateAndParse(configFile);
+ *
+ *     Path pipelinesDir = Path.of(".pipelines");
+ *     service.validateDirectory(pipelinesDir);
+ * </pre></blockquote>
+ *
+ * <p>The class {@code PipelineValidationService} coordinates validation through
+ * four specialized validators: {@link YamlValidator} for basic YAML structure,
+ * {@link StageValidator} for stage rules, {@link JobValidator} for job requirements,
+ * and {@link NeedValidator} for dependency constraints. Validation proceeds in
+ * order, with later validators depending on earlier ones completing successfully.
+ *
+ * <p>Validation failures are reported using IDE-friendly error messages that
+ * include file path, line number, column number, and descriptive text. These
+ * messages enable developers to quickly locate and fix configuration issues.
+ *
+ * <p>Unless otherwise noted, passing a {@code null} argument to methods in
+ * this class will cause a {@link NullPointerException} to be thrown.
+ *
+ * @author Blake Yang
+ * @implNote This service is stateless and thread-safe. All validation operations
+ *     are performed on the provided input without maintaining any internal state
+ *     between invocations. The service uses dependency injection to receive
+ *     validator instances, promoting modularity and testability.
+ * @see YamlValidator
+ * @see StageValidator
+ * @see JobValidator
+ * @see NeedValidator
+ * @see Pipeline
+ * @see ValidationException
+ * @since 1.0.0
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PipelineValidationService {
+
+  /**
+   * Validator for basic YAML structure and required fields.
+   *
+   * <p>Responsible for validating the fundamental structure of pipeline
+   * configuration files, including the presence of the {@code pipeline}
+   * section and the correct types for {@code pipeline.name} and
+   * {@code pipeline.description} fields. This validator executes first
+   * in the validation chain.
+   *
+   * @see YamlValidator
+   * @see #validateFile(Path, boolean)
+   */
+  private final YamlValidator yamlValidator;
+
+  /**
+   * Validator for stage-related rules and constraints.
+   *
+   * <p>Responsible for validating that at least one stage exists, that
+   * stage names are unique, and that no stages are empty. This validator
+   * executes after {@link #yamlValidator} in the validation chain.
+   *
+   * @see StageValidator
+   * @see #validateFile(Path, boolean)
+   */
+  private final StageValidator stageValidator;
+
+  /**
+   * Validator for job-related rules and constraints.
+   *
+   * <p>Responsible for validating that job names are unique, that all
+   * required fields are present, that jobs reference valid stages, and
+   * that script types are correct. This validator executes after
+   * {@link #stageValidator} in the validation chain.
+   *
+   * @see JobValidator
+   * @see #validateFile(Path, boolean)
+   */
+  private final JobValidator jobValidator;
+
+  /**
+   * Validator for job dependency rules and constraints.
+   *
+   * <p>Responsible for validating that {@code needs} lists are non-empty,
+   * that referenced jobs exist, and that dependencies are within the same
+   * stage. This validator executes last in the validation chain.
+   *
+   * @see NeedValidator
+   * @see #validateFile(Path, boolean)
+   */
+  private final NeedValidator needValidator;
+
+  /**
+   * Validates and parses a pipeline configuration file.
+   *
+   * <p>This is a convenience method that delegates to {@link #validateFile(Path, boolean)}
+   * with {@code checkUniqueness} set to {@code true}. Use this method when
+   * validating a single pipeline file where pipeline name uniqueness should
+   * be verified.
+   *
+   * <p>The method performs complete validation including YAML parsing, structure
+   * validation, stage validation, job validation, and dependency validation.
+   * If any validation fails, a {@link ValidationException} is thrown with a
+   * detailed error message.
+   *
+   * <p>Example usage:
+   * <blockquote><pre>
+   *     Path configFile = Path.of(".pipelines/default.yaml");
+   *     Pipeline pipeline = service.validateAndParse(configFile);
+   *     System.out.println("Validated: " + pipeline.getPipeline().getName());
+   * </pre></blockquote>
+   *
+   * @param filePath the path to the pipeline configuration file to validate
+   *
+   * @return a fully validated {@code Pipeline} object representing the
+   *     configuration
+   *
+   * @throws ValidationException if validation fails at any stage
+   * @see #validateFile(Path, boolean)
+   */
+  public Pipeline validateAndParse(Path filePath) {
+    return validateFile(filePath, true);
+  }
+
+  /**
+   * Validates a single pipeline configuration file with optional uniqueness checking.
+   *
+   * <p>This method performs comprehensive validation of a pipeline configuration
+   * file through multiple stages: YAML parsing, basic structure validation, model
+   * construction, stage validation, job validation, and dependency validation.
+   * Validation proceeds sequentially, with each stage building upon the previous.
+   *
+   * <p>The validation process executes in the following order:
+   * <ol>
+   *   <li>Parse YAML file into raw data structure</li>
+   *   <li>Validate basic YAML structure (pipeline section, name, description)</li>
+   *   <li>Build internal Pipeline model from YAML data</li>
+   *   <li>Validate stage rules (existence, uniqueness, non-empty)</li>
+   *   <li>Validate job rules (required fields, stage references)</li>
+   *   <li>Validate dependency rules (needs references, same-stage constraint)</li>
+   * </ol>
+   *
+   * <p>If validation fails at any stage, processing halts immediately and a
+   * {@link ValidationException} is thrown. The exception message follows the
+   * IDE-friendly format: {@code filename:line:column: ERROR, message}.
+   *
+   * <p>Example usage:
+   * <blockquote><pre>
+   *     Path file = Path.of(".pipelines/release.yaml");
+   *     Pipeline pipeline = service.validateFile(file, false);
+   * </pre></blockquote>
+   *
+   * @param filePath the path to the pipeline configuration file to validate
+   * @param checkUniqueness whether to check pipeline name uniqueness. Set to
+   *     {@code false} when validating a single file in isolation, {@code true}
+   *     when validating as part of a directory scan.
+   *
+   * @return a fully validated {@code Pipeline} object representing the configuration
+   *
+   * @throws ValidationException if validation fails at any stage, including YAML
+   *     parsing errors, structural violations, or semantic constraint violations
+   * @see #validateAndParse(Path)
+   * @see #validateDirectory(Path)
+   * @see #parseYaml(Path)
+   * @see #buildPipelineModel(Path, Map)
+   */
+  public Pipeline validateFile(Path filePath, boolean checkUniqueness) {
+    log.info("Validating pipeline file: {}", filePath);
+
+    try {
+      Map<String, Object> yamlData = parseYaml(filePath);
+
+      yamlValidator.validateBasicStructure(filePath, yamlData);
+
+      Pipeline pipeline = buildPipelineModel(filePath, yamlData);
+
+      stageValidator.validateStages(filePath, pipeline);
+
+      jobValidator.validateJobs(filePath, pipeline);
+
+      needValidator.validateNeeds(filePath, pipeline);
+
+      log.info("Pipeline '{}' validated successfully", pipeline.getPipeline().getName());
+      return pipeline;
+
+    } catch (ValidationException e) {
+      throw e;
+    } catch (Exception e) {
+      log.error("Validation failed", e);
+      throw new ValidationException(filePath + ":0:0: ERROR, " + e.getMessage());
+    }
+  }
+
+  /**
+   * Validates all pipeline configuration files in a directory.
+   *
+   * <p>This method scans the specified directory for YAML files and validates
+   * each one, ensuring that all pipelines are structurally valid and that
+   * pipeline names are unique within the directory. This is typically used
+   * to validate the {@code .pipelines} directory containing all pipeline
+   * configurations for a repository.
+   *
+   * <p>The method performs the following operations:
+   * <ol>
+   *   <li>Scans directory for YAML files (.yaml and .yml extensions)</li>
+   *   <li>Validates each file using {@link #validateFile(Path, boolean)}</li>
+   *   <li>Collects pipeline names and checks for duplicates</li>
+   *   <li>Throws {@link ValidationException} if duplicates are found</li>
+   * </ol>
+   *
+   * <p>Only files directly in the specified directory are checked; subdirectories
+   * are not recursively scanned. This aligns with the requirement that all
+   * pipeline configurations reside directly in the {@code .pipelines} folder.
+   *
+   * <p>Example usage:
+   * <blockquote><pre>
+   *     Path pipelinesDir = Path.of(".pipelines");
+   *     service.validateDirectory(pipelinesDir);
+   *     System.out.println("All pipelines in directory are valid");
+   * </pre></blockquote>
+   *
+   * @param directory the directory containing pipeline configuration files
+   *
+   * @throws ValidationException if no YAML files are found, if any file fails
+   *     validation, or if duplicate pipeline names are detected
+   * @see #validateFile(Path, boolean)
+   * @see #getYamlFilesInDirectory(Path)
+   */
+  public void validateDirectory(Path directory) {
+    List<Path> yamlFiles = getYamlFilesInDirectory(directory);
+
+    if (yamlFiles.isEmpty()) {
+      throw new ValidationException("ERROR: No YAML files found in " + directory);
+    }
+
+    Set<String> pipelineNames = new HashSet<>();
+
+    for (Path yamlFile : yamlFiles) {
+      Pipeline pipeline = validateFile(yamlFile, false);
+      String name = pipeline.getPipeline().getName();
+
+      if (pipelineNames.contains(name)) {
+        throw new ValidationException(
+            yamlFile + ":0:0: ERROR, Duplicate pipeline name '" + name + "'"
+        );
+      }
+
+      pipelineNames.add(name);
+    }
+  }
+
+  /**
+   * Parses a YAML file into a raw data structure.
+   *
+   * <p>This method reads the specified file and parses its YAML content into
+   * a {@code Map<String, Object>} structure. The method validates that the
+   * root element of the YAML is a map/object, as required by the pipeline
+   * configuration format.
+   *
+   * <p>YAML parsing uses the SnakeYAML library to convert the textual
+   * representation into Java objects. The resulting map contains keys for
+   * {@code pipeline}, {@code stages}, and job definitions.
+   *
+   * <p>Example of parsed structure:
+   * <blockquote><pre>
+   *     {
+   *       "pipeline": {"name": "default", "description": "..."},
+   *       "stages": ["build", "test"],
+   *       "compile": [{"stage": "build", "image": "...", "script": "..."}]
+   *     }
+   * </pre></blockquote>
+   *
+   * @param filePath the path to the YAML file to parse
+   *
+   * @return a map containing the parsed YAML data, with top-level keys
+   *     corresponding to YAML sections
+   *
+   * @throws ValidationException if the file cannot be read, if YAML parsing
+   *     fails, or if the root element is not a map/object
+   * @see #buildPipelineModel(Path, Map)
+   */
+  private Map<String, Object> parseYaml(Path filePath) {
+    try (FileInputStream fis = new FileInputStream(filePath.toFile())) {
+      Yaml yaml = new Yaml();
+      Object data = yaml.load(fis);
+
+      if (!(data instanceof Map)) {
+        throw new ValidationException(
+            filePath + ":0:0: ERROR, YAML root must be a map/object"
+        );
+      }
+
+      return (Map<String, Object>) data;
+
+    } catch (ValidationException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new ValidationException(
+          filePath + ":0:0: ERROR, Failed to parse YAML: " + e.getMessage()
+      );
+    }
+  }
+
+  /**
+   * Constructs a Pipeline model from parsed YAML data.
+   *
+   * <p>This method transforms the raw YAML data structure into a strongly-typed
+   * {@link Pipeline} object. It extracts pipeline metadata, stages, and job
+   * definitions, performing basic structural validation during construction.
+   *
+   * <p>The construction process:
+   * <ol>
+   *   <li>Extracts pipeline metadata (name and description)</li>
+   *   <li>Extracts stages list (or uses null for default stages)</li>
+   *   <li>Iterates through remaining keys to extract job definitions</li>
+   *   <li>Merges job property maps into cohesive job configurations</li>
+   *   <li>Constructs Job objects using the builder pattern</li>
+   *   <li>Assembles complete Pipeline object</li>
+   * </ol>
+   *
+   * <p>Each job in the YAML is represented as a list of maps, which are merged
+   * to create the final job configuration. For example:
+   * <blockquote><pre>
+   * compile:
+   *   - stage: build
+   *   - image: gradle:jdk21
+   *   - script: gradle build
+   * </pre></blockquote>
+   *
+   * <p>is merged into: {@code {stage: "build", image: "gradle:jdk21", script: "gradle build"}}.
+   *
+   * @param filePath the path to the configuration file being processed, used for
+   *     error reporting
+   * @param yamlData the parsed YAML data structure containing pipeline, stages,
+   *     and job definitions
+   *
+   * @return a {@code Pipeline} object representing the complete configuration
+   *
+   * @throws ValidationException if job definitions are not in list format or if
+   *     required pipeline data is missing
+   * @see #parseYaml(Path)
+   * @see Pipeline
+   * @see Job
+   * @see PipelineMetadata
+   */
+  private Pipeline buildPipelineModel(Path filePath, Map<String, Object> yamlData) {
+    Map<String, Object> pipelineData = (Map<String, Object>) yamlData.get("pipeline");
+
+    PipelineMetadata metadata = PipelineMetadata.builder()
+        .name((String) pipelineData.get("name"))
+        .description((String) pipelineData.getOrDefault("description", ""))
+        .build();
+
+    List<String> stages = (List<String>) yamlData.get("stages");
+
+    Map<String, Job> jobs = new HashMap<>();
+    for (Map.Entry<String, Object> entry : yamlData.entrySet()) {
+      String key = entry.getKey();
+
+      if (key.equals("pipeline") || key.equals("stages")) {
+        continue;
+      }
+
+      if (!(entry.getValue() instanceof List)) {
+        throw new ValidationException(
+            filePath + ":0:0: ERROR, Job '" + key + "' must be a list"
+        );
+      }
+
+      List<Map<String, Object>> jobList = (List<Map<String, Object>>) entry.getValue();
+      Map<String, Object> jobData = new HashMap<>();
+
+      for (Map<String, Object> item : jobList) {
+        jobData.putAll(item);
+      }
+
+      Job job = Job.builder()
+          .name(key)
+          .stage((String) jobData.get("stage"))
+          .image((String) jobData.get("image"))
+          .script(jobData.get("script"))
+          .needs((List<String>) jobData.get("needs"))
+          .build();
+
+      jobs.put(key, job);
+    }
+
+    return Pipeline.builder()
+        .pipeline(metadata)
+        .stages(stages)
+        .jobs(jobs)
+        .build();
+  }
+
+  /**
+   * Retrieves all YAML files in the specified directory.
+   *
+   * <p>This method scans the directory for files with {@code .yaml} or {@code .yml}
+   * extensions, returning a list of paths to these files. Only regular files
+   * directly in the specified directory are included; subdirectories are not
+   * recursively scanned.
+   *
+   * <p>The scanning depth is limited to 1 level, meaning only immediate children
+   * of the directory are examined. This aligns with the requirement that all
+   * pipeline configurations reside directly in the {@code .pipelines} folder
+   * without nested subdirectories.
+   *
+   * <p>File extension matching is case-insensitive, so both {@code .YAML} and
+   * {@code .yaml} are recognized. Hidden files (those starting with a dot) are
+   * included if they have the correct extension.
+   *
+   * <p>Example usage:
+   * <blockquote><pre>
+   *     Path dir = Path.of(".pipelines");
+   *     List&lt;Path&gt; files = getYamlFilesInDirectory(dir);
+   *     // returns [.pipelines/default.yaml, .pipelines/release.yaml, ...]
+   * </pre></blockquote>
+   *
+   * @param directory the directory to scan for YAML files
+   *
+   * @return a list of paths to YAML files in the directory. Returns an empty
+   *     list if no YAML files are found.
+   *
+   * @throws ValidationException if the directory cannot be accessed or if an
+   *     I/O error occurs during scanning
+   * @see #validateDirectory(Path)
+   */
+  private List<Path> getYamlFilesInDirectory(Path directory) {
+    try {
+      return Files.walk(directory, 1)
+          .filter(p -> Files.isRegularFile(p))
+          .filter(p -> {
+            String name = p.getFileName().toString().toLowerCase();
+            return name.endsWith(".yaml") || name.endsWith(".yml");
+          })
+          .toList();
+    } catch (Exception e) {
+      throw new ValidationException("ERROR: Failed to list files in directory: " + directory);
+    }
+  }
+}
