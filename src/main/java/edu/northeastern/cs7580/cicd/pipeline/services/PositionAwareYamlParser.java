@@ -1,9 +1,15 @@
 package edu.northeastern.cs7580.cicd.pipeline.services;
 
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import lombok.Getter;
+import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.composer.Composer;
 import org.yaml.snakeyaml.nodes.*;
+import org.yaml.snakeyaml.parser.Parser;
 import org.yaml.snakeyaml.parser.ParserImpl;
+import org.yaml.snakeyaml.scanner.Scanner;
+import org.yaml.snakeyaml.scanner.ScannerImpl;
 import org.yaml.snakeyaml.reader.StreamReader;
 import org.yaml.snakeyaml.resolver.Resolver;
 
@@ -49,8 +55,12 @@ public class PositionAwareYamlParser {
    */
   public Map<String, Object> parse(Path filePath) throws IOException {
     try (FileInputStream fis = new FileInputStream(filePath.toFile())) {
-      StreamReader reader = new StreamReader(fis);
-      Composer composer = new Composer(new ParserImpl(reader), new Resolver());
+      StreamReader reader = new StreamReader(new InputStreamReader(fis, StandardCharsets.UTF_8));
+      LoaderOptions loaderOptions = new LoaderOptions();
+      Scanner scanner = new ScannerImpl(reader, loaderOptions);
+      Parser parser = new ParserImpl(scanner);
+      Composer composer = new Composer(parser, new Resolver(), loaderOptions);
+
 
       Node rootNode = composer.getSingleNode();
 
