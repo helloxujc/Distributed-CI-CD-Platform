@@ -46,8 +46,8 @@ public class VerifyCommand implements Runnable {
    * Runs the verify subcommand.
    *
    * <p>This implementation resolves the input path and prints a placeholder result.
-   * Later tasks add repository root checks, path policy enforcement, YAML parsing, and
-   * structured error reporting.
+   * Later tasks add repository root checks, path policy enforcement, YAML parsing, and structured
+   * error reporting.
    */
   @Override
   public void run() {

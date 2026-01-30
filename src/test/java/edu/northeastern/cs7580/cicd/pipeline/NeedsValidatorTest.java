@@ -1,14 +1,14 @@
 package edu.northeastern.cs7580.cicd.pipeline;
 
-import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
-
-import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.northeastern.cs7580.cicd.common.error.ValidationError;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+
 
 class NeedsValidatorTest {
 
