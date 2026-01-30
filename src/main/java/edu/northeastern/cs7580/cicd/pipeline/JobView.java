@@ -10,7 +10,8 @@ package edu.northeastern.cs7580.cicd.pipeline;
  * <ul>
  *   <li>{@link #name()} must be unique across the pipeline.</li>
  *   <li>{@link #stage()} must be non-null.</li>
- *   <li>{@link #needs()} returns {@code null} if the {@code needs} key was not present in YAML.</li>
+ *   <li>{@link #needs()} returns {@code null} if the {@code needs} key was not present in YAML.
+ *   </li>
  *   <li>{@link #needs()} returns an empty list if YAML contained {@code needs: []}.</li>
  * </ul>
  */

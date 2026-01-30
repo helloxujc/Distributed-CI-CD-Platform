@@ -5,8 +5,10 @@ package edu.northeastern.cs7580.cicd.common.error;
  *
  * <p>This error carries:
  * <ul>
- *   <li>a stable machine-readable {@link #getCode() code} (recommended for tests and programmatic handling),</li>
- *   <li>a human-readable {@link #getMessage() message} (not intended to be stable across refactors).</li>
+ *   <li>a stable machine-readable {@link #getCode() code} (recommended for tests and programmatic
+ *   handling),</li>
+ *   <li>a human-readable {@link #getMessage() message} (not intended to be stable across
+ *   refactors).</li>
  * </ul>
  *
  * <p>Although this class extends {@link RuntimeException}, it can be used either:
@@ -19,37 +21,39 @@ package edu.northeastern.cs7580.cicd.common.error;
  */
 public class ValidationError extends RuntimeException {
 
-    private final String code;
+  private final String code;
 
-    private final String message;
+  private final String message;
 
-    /**
-     * Creates a new validation error.
-     *
-     * @param code stable identifier for the validation rule violated (e.g., {@code NEEDS_EMPTY})
-     * @param message human-readable details about the error
-     */
-    public ValidationError(String code, String message) {
-        super(message);
-        this.code = code;
-        this.message = message;
-    }
+  /**
+   * Creates a new validation error.
+   *
+   * @param code    stable identifier for the validation rule violated (e.g., {@code NEEDS_EMPTY})
+   * @param message human-readable details about the error
+   */
+  public ValidationError(String code, String message) {
+    super(message);
+    this.code = code;
+    this.message = message;
+  }
 
-    /**
-     * Returns the stable error code.
-     * @return the error code
-     */
-    public String getCode() {
-        return code;
-    }
+  /**
+   * Returns the stable error code.
+   *
+   * @return the error code
+   */
+  public String getCode() {
+    return code;
+  }
 
-    /**
-     * Returns the human-readable error message.
-     * @return the error message
-     */
-    @Override
-    public String getMessage() {
-        return message;
-    }
+  /**
+   * Returns the human-readable error message.
+   *
+   * @return the error message
+   */
+  @Override
+  public String getMessage() {
+    return message;
+  }
 
 }

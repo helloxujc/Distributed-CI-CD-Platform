@@ -1,5 +1,6 @@
 package edu.northeastern.cs7580.cicd.pipeline;
 
+import edu.northeastern.cs7580.cicd.common.error.ValidationError;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -11,8 +12,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-
-import edu.northeastern.cs7580.cicd.common.error.ValidationError;
 
 /**
  * Validates the {@code needs} relationships between jobs in a pipeline.
@@ -44,8 +43,8 @@ public class NeedsValidator {
    *
    * @param jobs jobs to validate; job names are expected to be unique
    * @return list of validation errors; empty if no issues are found
-   * @throws IllegalStateException if duplicate job names exist
-   * (due to {@code Collectors.toMap} duplicate keys)
+   * @throws IllegalStateException if duplicate job names exist (due to {@code Collectors.toMap}
+   *                               duplicate keys)
    */
   public List<ValidationError> validateNeeds(List<JobView> jobs) {
     List<ValidationError> errors = new ArrayList<>();
@@ -59,21 +58,32 @@ public class NeedsValidator {
         continue;
       }
       if (needs.isEmpty()) {
-        errors.add(new ValidationError("NEEDS_EMPTY", "Job '" +
-            job.name() + "' has needs: [] but needs must be a non-empty list if present."));
+        errors.add(new ValidationError("NEEDS_EMPTY", "Job '"
+            + job.name()
+            + "' has needs: [] but needs must be a non-empty list if present."));
       }
       for (String need : needs) {
         JobView dependencyJob = jobsByName.get(need);
         if (dependencyJob == null) {
-          errors.add(new ValidationError("NEEDS_UNDEFINED_JOB", "Job '" +
-              job.name() + "' has needs on undefined job '" + need + "'."));
+          errors.add(new ValidationError("NEEDS_UNDEFINED_JOB", "Job '"
+              + job.name()
+              + "' has needs on undefined job '"
+              + need
+              + "'."
+          ));
           continue;
         }
         if (!dependencyJob.stage().equals(job.stage())) {
           errors.add(new ValidationError(
               "NEEDS_CROSS_STAGE",
-              "Job '" + job.name() + "' (stage '" + job.stage()
-                  + "') needs job '" + dependencyJob.name() + "' (stage '" + dependencyJob.stage()
+              "Job '"
+                  + job.name()
+                  + "' (stage '"
+                  + job.stage()
+                  + "') needs job '"
+                  + dependencyJob.name()
+                  + "' (stage '"
+                  + dependencyJob.stage()
                   + "'), but needs must stay within the same stage."
           ));
         }
@@ -109,7 +119,10 @@ public class NeedsValidator {
         String path = String.join(" -> ", cycle.get());
         errors.add(new ValidationError(
             "NEEDS_CYCLE",
-            "Cycle detected in stage '" + stage + "': " + path
+            "Cycle detected in stage '"
+                + stage
+                + "': "
+                + path
         ));
       }
     }
@@ -125,8 +138,8 @@ public class NeedsValidator {
    * that node again (e.g., {@code [J1, J2, J3, J1]}).
    *
    * @param graph adjacency list of a directed graph
-   * @return an {@link Optional} containing a cycle path if a cycle exists;
-   * otherwise {@link Optional#empty()}
+   * @return an {@link Optional} containing a cycle path if a cycle exists; otherwise
+   *         {@link Optional#empty()}
    */
 
   private Optional<List<String>> detectCyclePath(Map<String, List<String>> graph) {

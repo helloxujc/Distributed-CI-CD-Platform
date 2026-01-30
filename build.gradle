@@ -56,7 +56,7 @@ javadoc {
 
 checkstyle {
 	toolVersion = "10.12.5"
-	configFile = file("config/checkstyle/checkstyle.xml")
+	configFile = file("config/checkstyle/google_checks.xml")
 	ignoreFailures = false
 }
 
