@@ -8,6 +8,13 @@ public class DefaultPathResolver {
   private static final String DEFAULT_PATH = ".pipelines/pipeline.yaml";
 
   /**
+   * Creates a new default path resolver.
+   */
+  public DefaultPathResolver() {
+    // Default constructor.
+  }
+
+  /**
    * Resolves the path to verify.
    *
    * @param userProvidedPath repo-relative path provided by the user; may be null or blank
