@@ -86,7 +86,7 @@ import org.springframework.stereotype.Component;
  * <p>Unless otherwise noted, passing a {@code null} argument to methods in
  * this class will cause a {@link NullPointerException} to be thrown.
  *
- * @author Blake Yang
+ * @author Lelin Zheng, Blake Yang
  * @implNote This validator is stateless and can be safely used concurrently.
  *     Jobs without dependencies ({@code needs} is {@code null}) are skipped
  *     during validation. The same-stage constraint ensures that dependencies
@@ -99,7 +99,7 @@ import org.springframework.stereotype.Component;
  * @see Job
  * @see Job#getNeeds()
  * @see ValidationException
- * @since 1.0.0
+ * @since 0.1.0
  */
 @Component
 public class NeedValidator {

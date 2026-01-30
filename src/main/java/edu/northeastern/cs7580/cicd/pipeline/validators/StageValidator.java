@@ -97,7 +97,7 @@ import org.springframework.stereotype.Component;
  * @see Pipeline
  * @see Pipeline#getStagesOrDefault()
  * @see ValidationException
- * @since 1.0.0
+ * @since 0.1.0
  */
 @Component
 public class StageValidator {

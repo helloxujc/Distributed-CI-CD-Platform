@@ -66,7 +66,7 @@ import lombok.Data;
  *     and (4) job dependencies form a valid directed acyclic graph within each stage.
  * @see PipelineMetadata
  * @see Job
- * @since 1.0.0
+ * @since 0.1.0
  */
 @Data
 @Builder

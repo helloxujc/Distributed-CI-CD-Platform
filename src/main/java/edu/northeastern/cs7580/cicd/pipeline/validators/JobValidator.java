@@ -44,7 +44,7 @@ import org.springframework.stereotype.Component;
  * <p>Unless otherwise noted, passing a {@code null} argument to methods in
  * this class will cause a {@link NullPointerException} to be thrown.
  *
- * @author Blake Yang
+ * @author Lelin Zheng, Blake Yang
  * @implNote This validator is stateless and can be safely used concurrently.
  *     The duplicate job name check provides defensive programming against
  *     future changes to YAML parsing, though current YAML and Map semantics
@@ -54,7 +54,7 @@ import org.springframework.stereotype.Component;
  * @see Pipeline
  * @see Job
  * @see ValidationException
- * @since 1.0.0
+ * @since 0.1.0
  */
 @Component
 public class JobValidator {

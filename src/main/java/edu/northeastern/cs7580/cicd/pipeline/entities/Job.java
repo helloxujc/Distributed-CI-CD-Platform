@@ -49,14 +49,14 @@ import lombok.Data;
  * <p>Unless otherwise noted, passing a {@code null} value to required
  * fields will result in validation errors during pipeline execution.
  *
- * @author Blake Yang
+ * @author Lelin Zheng, Blake Yang
  * @implNote Jobs are validated to ensure all required fields are present
  *     and that referenced dependencies exist within the same stage.
  *     The {@link #script} field accepts both String and List types for
  *     flexibility in YAML configuration.
  * @see Pipeline
  * @see PipelineMetadata
- * @since 1.0.0
+ * @since 0.1.0
  */
 @Data
 @Builder

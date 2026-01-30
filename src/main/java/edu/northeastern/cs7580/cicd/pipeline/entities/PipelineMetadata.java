@@ -43,7 +43,7 @@ import lombok.Data;
  *     within a repository. Two pipelines with the same name in different
  *     configuration files will result in a validation error.
  * @see Pipeline
- * @since 1.0.0
+ * @since 0.1.0
  */
 @Data
 @Builder
