@@ -6,22 +6,38 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
+import edu.northeastern.cs7580.cicd.pipeline.validators.JobValidator;
+import edu.northeastern.cs7580.cicd.pipeline.validators.NeedValidator;
+import edu.northeastern.cs7580.cicd.pipeline.validators.StageValidator;
+import edu.northeastern.cs7580.cicd.pipeline.validators.YamlValidator;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
 class PipelineValidationServiceTest {
 
-  @Autowired
   private PipelineValidationService validationService;
+
+  @BeforeEach
+  void setUp() {
+    YamlValidator yamlValidator = new YamlValidator();
+    StageValidator stageValidator = new StageValidator();
+    JobValidator jobValidator = new JobValidator();
+    NeedValidator needValidator = new NeedValidator();
+
+    validationService = new PipelineValidationService(
+        yamlValidator,
+        stageValidator,
+        jobValidator,
+        needValidator
+    );
+  }
 
   @Test
   void shouldValidateBasicPipeline() {
     Path path = getResourcePath("test-fixtures/valids/valid-basic.yaml");
-
     Pipeline pipeline = validationService.validateAndParse(path);
 
     assertThat(pipeline).isNotNull();
