@@ -1,16 +1,15 @@
 package edu.northeastern.cs7580.cicd.pipeline.validators;
 
-import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
-import edu.northeastern.cs7580.cicd.pipeline.validators.YamlValidator;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 class YamlValidatorTest {
 

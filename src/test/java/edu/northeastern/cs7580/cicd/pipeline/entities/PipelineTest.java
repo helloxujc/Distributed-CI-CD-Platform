@@ -1,11 +1,11 @@
 package edu.northeastern.cs7580.cicd.pipeline.entities;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
 import org.junit.jupiter.api.Test;
-import static org.assertj.core.api.Assertions.assertThat;
 
 class PipelineTest {
 

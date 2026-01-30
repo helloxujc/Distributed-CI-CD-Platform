@@ -1,10 +1,9 @@
 package edu.northeastern.cs7580.cicd.common.exceptions;
 
-import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
-
-import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.junit.jupiter.api.Test;
 
 class ValidationExceptionTest {
 
