@@ -5,6 +5,7 @@ import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
 import edu.northeastern.cs7580.cicd.pipeline.entities.PipelineMetadata;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Position;
 import edu.northeastern.cs7580.cicd.pipeline.validators.JobValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.NeedValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.StageValidator;
@@ -12,6 +13,7 @@ import edu.northeastern.cs7580.cicd.pipeline.validators.YamlValidator;
 import java.io.FileInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -205,23 +207,26 @@ public class PipelineValidationService {
     log.info("Validating pipeline file: {}", filePath);
 
     ValidationErrorCollector errorCollector = new ValidationErrorCollector(filePath);
+    PositionAwareYamlParser parser = new PositionAwareYamlParser();
+
 
     try {
-      Map<String, Object> yamlData = parseYaml(filePath);
+      Map<String, Object> yamlData = parser.parse(filePath);
 
-      if (errorCollector.hasErrors()) {
+      if (yamlData.isEmpty()) {
+        errorCollector.addError(1, 0, "YAML file is empty or invalid");
         errorCollector.throwIfHasErrors();
       }
 
-      yamlValidator.validateBasicStructure(filePath, yamlData, errorCollector);
+      yamlValidator.validateBasicStructure(filePath, yamlData, parser, errorCollector);
 
-      Pipeline pipeline = buildPipelineModel(filePath, yamlData, errorCollector);
+      Pipeline pipeline = buildPipelineModel(filePath, yamlData, parser, errorCollector);
 
-      stageValidator.validateStages(filePath, pipeline, errorCollector);
+      stageValidator.validateStages(filePath, pipeline, parser, errorCollector);
 
-      jobValidator.validateJobs(filePath, pipeline, errorCollector);
+      jobValidator.validateJobs(filePath, pipeline, parser, errorCollector);
 
-      needValidator.validateNeeds(filePath, pipeline, errorCollector);
+      needValidator.validateNeeds(filePath, pipeline, parser, errorCollector);
 
       errorCollector.throwIfHasErrors();
 
@@ -296,57 +301,6 @@ public class PipelineValidationService {
     }
   }
 
-  /**
-   * Parses a YAML file into a raw data structure.
-   *
-   * <p>This method reads the specified file and parses its YAML content into
-   * a {@code Map<String, Object>} structure. The method validates that the
-   * root element of the YAML is a map/object, as required by the pipeline
-   * configuration format.
-   *
-   * <p>YAML parsing uses the SnakeYAML library to convert the textual
-   * representation into Java objects. The resulting map contains keys for
-   * {@code pipeline}, {@code stages}, and job definitions.
-   *
-   * <p>Example of parsed structure:
-   * <blockquote><pre>
-   *     {
-   *       "pipeline": {"name": "default", "description": "..."},
-   *       "stages": ["build", "test"],
-   *       "compile": [{"stage": "build", "image": "...", "script": "..."}]
-   *     }
-   * </pre></blockquote>
-   *
-   * @param filePath the path to the YAML file to parse
-   *
-   * @return a map containing the parsed YAML data, with top-level keys
-   *     corresponding to YAML sections
-   *
-   * @throws ValidationException if the file cannot be read, if YAML parsing
-   *     fails, or if the root element is not a map/object
-   * @see #buildPipelineModel(Path, Map)
-   */
-  private Map<String, Object> parseYaml(Path filePath) {
-    try (FileInputStream fis = new FileInputStream(filePath.toFile())) {
-      Yaml yaml = new Yaml();
-      Object data = yaml.load(fis);
-
-      if (!(data instanceof Map)) {
-        throw new ValidationException(
-            filePath + ":0:0: ERROR, YAML root must be a map/object"
-        );
-      }
-
-      return (Map<String, Object>) data;
-
-    } catch (ValidationException e) {
-      throw e;
-    } catch (Exception e) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, Failed to parse YAML: " + e.getMessage()
-      );
-    }
-  }
 
   /**
    * Constructs a Pipeline model from parsed YAML data.
@@ -390,8 +344,25 @@ public class PipelineValidationService {
    * @see Job
    * @see PipelineMetadata
    */
-  private Pipeline buildPipelineModel(Path filePath, Map<String, Object> yamlData) {
+  private Pipeline buildPipelineModel(
+      Path filePath,
+      Map<String, Object> yamlData,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector)  {
+
     Map<String, Object> pipelineData = (Map<String, Object>) yamlData.get("pipeline");
+
+    if (pipelineData == null) {
+      Position pos = parser.getKeyPosition("pipeline");
+      errorCollector.addError(pos != null ? pos : new PositionAwareYamlParser.Position(1, 0),
+          "Missing 'pipeline' section");
+      // Return a dummy pipeline to allow continued validation
+      return Pipeline.builder()
+          .pipeline(PipelineMetadata.builder().name("").description("").build())
+          .stages(new ArrayList<>())
+          .jobs(new HashMap<>())
+          .build();
+    }
 
     PipelineMetadata metadata = PipelineMetadata.builder()
         .name((String) pipelineData.get("name"))
@@ -409,9 +380,9 @@ public class PipelineValidationService {
       }
 
       if (!(entry.getValue() instanceof List)) {
-        throw new ValidationException(
-            filePath + ":0:0: ERROR, Job '" + key + "' must be a list"
-        );
+        Position pos = parser.getKeyPosition(key);
+        errorCollector.addError(pos, "Job '" + key + "' must be a list");
+        continue;
       }
 
       List<Map<String, Object>> jobList = (List<Map<String, Object>>) entry.getValue();

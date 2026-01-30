@@ -1,5 +1,6 @@
 package edu.northeastern.cs7580.cicd.common.exceptions;
 
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Position;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +14,9 @@ public class ValidationErrorCollector {
     this.filePath = filePath;
   }
 
+  /**
+   * Adds an error with line and column information.
+   */
   public void addError(int line, int column, String message) {
     errors.add(ValidationError.builder()
         .filename(filePath.toString())
@@ -22,6 +26,20 @@ public class ValidationErrorCollector {
         .build());
   }
 
+  /**
+   * Adds an error with Position object.
+   */
+  public void addError(Position position, String message) {
+    if (position != null) {
+      addError(position.getLine(), position.getColumn(), message);
+    } else {
+      addError(0, 0, message);
+    }
+  }
+
+  /**
+   * Adds an error without specific location (defaults to 0:0).
+   */
   public void addError(String message) {
     // For errors without specific location
     addError(0, 0, message);

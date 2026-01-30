@@ -4,6 +4,8 @@ import edu.northeastern.cs7580.cicd.common.exceptions.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
 import edu.northeastern.cs7580.cicd.pipeline.entities.PipelineMetadata;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Position;
 import java.nio.file.Path;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -145,6 +147,7 @@ public class YamlValidator {
   public void validateBasicStructure(
       Path filePath,
       Map<String, Object> yamlData,
+      PositionAwareYamlParser parser,
       ValidationErrorCollector errorCollector) {
 
     // Check for pipeline section
@@ -155,6 +158,7 @@ public class YamlValidator {
 
     Object pipelineObj = yamlData.get("pipeline");
     if (!(pipelineObj instanceof Map)) {
+      Position pos = parser.getKeyPosition("pipeline");
       errorCollector.addError(1, 0,
           "'pipeline' must be a map/object");
       return;
@@ -164,21 +168,31 @@ public class YamlValidator {
 
     // Check pipeline.name
     if (!pipeline.containsKey("name")) {
-      errorCollector.addError(2, 0, "Missing required 'pipeline.name' field");
+      Position pos = parser.getKeyPosition("pipeline");
+      errorCollector.addError(
+          pos != null ? pos.getLine() + 1 : 2,
+          2,
+          "Missing required 'pipeline.name' field"
+      );
     } else {
       Object nameObj = pipeline.get("name");
       if (!(nameObj instanceof String)) {
-        errorCollector.addError(2, 2,
+        Position pos = parser.getValuePosition("pipeline.name");
+        errorCollector.addError(pos,
             "Wrong type for 'pipeline.name'. Expected String, got " +
                 nameObj.getClass().getSimpleName());
+      } else if (((String) nameObj).trim().isEmpty()) {
+        Position pos = parser.getValuePosition("pipeline.name");
+        errorCollector.addError(pos, "'pipeline.name' cannot be empty");
       }
     }
 
-    // Check pipeline.description (optional, but if present must be String)
+    // Check pipeline.description (optional)
     if (pipeline.containsKey("description")) {
       Object descObj = pipeline.get("description");
       if (!(descObj instanceof String)) {
-        errorCollector.addError(3, 2,
+        Position pos = parser.getValuePosition("pipeline.description");
+        errorCollector.addError(pos,
             "Wrong type for 'pipeline.description'. Expected String, got " +
                 descObj.getClass().getSimpleName());
       }
