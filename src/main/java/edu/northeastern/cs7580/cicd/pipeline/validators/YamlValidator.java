@@ -158,7 +158,6 @@ public class YamlValidator {
 
     Object pipelineObj = yamlData.get("pipeline");
     if (!(pipelineObj instanceof Map)) {
-      Position pos = parser.getKeyPosition("pipeline");
       errorCollector.addError(1, 0,
           "'pipeline' must be a map/object");
       return;
@@ -176,25 +175,60 @@ public class YamlValidator {
       );
     } else {
       Object nameObj = pipeline.get("name");
-      if (!(nameObj instanceof String)) {
-        Position pos = parser.getValuePosition("pipeline.name");
-        errorCollector.addError(pos,
-            "Wrong type for 'pipeline.name'. Expected String, got " +
-                nameObj.getClass().getSimpleName());
-      } else if (((String) nameObj).trim().isEmpty()) {
-        Position pos = parser.getValuePosition("pipeline.name");
-        errorCollector.addError(pos, "'pipeline.name' cannot be empty");
+      String actualType = parser.getValueType("pipeline.name");
+
+      // Handle both real parsing (actualType != null) and unit tests (actualType == null)
+      if (actualType == null) {
+        if (nameObj == null) {
+          Position pos = parser.getValuePosition("pipeline.name");
+          errorCollector.addError(pos, "'pipeline.name' cannot be null");
+        } else if (!(nameObj instanceof String)) {
+          Position pos = parser.getValuePosition("pipeline.name");
+          errorCollector.addError(pos,
+              "Wrong type for 'pipeline.name'. Expected String, got "
+                  + nameObj.getClass().getSimpleName());
+        } else if (((String) nameObj).trim().isEmpty()) {
+          Position pos = parser.getValuePosition("pipeline.name");
+          errorCollector.addError(pos, "'pipeline.name' cannot be empty");
+        }
+      } else {
+        // Real parsing path - check YAML type tag
+        if ("null".equals(actualType)) {
+          Position pos = parser.getValuePosition("pipeline.name");
+          errorCollector.addError(pos, "'pipeline.name' cannot be null");
+        } else if (!"string".equals(actualType)) {
+          Position pos = parser.getValuePosition("pipeline.name");
+          errorCollector.addError(pos,
+              "Wrong type for 'pipeline.name'. Expected String, got "
+                  + actualType);
+        } else if (nameObj instanceof String && ((String) nameObj).trim().isEmpty()) {
+          Position pos = parser.getValuePosition("pipeline.name");
+          errorCollector.addError(pos, "'pipeline.name' cannot be empty");
+        }
       }
     }
 
     // Check pipeline.description (optional)
     if (pipeline.containsKey("description")) {
       Object descObj = pipeline.get("description");
-      if (!(descObj instanceof String)) {
-        Position pos = parser.getValuePosition("pipeline.description");
-        errorCollector.addError(pos,
-            "Wrong type for 'pipeline.description'. Expected String, got " +
-                descObj.getClass().getSimpleName());
+      String actualType = parser.getValueType("pipeline.description");
+
+      if (actualType == null) {
+        // Unit test path
+        if (descObj != null && !(descObj instanceof String)) {
+          Position pos = parser.getValuePosition("pipeline.description");
+          errorCollector.addError(pos,
+              "Wrong type for 'pipeline.description'. Expected String, got "
+                  + descObj.getClass().getSimpleName());
+        }
+      } else {
+        // Real parsing path
+        if (descObj != null && !"string".equals(actualType) && !"null".equals(actualType)) {
+          Position pos = parser.getValuePosition("pipeline.description");
+          errorCollector.addError(pos,
+              "Wrong type for 'pipeline.description'. Expected String, got "
+                  + actualType);
+        }
       }
     }
   }

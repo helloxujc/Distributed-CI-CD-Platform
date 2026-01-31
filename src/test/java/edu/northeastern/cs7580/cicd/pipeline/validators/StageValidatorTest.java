@@ -1,5 +1,6 @@
 package edu.northeastern.cs7580.cicd.pipeline.validators;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatCode;
 
@@ -7,22 +8,28 @@ import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
 import edu.northeastern.cs7580.cicd.pipeline.entities.PipelineMetadata;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser;
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationErrorCollector;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
 class StageValidatorTest {
 
   private StageValidator validator;
-
   private Path testPath;
+  private PositionAwareYamlParser parser;
+  private ValidationErrorCollector errorCollector;
 
   @BeforeEach
   void setUp() {
     validator = new StageValidator();
     testPath = Path.of("test.yaml");
+    parser = new PositionAwareYamlParser();
+    errorCollector = new ValidationErrorCollector(testPath);
   }
 
   @Test
@@ -35,8 +42,10 @@ class StageValidatorTest {
         )
     );
 
-    assertThatCode(() -> validator.validateStages(testPath, pipeline))
-        .doesNotThrowAnyException();
+    assertThatCode(() -> {
+      validator.validateStages(pipeline, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
   }
 
   @Test
@@ -50,8 +59,10 @@ class StageValidatorTest {
         )
     );
 
-    assertThatCode(() -> validator.validateStages(testPath, pipeline))
-        .doesNotThrowAnyException();
+    assertThatCode(() -> {
+      validator.validateStages(pipeline, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
   }
 
   @Test
@@ -63,9 +74,12 @@ class StageValidatorTest {
         )
     );
 
-    assertThatThrownBy(() -> validator.validateStages(testPath, pipeline))
+    validator.validateStages(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Duplicate stage names");
+        .hasMessageContaining("Duplicate stage name");
   }
 
   @Test
@@ -77,9 +91,59 @@ class StageValidatorTest {
         )
     );
 
-    assertThatThrownBy(() -> validator.validateStages(testPath, pipeline))
+    validator.validateStages(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("has no jobs defined");
+        .hasMessageContaining("has no jobs");
+  }
+
+  @Test
+  void shouldFailWhenMultipleStagesHaveNoJobs() {
+    Pipeline pipeline = createPipeline(
+        List.of("build", "test", "deploy"),
+        Map.of(
+            "job1", createJob("job1", "build")
+        )
+    );
+
+    validator.validateStages(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThat(errorCollector.getErrors()).hasSizeGreaterThanOrEqualTo(2);
+  }
+
+  @Test
+  void shouldPassWithSingleStage() {
+    Pipeline pipeline = createPipeline(
+        List.of("build"),
+        Map.of(
+            "job1", createJob("job1", "build")
+        )
+    );
+
+    assertThatCode(() -> {
+      validator.validateStages(pipeline, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
+  }
+
+  @Test
+  void shouldPassWithMultipleJobsInSameStage() {
+    Pipeline pipeline = createPipeline(
+        List.of("build"),
+        Map.of(
+            "job1", createJob("job1", "build"),
+            "job2", createJob("job2", "build"),
+            "job3", createJob("job3", "build")
+        )
+    );
+
+    assertThatCode(() -> {
+      validator.validateStages(pipeline, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
   }
 
   private Pipeline createPipeline(List<String> stages, Map<String, Job> jobs) {

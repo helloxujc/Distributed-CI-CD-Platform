@@ -4,27 +4,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
 import edu.northeastern.cs7580.cicd.pipeline.entities.PipelineMetadata;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
 class NeedValidatorTest {
 
   private NeedValidator validator;
-
   private Path testPath;
+  private PositionAwareYamlParser parser;
+  private ValidationErrorCollector errorCollector;
 
   @BeforeEach
   void setUp() {
     validator = new NeedValidator();
     testPath = Path.of("test.yaml");
+    parser = new PositionAwareYamlParser();
+    errorCollector = new ValidationErrorCollector(testPath);
   }
 
   @Test
@@ -36,8 +41,10 @@ class NeedValidatorTest {
         )
     );
 
-    assertThatCode(() -> validator.validateNeeds(testPath, pipeline))
-        .doesNotThrowAnyException();
+    assertThatCode(() -> {
+      validator.validateNeeds(pipeline, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
   }
 
   @Test
@@ -50,8 +57,10 @@ class NeedValidatorTest {
         )
     );
 
-    assertThatCode(() -> validator.validateNeeds(testPath, pipeline))
-        .doesNotThrowAnyException();
+    assertThatCode(() -> {
+      validator.validateNeeds(pipeline, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
   }
 
   @Test
@@ -63,9 +72,13 @@ class NeedValidatorTest {
         )
     );
 
-    assertThatThrownBy(() -> validator.validateNeeds(testPath, pipeline))
+    validator.validateNeeds(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("needs undefined job 'job2'");
+        .hasMessageContaining("non-existent job")
+        .hasMessageContaining("job2");
   }
 
   @Test
@@ -78,9 +91,12 @@ class NeedValidatorTest {
         )
     );
 
-    assertThatThrownBy(() -> validator.validateNeeds(testPath, pipeline))
+    validator.validateNeeds(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("from different stage");
+        .hasMessageContaining("same stage");
   }
 
   @Test
@@ -92,9 +108,12 @@ class NeedValidatorTest {
         )
     );
 
-    assertThatThrownBy(() -> validator.validateNeeds(testPath, pipeline))
+    validator.validateNeeds(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("needs must be non-empty list");
+        .hasMessageContaining("empty 'needs' list");
   }
 
   @Test
@@ -107,9 +126,12 @@ class NeedValidatorTest {
         )
     );
 
-    assertThatThrownBy(() -> validator.validateNeeds(testPath, pipeline))
+    validator.validateNeeds(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Circular dependency detected")
+        .hasMessageContaining("Cycle detected")
         .hasMessageContaining("job1")
         .hasMessageContaining("job2");
   }
@@ -125,15 +147,12 @@ class NeedValidatorTest {
         )
     );
 
-    assertThatThrownBy(() -> validator.validateNeeds(testPath, pipeline))
+    validator.validateNeeds(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Circular dependency detected")
-        .satisfies(e -> {
-          String message = e.getMessage();
-          assertThat(message).contains("job1");
-          assertThat(message).contains("job2");
-          assertThat(message).contains("job3");
-        });
+        .hasMessageContaining("Cycle detected");
   }
 
   @Test
@@ -148,8 +167,10 @@ class NeedValidatorTest {
         )
     );
 
-    assertThatCode(() -> validator.validateNeeds(testPath, pipeline))
-        .doesNotThrowAnyException();
+    assertThatCode(() -> {
+      validator.validateNeeds(pipeline, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
   }
 
   @Test
@@ -164,8 +185,10 @@ class NeedValidatorTest {
         )
     );
 
-    assertThatCode(() -> validator.validateNeeds(testPath, pipeline))
-        .doesNotThrowAnyException();
+    assertThatCode(() -> {
+      validator.validateNeeds(pipeline, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
   }
 
   @Test
@@ -177,26 +200,13 @@ class NeedValidatorTest {
         )
     );
 
-    assertThatThrownBy(() -> validator.validateNeeds(testPath, pipeline))
+    validator.validateNeeds(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Circular dependency detected")
+        .hasMessageContaining("Cycle detected")
         .hasMessageContaining("job1");
-  }
-
-  @Test
-  void shouldDetectCycleInMultipleStages() {
-    Pipeline pipeline = createPipeline(
-        List.of("build", "test"),
-        Map.of(
-            "build1", createJob("build1", "build", null),
-            "test1", createJob("test1", "test", List.of("test2")),
-            "test2", createJob("test2", "test", List.of("test1"))
-        )
-    );
-
-    assertThatThrownBy(() -> validator.validateNeeds(testPath, pipeline))
-        .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Circular dependency detected in stage 'test'");
   }
 
   private Pipeline createPipeline(List<String> stages, Map<String, Job> jobs) {

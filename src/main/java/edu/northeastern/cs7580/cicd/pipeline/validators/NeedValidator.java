@@ -8,8 +8,12 @@ import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Po
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Validator for job dependency (needs) rules and constraints.
@@ -22,7 +26,6 @@ public class NeedValidator {
    * Validates all job dependency rules.
    */
   public void validateNeeds(
-      Path filePath,
       Pipeline pipeline,
       PositionAwareYamlParser parser,
       ValidationErrorCollector errorCollector) {
@@ -34,21 +37,17 @@ public class NeedValidator {
       Job job = entry.getValue();
       List<String> needs = job.getNeeds();
 
-      if (needs == null || needs.isEmpty()) {
-        continue; // No dependencies, skip
+      if (needs == null) {
+        continue;
       }
 
-      // Validate needs is not empty list
       validateNonEmptyNeedsList(jobName, needs, parser, errorCollector);
 
-      // Validate all referenced jobs exist
       validateReferencedJobsExist(jobName, job, needs, jobs, parser, errorCollector);
 
-      // Validate all needs are in the same stage
       validateSameStage(jobName, job, needs, jobs, parser, errorCollector);
     }
 
-    // Validate no circular dependencies
     validateNoCycles(jobs, parser, errorCollector);
   }
 
@@ -116,8 +115,10 @@ public class NeedValidator {
         if (!jobStage.equals(neededJobStage)) {
           Position pos = parser.getKeyPosition(jobName);
           errorCollector.addError(pos,
-              "Job '" + jobName + "' (stage: '" + jobStage + "') cannot depend on job '" +
-                  neededJob + "' (stage: '" + neededJobStage + "'). Dependencies must be in the same stage");
+              "Job '" + jobName + "' (stage: '"
+                  + jobStage + "') cannot depend on job '"
+                  + neededJob + "' (stage: '" + neededJobStage
+                  + "'). Dependencies must be in the same stage");
         }
       }
     }
@@ -145,7 +146,8 @@ public class NeedValidator {
 
     for (String jobName : graph.keySet()) {
       if (!visited.contains(jobName)) {
-        List<String> cycle = detectCycle(jobName, graph, visited, recursionStack, new ArrayList<>());
+        List<String> cycle = detectCycle(
+            jobName, graph, visited, recursionStack, new ArrayList<>());
         if (cycle != null) {
           // Found a cycle, report it
           String cycleString = String.join(" -> ", cycle) + " -> " + cycle.get(0);
@@ -178,7 +180,8 @@ public class NeedValidator {
     if (neighbors != null) {
       for (String neighbor : neighbors) {
         if (!visited.contains(neighbor)) {
-          List<String> cycle = detectCycle(neighbor, graph, visited, recursionStack, new ArrayList<>(path));
+          List<String> cycle = detectCycle(
+              neighbor, graph, visited, recursionStack, new ArrayList<>(path));
           if (cycle != null) {
             return cycle;
           }

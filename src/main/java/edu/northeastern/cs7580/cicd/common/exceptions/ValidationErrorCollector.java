@@ -5,7 +5,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import lombok.Data;
 
+/**
+ * Collects validation errors with their locations for a specific file.
+ */
+@Data
 public class ValidationErrorCollector {
   private final Path filePath;
   private final List<ValidationError> errors = new ArrayList<>();
@@ -45,16 +50,27 @@ public class ValidationErrorCollector {
     addError(0, 0, message);
   }
 
+  /**
+   * Checks if there are any collected errors.
+   * @return
+   */
   public boolean hasErrors() {
     return !errors.isEmpty();
   }
 
+  /**
+   * Throws ValidationException if there are any collected errors.
+   */
   public void throwIfHasErrors() {
     if (hasErrors()) {
       throw new ValidationException(formatErrors());
     }
   }
 
+  /**
+   * Formats collected errors into a single string.
+   * @return formatted error string
+   */
   private String formatErrors() {
     return errors.stream()
         .map(e -> String.format("%s:%d:%d: ERROR, %s",

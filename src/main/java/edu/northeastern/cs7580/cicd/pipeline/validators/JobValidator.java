@@ -62,8 +62,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class JobValidator {
 
+  /**
+   * Validates all job-related rules.
+   * @param pipeline
+   * @param parser
+   * @param errorCollector
+   */
   public void validateJobs(
-      Path filePath,
       Pipeline pipeline,
       PositionAwareYamlParser parser,
       ValidationErrorCollector errorCollector) {
@@ -76,11 +81,12 @@ public class JobValidator {
       Job job = entry.getValue();
 
       // Check for duplicate job names
-      if (jobNames.contains(jobName)) {
+      String actualJobName = job.getName();
+      if (jobNames.contains(actualJobName)) {
         Position pos = parser.getKeyPosition(jobName);
-        errorCollector.addError(pos, "Duplicate job name '" + jobName + "'");
+        errorCollector.addError(pos, "Duplicate job name '" + actualJobName + "'");
       }
-      jobNames.add(jobName);
+      jobNames.add(actualJobName);
 
       // Check required fields
       if (job.getStage() == null || job.getStage().isEmpty()) {

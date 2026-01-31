@@ -8,8 +8,11 @@ import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Po
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.nio.file.Path;
-import java.util.*;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Validator for stage-related rules and constraints.
@@ -24,7 +27,6 @@ public class StageValidator {
    * Validates all stage-related rules.
    */
   public void validateStages(
-      Path filePath,
       Pipeline pipeline,
       PositionAwareYamlParser parser,
       ValidationErrorCollector errorCollector) {
@@ -41,10 +43,10 @@ public class StageValidator {
     validateUniqueStageNames(stages, parser, errorCollector);
 
     // Check that all stages have at least one job
-    validateNoEmptyStages(filePath, pipeline, stages, parser, errorCollector);
+    validateNoEmptyStages(pipeline, stages, parser, errorCollector);
 
     // Validate that all jobs reference valid stages
-    validateJobStageReferences(filePath, pipeline, stages, parser, errorCollector);
+    validateJobStageReferences(pipeline, stages, parser, errorCollector);
   }
 
   /**
@@ -73,7 +75,6 @@ public class StageValidator {
    * Validates that no stages are empty (all stages have at least one job).
    */
   private void validateNoEmptyStages(
-      Path filePath,
       Pipeline pipeline,
       List<String> stages,
       PositionAwareYamlParser parser,
@@ -109,7 +110,6 @@ public class StageValidator {
    * Validates that all jobs reference valid stages.
    */
   private void validateJobStageReferences(
-      Path filePath,
       Pipeline pipeline,
       List<String> stages,
       PositionAwareYamlParser parser,

@@ -222,11 +222,11 @@ public class PipelineValidationService {
 
       Pipeline pipeline = buildPipelineModel(filePath, yamlData, parser, errorCollector);
 
-      stageValidator.validateStages(filePath, pipeline, parser, errorCollector);
+      stageValidator.validateStages(pipeline, parser, errorCollector);
 
-      jobValidator.validateJobs(filePath, pipeline, parser, errorCollector);
+      jobValidator.validateJobs(pipeline, parser, errorCollector);
 
-      needValidator.validateNeeds(filePath, pipeline, parser, errorCollector);
+      needValidator.validateNeeds(pipeline, parser, errorCollector);
 
       errorCollector.throwIfHasErrors();
 
@@ -364,12 +364,43 @@ public class PipelineValidationService {
           .build();
     }
 
-    PipelineMetadata metadata = PipelineMetadata.builder()
+    final PipelineMetadata metadata = PipelineMetadata.builder()
         .name((String) pipelineData.get("name"))
         .description((String) pipelineData.getOrDefault("description", ""))
         .build();
 
-    List<String> stages = (List<String>) yamlData.get("stages");
+    List<String> stages = null;
+
+    // Check if "stages" key exists in the YAML
+    if (yamlData.containsKey("stages")) {
+      Object stagesObj = yamlData.get("stages");
+
+      if (stagesObj == null) {
+        Position pos = parser.getKeyPosition("stages");
+        errorCollector.addError(pos, "'stages' has no value");
+        stages = null;
+      } else if (stagesObj instanceof List) {
+        stages = (List<String>) stagesObj;
+      } else {
+        Position pos = parser.getValuePosition("stages");
+        errorCollector.addError(pos,
+            "'stages' must be a list, got " + stagesObj.getClass().getSimpleName());
+        stages = null;
+      }
+    }
+
+    Object stagesObj = yamlData.get("stages");
+
+    if (stagesObj != null) {
+      if (stagesObj instanceof List) {
+        stages = (List<String>) stagesObj;
+      } else {
+        Position pos = parser.getValuePosition("stages");
+        errorCollector.addError(pos,
+            "'stages' must be a list, got " + stagesObj.getClass().getSimpleName());
+        stages = null;
+      }
+    }
 
     Map<String, Job> jobs = new HashMap<>();
     for (Map.Entry<String, Object> entry : yamlData.entrySet()) {

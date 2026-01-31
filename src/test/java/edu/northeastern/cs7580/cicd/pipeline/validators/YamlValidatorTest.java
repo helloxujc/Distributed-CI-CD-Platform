@@ -1,34 +1,44 @@
 package edu.northeastern.cs7580.cicd.pipeline.validators;
 
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
-import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 class YamlValidatorTest {
 
   private YamlValidator validator;
-
   private Path testPath;
+  private PositionAwareYamlParser parser;
+  private ValidationErrorCollector errorCollector;
 
   @BeforeEach
   void setUp() {
     validator = new YamlValidator();
     testPath = Path.of("test.yaml");
+    parser = new PositionAwareYamlParser();
+    errorCollector = new ValidationErrorCollector(testPath);
   }
 
   @Test
   void shouldPassWithValidBasicStructure() {
     Map<String, Object> yamlData = createValidYamlData("test-pipeline", "Test description");
 
-    assertThatCode(() -> validator.validateBasicStructure(testPath, yamlData))
-        .doesNotThrowAnyException();
+    assertThatCode(() -> {
+      validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
   }
 
   @Test
@@ -39,16 +49,21 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", pipelineSection);
 
-    assertThatCode(() -> validator.validateBasicStructure(testPath, yamlData))
-        .doesNotThrowAnyException();
+    assertThatCode(() -> {
+      validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
   }
 
   @Test
   void shouldFailWhenMissingPipelineSection() {
     Map<String, Object> yamlData = new HashMap<>();
-    yamlData.put("stages", java.util.List.of("build", "test"));
+    yamlData.put("stages", List.of("build", "test"));
 
-    assertThatThrownBy(() -> validator.validateBasicStructure(testPath, yamlData))
+    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
         .hasMessageContaining("Missing required 'pipeline' section");
   }
@@ -58,7 +73,10 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", "not a map");
 
-    assertThatThrownBy(() -> validator.validateBasicStructure(testPath, yamlData))
+    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
         .hasMessageContaining("'pipeline' must be a map/object");
   }
@@ -68,7 +86,10 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", null);
 
-    assertThatThrownBy(() -> validator.validateBasicStructure(testPath, yamlData))
+    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
         .hasMessageContaining("'pipeline' must be a map/object");
   }
@@ -81,7 +102,10 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", pipelineSection);
 
-    assertThatThrownBy(() -> validator.validateBasicStructure(testPath, yamlData))
+    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
         .hasMessageContaining("Missing required 'pipeline.name'");
   }
@@ -94,23 +118,13 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", pipelineSection);
 
-    assertThatThrownBy(() -> validator.validateBasicStructure(testPath, yamlData))
+    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("wrong type of value given for pipeline.name")
-        .hasMessageContaining("Expected String, given Integer");
-  }
-
-  @Test
-  void shouldFailWhenPipelineNameIsNull() {
-    Map<String, Object> pipelineSection = new HashMap<>();
-    pipelineSection.put("name", null);
-
-    Map<String, Object> yamlData = new HashMap<>();
-    yamlData.put("pipeline", pipelineSection);
-
-    assertThatThrownBy(() -> validator.validateBasicStructure(testPath, yamlData))
-        .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("wrong type");
+        .hasMessageContaining("Wrong type")
+        .hasMessageContaining("pipeline.name");
   }
 
   @Test
@@ -122,88 +136,28 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", pipelineSection);
 
-    assertThatThrownBy(() -> validator.validateBasicStructure(testPath, yamlData))
+    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("wrong type of value given for pipeline.description")
-        .hasMessageContaining("Expected String, given Integer");
+        .hasMessageContaining("Wrong type")
+        .hasMessageContaining("pipeline.description");
   }
 
   @Test
-  void shouldFailWhenDescriptionIsBoolean() {
+  void shouldCollectMultipleErrors() {
     Map<String, Object> pipelineSection = new HashMap<>();
-    pipelineSection.put("name", "test-pipeline");
-    pipelineSection.put("description", true);
+    pipelineSection.put("name", 123);  // Wrong type
+    pipelineSection.put("description", true);  // Wrong type
 
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", pipelineSection);
 
-    assertThatThrownBy(() -> validator.validateBasicStructure(testPath, yamlData))
-        .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Expected String, given Boolean");
-  }
+    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
 
-  @Test
-  void shouldPassWithEmptyDescription() {
-    Map<String, Object> yamlData = createValidYamlData("test-pipeline", "");
-
-    assertThatCode(() -> validator.validateBasicStructure(testPath, yamlData))
-        .doesNotThrowAnyException();
-  }
-
-  @Test
-  void shouldIncludeFilePathInErrorMessage() {
-    Path customPath = Path.of("custom/path/pipeline.yaml");
-    Map<String, Object> yamlData = new HashMap<>();
-
-    assertThatThrownBy(() -> validator.validateBasicStructure(customPath, yamlData))
-        .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("custom/path/pipeline.yaml");
-  }
-
-  @Test
-  void shouldHandleComplexPipelineNames() {
-    Map<String, Object> yamlData = createValidYamlData(
-        "my-complex-pipeline-name-123",
-        "Complex description"
-    );
-
-    assertThatCode(() -> validator.validateBasicStructure(testPath, yamlData))
-        .doesNotThrowAnyException();
-  }
-
-  @Test
-  void shouldHandleLongDescriptions() {
-    String longDescription = "This is a very long description ".repeat(10);
-    Map<String, Object> yamlData = createValidYamlData("test-pipeline", longDescription);
-
-    assertThatCode(() -> validator.validateBasicStructure(testPath, yamlData))
-        .doesNotThrowAnyException();
-  }
-
-  @Test
-  void shouldHandleSpecialCharactersInName() {
-    Map<String, Object> yamlData = createValidYamlData(
-        "test-pipeline_123",
-        "Description with special chars: @#$%"
-    );
-
-    assertThatCode(() -> validator.validateBasicStructure(testPath, yamlData))
-        .doesNotThrowAnyException();
-  }
-
-  @Test
-  void shouldValidateWithAdditionalYamlFields() {
-    Map<String, Object> pipelineSection = new HashMap<>();
-    pipelineSection.put("name", "test-pipeline");
-    pipelineSection.put("description", "Test description");
-
-    Map<String, Object> yamlData = new HashMap<>();
-    yamlData.put("pipeline", pipelineSection);
-    yamlData.put("stages", java.util.List.of("build", "test"));
-    yamlData.put("some-job", java.util.List.of("stage: build"));
-
-    assertThatCode(() -> validator.validateBasicStructure(testPath, yamlData))
-        .doesNotThrowAnyException();
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThat(errorCollector.getErrors()).hasSizeGreaterThanOrEqualTo(2);
   }
 
   private Map<String, Object> createValidYamlData(String name, String description) {

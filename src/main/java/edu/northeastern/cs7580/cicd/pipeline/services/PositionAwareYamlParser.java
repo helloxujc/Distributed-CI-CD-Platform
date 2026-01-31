@@ -1,22 +1,31 @@
 package edu.northeastern.cs7580.cicd.pipeline.services;
 
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import lombok.Getter;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.composer.Composer;
-import org.yaml.snakeyaml.nodes.*;
+import org.yaml.snakeyaml.nodes.MappingNode;
+import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.NodeTuple;
+import org.yaml.snakeyaml.nodes.ScalarNode;
+import org.yaml.snakeyaml.nodes.SequenceNode;
+import org.yaml.snakeyaml.nodes.Tag;
 import org.yaml.snakeyaml.parser.Parser;
 import org.yaml.snakeyaml.parser.ParserImpl;
-import org.yaml.snakeyaml.scanner.Scanner;
-import org.yaml.snakeyaml.scanner.ScannerImpl;
 import org.yaml.snakeyaml.reader.StreamReader;
 import org.yaml.snakeyaml.resolver.Resolver;
+import org.yaml.snakeyaml.scanner.Scanner;
+import org.yaml.snakeyaml.scanner.ScannerImpl;
 
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Parses YAML files while preserving line and column position information.
@@ -31,6 +40,9 @@ public class PositionAwareYamlParser {
 
   @Getter
   private final Map<String, Position> valuePositions = new HashMap<>();
+
+  @Getter
+  private final Map<String, String> valueTypes = new HashMap<>();
 
   /**
    * Represents a position in the YAML file.
@@ -105,6 +117,10 @@ public class PositionAwareYamlParser {
           valueNode.getStartMark().getColumn() + 1
       ));
 
+      // Store the actual YAML type
+      String yamlType = getYamlType(valueNode);
+      valueTypes.put(fullPath, yamlType);
+
       // Parse the value
       Object value = parseNode(valueNode, fullPath);
       result.put(key, value);
@@ -143,6 +159,9 @@ public class PositionAwareYamlParser {
           itemNode.getStartMark().getColumn() + 1
       ));
 
+      String yamlType = getYamlType(itemNode);
+      valueTypes.put(indexPath, yamlType);
+
       result.add(parseNode(itemNode, indexPath));
       index++;
     }
@@ -168,5 +187,48 @@ public class PositionAwareYamlParser {
    */
   public Position getValuePosition(String path) {
     return valuePositions.get(path);
+  }
+
+  /**
+   * Determines the actual YAML type from the node's tag.
+   *
+   * @param node the YAML node
+   * @return the YAML type as a string
+   */
+  private String getYamlType(Node node) {
+    if (node instanceof ScalarNode) {
+      ScalarNode scalarNode = (ScalarNode) node;
+      Tag tag = scalarNode.getTag();
+
+      // Check the tag to determine actual type
+      if (tag.equals(Tag.STR)) {
+        return "string";
+      } else if (tag.equals(Tag.INT)) {
+        return "integer";
+      } else if (tag.equals(Tag.FLOAT)) {
+        return "float";
+      } else if (tag.equals(Tag.BOOL)) {
+        return "boolean";
+      } else if (tag.equals(Tag.NULL)) {
+        return "null";
+      } else {
+        return "string"; // Default to string for unknown scalar types
+      }
+    } else if (node instanceof SequenceNode) {
+      return "list";
+    } else if (node instanceof MappingNode) {
+      return "map";
+    }
+    return "unknown";
+  }
+
+  /**
+   * Gets the YAML type of a value at the given path.
+   *
+   * @param path dot-separated path to the value
+   * @return the YAML type as a string, or null if not found
+   */
+  public String getValueType(String path) {
+    return valueTypes.get(path);
   }
 }
