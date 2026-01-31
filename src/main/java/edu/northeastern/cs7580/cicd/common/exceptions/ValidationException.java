@@ -47,13 +47,11 @@ package edu.northeastern.cs7580.cicd.common.exceptions;
  * <p>Unless otherwise noted, passing a {@code null} message to a constructor
  * is permitted but not recommended, as it reduces error clarity.
  *
- * @author Blake Yang
  * @implNote This exception is designed to halt pipeline processing immediately
  *     upon detection of configuration errors. The detailed messages help users
  *     quickly identify and fix configuration issues. When wrapping other exceptions,
  *     the original cause is preserved for debugging purposes.
  * @see RuntimeException
- * @since 0.1.0
  */
 public class ValidationException extends RuntimeException {
 
