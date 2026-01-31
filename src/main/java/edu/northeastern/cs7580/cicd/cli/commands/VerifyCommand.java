@@ -2,6 +2,7 @@ package edu.northeastern.cs7580.cicd.cli.commands;
 
 import edu.northeastern.cs7580.cicd.cli.core.DefaultPathResolver;
 import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
+import edu.northeastern.cs7580.cicd.cli.core.PathPolicy;
 import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -31,23 +32,29 @@ public class VerifyCommand implements Callable<Integer> {
 
   private final DefaultPathResolver defaultPathResolver;
   private final RepoRootDetector repoRootDetector;
+  private final PathPolicy pathPolicy;
 
   /**
    * Creates a new verify command with default dependencies.
    */
   public VerifyCommand() {
-    this(new DefaultPathResolver(), new RepoRootDetector());
+    this(new DefaultPathResolver(), new RepoRootDetector(), new PathPolicy());
   }
 
   /**
    * Creates a new verify command with injected dependencies.
    *
    * @param defaultPathResolver resolver used when no input path is provided
-   * @param repoRootDetector detector used to ensure execution from Git repo root
+   * @param repoRootDetector detector used to ensure execution from the Git repository root
+   * @param pathPolicy policy used to enforce path validation rules
    */
-  public VerifyCommand(DefaultPathResolver defaultPathResolver, RepoRootDetector repoRootDetector) {
+  public VerifyCommand(
+      DefaultPathResolver defaultPathResolver,
+      RepoRootDetector repoRootDetector,
+      PathPolicy pathPolicy) {
     this.defaultPathResolver = defaultPathResolver;
     this.repoRootDetector = repoRootDetector;
+    this.pathPolicy = pathPolicy;
   }
 
   /**
@@ -68,8 +75,20 @@ public class VerifyCommand implements Callable<Integer> {
     }
 
     String pathToVerify = defaultPathResolver.resolve(relativePath);
-    System.out.println("OK (placeholder): " + pathToVerify);
+
+    Path input;
+    Path resolved;
+    try {
+      input = pathPolicy.parseAndRejectAbsolute(pathToVerify);
+      resolved = pathPolicy.resolveUnderRepoRoot(cwd, input);
+      pathPolicy.enforceUnderPipelines(cwd, resolved);
+      pathPolicy.enforceExistingRegularFile(resolved);
+    } catch (IllegalArgumentException ex) {
+      System.err.println("Error: " + ex.getMessage());
+      return ExitCodes.INVALID_CLI_ARGUMENTS;
+    }
+
+    System.out.println("OK (placeholder): " + resolved);
     return ExitCodes.OK;
   }
 }
-
