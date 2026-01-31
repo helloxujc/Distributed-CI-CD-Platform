@@ -1,12 +1,15 @@
 package edu.northeastern.cs7580.cicd.pipeline.validators;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
 import edu.northeastern.cs7580.cicd.pipeline.entities.PipelineMetadata;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -16,13 +19,16 @@ import org.junit.jupiter.api.Test;
 class JobValidatorTest {
 
   private JobValidator validator;
-
   private Path testPath;
+  private PositionAwareYamlParser parser;
+  private ValidationErrorCollector errorCollector;
 
   @BeforeEach
   void setUp() {
     validator = new JobValidator();
     testPath = Path.of("test.yaml");
+    parser = new PositionAwareYamlParser();
+    errorCollector = new ValidationErrorCollector(testPath);
   }
 
   @Test
@@ -34,8 +40,10 @@ class JobValidatorTest {
         )
     );
 
-    assertThatCode(() -> validator.validateJobs(testPath, pipeline))
-        .doesNotThrowAnyException();
+    assertThatCode(() -> {
+      validator.validateJobs(pipeline, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
   }
 
   @Test
@@ -52,7 +60,10 @@ class JobValidatorTest {
         Map.of("job1", job)
     );
 
-    assertThatThrownBy(() -> validator.validateJobs(testPath, pipeline))
+    validator.validateJobs(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
         .hasMessageContaining("missing required 'stage'");
   }
@@ -71,7 +82,10 @@ class JobValidatorTest {
         Map.of("job1", job)
     );
 
-    assertThatThrownBy(() -> validator.validateJobs(testPath, pipeline))
+    validator.validateJobs(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
         .hasMessageContaining("missing required 'image'");
   }
@@ -90,21 +104,12 @@ class JobValidatorTest {
         Map.of("job1", job)
     );
 
-    assertThatThrownBy(() -> validator.validateJobs(testPath, pipeline))
+    validator.validateJobs(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
         .isInstanceOf(ValidationException.class)
         .hasMessageContaining("missing required 'script'");
-  }
-
-  @Test
-  void shouldFailWhenStageNotDefined() {
-    Pipeline pipeline = createPipeline(
-        List.of("build"),
-        Map.of("job1", createValidJob("job1", "test"))
-    );
-
-    assertThatThrownBy(() -> validator.validateJobs(testPath, pipeline))
-        .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("assigned to undefined stage");
   }
 
   @Test
@@ -121,8 +126,10 @@ class JobValidatorTest {
         Map.of("job1", job)
     );
 
-    assertThatCode(() -> validator.validateJobs(testPath, pipeline))
-        .doesNotThrowAnyException();
+    assertThatCode(() -> {
+      validator.validateJobs(pipeline, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
   }
 
   @Test
@@ -139,8 +146,48 @@ class JobValidatorTest {
         Map.of("job1", job)
     );
 
-    assertThatCode(() -> validator.validateJobs(testPath, pipeline))
-        .doesNotThrowAnyException();
+    assertThatCode(() -> {
+      validator.validateJobs(pipeline, parser, errorCollector);
+      errorCollector.throwIfHasErrors();
+    }).doesNotThrowAnyException();
+  }
+
+  @Test
+  void shouldFailWhenDuplicateJobNames() {
+    Pipeline pipeline = createPipeline(
+        List.of("build"),
+        Map.of(
+            "job1", createValidJob("job1", "build"),
+            "job1-duplicate", createValidJob("job1", "build")
+        )
+    );
+
+    validator.validateJobs(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("Duplicate job name");
+  }
+
+  @Test
+  void shouldCollectMultipleErrors() {
+    Job job1 = Job.builder()
+        .name("job1")
+        .stage(null)  // Missing stage
+        .image(null)  // Missing image
+        .script(null) // Missing script
+        .build();
+
+    Pipeline pipeline = createPipeline(
+        List.of("build"),
+        Map.of("job1", job1)
+    );
+
+    validator.validateJobs(pipeline, parser, errorCollector);
+
+    assertThat(errorCollector.hasErrors()).isTrue();
+    assertThat(errorCollector.getErrors()).hasSizeGreaterThanOrEqualTo(3);
   }
 
   private Pipeline createPipeline(List<String> stages, Map<String, Job> jobs) {

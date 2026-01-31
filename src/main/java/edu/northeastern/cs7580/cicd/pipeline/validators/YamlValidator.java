@@ -1,8 +1,11 @@
 package edu.northeastern.cs7580.cicd.pipeline.validators;
 
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
 import edu.northeastern.cs7580.cicd.pipeline.entities.PipelineMetadata;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Position;
 import java.nio.file.Path;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -15,7 +18,7 @@ import org.springframework.stereotype.Component;
  * <p>This validator ensures that pipeline configuration files contain the
  * minimum required structure before detailed validation proceeds. It verifies
  * the presence of essential sections and validates data types for critical
- * fields, providing early detection of structural problems.
+ * fields using position-aware parsing to provide precise error locations.
  *
  * <p>The class {@code YamlValidator} enforces the following rules:
  * <ul>
@@ -30,8 +33,11 @@ import org.springframework.stereotype.Component;
  *     YamlValidator validator = new YamlValidator();
  *     Map&lt;String, Object&gt; yamlData = ...;
  *     Path configFile = Path.of(".pipelines/default.yaml");
+ *     PositionAwareYamlParser parser = new PositionAwareYamlParser();
+ *     ValidationErrorCollector errorCollector = new ValidationErrorCollector(configFile);
  *
- *     validator.validateBasicStructure(configFile, yamlData);
+ *     validator.validateBasicStructure(configFile, yamlData, parser, errorCollector);
+ *     errorCollector.throwIfHasErrors();
  * </pre></blockquote>
  *
  * <p>Example valid YAML structure:
@@ -45,41 +51,35 @@ import org.springframework.stereotype.Component;
  *   - test
  * </pre></blockquote>
  *
- * <p>Example invalid structure (missing pipeline section):
- * <blockquote><pre>
- * stages:
- *   - build
- *   - test
- * </pre></blockquote>
- * Would throw: {@code "test.yaml:0:0: ERROR, Missing required 'pipeline' section"}
- *
  * <p>Example invalid structure (wrong type for name):
  * <blockquote><pre>
  * pipeline:
  *   name: 123
  *   description: Pipeline description
  * </pre></blockquote>
- * Would throw: {@code "test.yaml:0:0: ERROR, wrong type of value given for
- * pipeline.name. Expected String, given Integer"}
+ * Would collect error: {@code "test.yaml:2:9: ERROR, Wrong type for 'pipeline.name'.
+ * Expected String, got integer"}
  *
- * <p>Validation failures result in {@link ValidationException} being thrown
- * with detailed error messages following the format:
- * {@code filename:line:column: ERROR, message}. These messages include expected
- * and actual types when type mismatches occur, aiding quick diagnosis.
+ * <p>Validation errors are collected rather than thrown immediately, allowing
+ * multiple structural issues to be reported in a single validation pass. Errors
+ * are added to the provided {@link ValidationErrorCollector} with precise line
+ * and column information from the {@link PositionAwareYamlParser}.
  *
  * <p>Unless otherwise noted, passing a {@code null} argument to methods in
  * this class will cause a {@link NullPointerException} to be thrown.
  *
  * @implNote This validator is stateless and can be safely used concurrently.
- *     It executes first in the validation chain, providing a fail-fast mechanism
- *     for fundamental structural errors. Type checking uses {@code instanceof}
- *     with explicit null handling to provide clear error messages distinguishing
- *     between null values and type mismatches.
+ *     It executes first in the validation chain, providing early detection of
+ *     fundamental structural errors. Type checking uses both YAML node tags
+ *     (for real file parsing) and Java instanceof checks (for unit tests) to
+ *     provide accurate type validation in both contexts.
  * @see StageValidator
  * @see JobValidator
  * @see NeedValidator
  * @see Pipeline
  * @see ValidationException
+ * @see ValidationErrorCollector
+ * @see PositionAwareYamlParser
  */
 @Component
 public class YamlValidator {
@@ -139,57 +139,91 @@ public class YamlValidator {
    * @see Pipeline
    * @see PipelineMetadata
    */
-  public void validateBasicStructure(Path filePath, Map<String, Object> yamlData) {
+  public void validateBasicStructure(
+      Path filePath,
+      Map<String, Object> yamlData,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector) {
+
+    // Check for pipeline section
     if (!yamlData.containsKey("pipeline")) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, Missing required 'pipeline' section"
-      );
+      errorCollector.addError(1, 0, "Missing required 'pipeline' section");
+      return;
     }
 
     Object pipelineObj = yamlData.get("pipeline");
     if (!(pipelineObj instanceof Map)) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, 'pipeline' must be a map/object"
-      );
+      errorCollector.addError(1, 0,
+          "'pipeline' must be a map/object");
+      return;
     }
 
     Map<String, Object> pipeline = (Map<String, Object>) pipelineObj;
 
+    // Check pipeline.name
     if (!pipeline.containsKey("name")) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, Missing required 'pipeline.name'"
+      Position pos = parser.getKeyPosition("pipeline");
+      errorCollector.addError(
+          pos != null ? pos.getLine() + 1 : 2,
+          2,
+          "Missing required 'pipeline.name' field"
       );
+    } else {
+      Object nameObj = pipeline.get("name");
+      String actualType = parser.getValueType("pipeline.name");
+
+      // Handle both real parsing (actualType != null) and unit tests (actualType == null)
+      if (actualType == null) {
+        if (nameObj == null) {
+          Position pos = parser.getValuePosition("pipeline.name");
+          errorCollector.addError(pos, "'pipeline.name' cannot be null");
+        } else if (!(nameObj instanceof String)) {
+          Position pos = parser.getValuePosition("pipeline.name");
+          errorCollector.addError(pos,
+              "Wrong type for 'pipeline.name'. Expected String, got "
+                  + nameObj.getClass().getSimpleName());
+        } else if (((String) nameObj).trim().isEmpty()) {
+          Position pos = parser.getValuePosition("pipeline.name");
+          errorCollector.addError(pos, "'pipeline.name' cannot be empty");
+        }
+      } else {
+        // Real parsing path - check YAML type tag
+        if ("null".equals(actualType)) {
+          Position pos = parser.getValuePosition("pipeline.name");
+          errorCollector.addError(pos, "'pipeline.name' cannot be null");
+        } else if (!"string".equals(actualType)) {
+          Position pos = parser.getValuePosition("pipeline.name");
+          errorCollector.addError(pos,
+              "Wrong type for 'pipeline.name'. Expected String, got "
+                  + actualType);
+        } else if (nameObj instanceof String && ((String) nameObj).trim().isEmpty()) {
+          Position pos = parser.getValuePosition("pipeline.name");
+          errorCollector.addError(pos, "'pipeline.name' cannot be empty");
+        }
+      }
     }
 
-    Object nameObj = pipeline.get("name");
-    if (nameObj == null) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, wrong type of value given for "
-              + "pipeline.name. Expected String, given null"
-      );
-    }
-    if (!(nameObj instanceof String)) {
-      throw new ValidationException(
-          String.format(
-              "%s:0:0: ERROR, wrong type of value given for pipeline.name. "
-                  + "Expected String, given %s",
-              filePath,
-              nameObj.getClass().getSimpleName()
-          )
-      );
-    }
-
+    // Check pipeline.description (optional)
     if (pipeline.containsKey("description")) {
       Object descObj = pipeline.get("description");
-      if (!(descObj instanceof String)) {
-        throw new ValidationException(
-            String.format(
-                "%s:0:0: ERROR, wrong type of value given for "
-                    + "pipeline.description. Expected String, given %s",
-                filePath,
-                descObj.getClass().getSimpleName()
-            )
-        );
+      String actualType = parser.getValueType("pipeline.description");
+
+      if (actualType == null) {
+        // Unit test path
+        if (descObj != null && !(descObj instanceof String)) {
+          Position pos = parser.getValuePosition("pipeline.description");
+          errorCollector.addError(pos,
+              "Wrong type for 'pipeline.description'. Expected String, got "
+                  + descObj.getClass().getSimpleName());
+        }
+      } else {
+        // Real parsing path
+        if (descObj != null && !"string".equals(actualType) && !"null".equals(actualType)) {
+          Position pos = parser.getValuePosition("pipeline.description");
+          errorCollector.addError(pos,
+              "Wrong type for 'pipeline.description'. Expected String, got "
+                  + actualType);
+        }
       }
     }
   }

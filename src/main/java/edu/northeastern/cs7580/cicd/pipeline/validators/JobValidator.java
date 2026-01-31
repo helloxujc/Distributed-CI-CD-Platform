@@ -1,11 +1,12 @@
 package edu.northeastern.cs7580.cicd.pipeline.validators;
 
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
-import java.nio.file.Path;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Position;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -33,13 +34,16 @@ import org.springframework.stereotype.Component;
  *     JobValidator validator = new JobValidator();
  *     Pipeline pipeline = ...;
  *     Path configFile = Path.of(".pipelines/default.yaml");
+ *     PositionAwareYamlParser parser = new PositionAwareYamlParser();
+ *     ValidationErrorCollector errorCollector = new ValidationErrorCollector(configFile);
  *
- *     validator.validateJobs(configFile, pipeline);
+ *     validator.validateJobs(configFile, pipeline, parser, errorCollector);
+ *     errorCollector.throwIfHasErrors();
  * </pre></blockquote>
  *
- * <p>Validation failures result in {@link ValidationException} being thrown
- * with detailed error messages following the format:
- * {@code filename:line:column: ERROR, message}
+ * <p>Validation errors are collected rather than thrown immediately, allowing
+ * multiple job-related issues to be reported in a single validation pass. Errors
+ * include precise line and column information from the {@link PositionAwareYamlParser}.
  *
  * <p>Unless otherwise noted, passing a {@code null} argument to methods in
  * this class will cause a {@link NullPointerException} to be thrown.
@@ -47,131 +51,90 @@ import org.springframework.stereotype.Component;
  * @implNote This validator is stateless and can be safely used concurrently.
  *     The duplicate job name check provides defensive programming against
  *     future changes to YAML parsing, though current YAML and Map semantics
- *     prevent duplicate keys at the parsing level.
+ *     prevent duplicate keys at the parsing level. Stage reference validation
+ *     ensures jobs are assigned to valid stages defined in the pipeline.
  * @see StageValidator
  * @see NeedValidator
  * @see Pipeline
  * @see Job
  * @see ValidationException
+ * @see ValidationErrorCollector
+ * @see PositionAwareYamlParser
  */
 @Component
 public class JobValidator {
 
   /**
-   * Validates all jobs in the specified pipeline.
+   * Validates all job-related rules for the pipeline.
    *
-   * <p>This method performs comprehensive validation of all jobs defined in the
-   * pipeline, ensuring they meet structural and semantic requirements. Validation
-   * includes checking for unique names, required fields, valid stage assignments,
-   * and correct script types.
+   * <p>This method performs comprehensive validation of job definitions including
+   * duplicate name checking and required field verification. Each job must have
+   * a unique name and must specify all required fields: stage, image, and script.
    *
-   * <p>The validation process checks each job in the following order:
+   * <p>The validation process checks each job for:
    * <ol>
-   *   <li>Verify job name uniqueness</li>
-   *   <li>Verify presence of required fields (stage, image, script)</li>
-   *   <li>Verify job's stage exists in pipeline's stage list</li>
-   *   <li>Verify script is either String or List type</li>
+   *   <li>Duplicate job names (using the job's internal name field)</li>
+   *   <li>Presence of required {@code stage} field</li>
+   *   <li>Presence of required {@code image} field</li>
+   *   <li>Presence of required {@code script} field</li>
    * </ol>
    *
-   * <p>If any validation rule is violated, processing halts immediately and a
-   * {@link ValidationException} is thrown with a descriptive error message.
+   * <p>All validation errors are collected rather than thrown immediately,
+   * allowing multiple job issues to be identified and reported in a single
+   * validation pass. Position information points to the job's key in the YAML
+   * file for all errors.
    *
-   * <p>Example valid configuration:
+   * <p>Example invalid configuration (missing required field):
    * <blockquote><pre>
    * compile:
    *   - stage: build
    *   - image: gradle:jdk21
-   *   - script: gradle build
+   *   # Missing required 'script' field
    * </pre></blockquote>
+   * Would add error: {@code "config.yaml:7:1: ERROR, Job 'compile' missing
+   * required 'script' field"}
    *
-   * <p>Example invalid configuration (missing image):
-   * <blockquote><pre>
-   * compile:
-   *   - stage: build
-   *   - script: gradle build
-   * </pre></blockquote>
-   * Would throw: {@code "test.yaml:0:0: ERROR, Job 'compile' missing required 'image'"}
+   * @param pipeline the pipeline containing all job definitions to validate
+   * @param parser the position-aware parser for error location tracking
+   * @param errorCollector the collector for validation errors
    *
-   * @param filePath the path to the configuration file being validated, used for
-   *     error reporting with file location information
-   * @param pipeline the pipeline containing jobs to validate
-   *
-   * @throws ValidationException if any job fails validation, including duplicate
-   *     names, missing required fields, undefined stage references, or invalid
-   *     script types
-   * @see #validateRequiredField(Path, String, String, Object)
    * @see Job
-   * @see Pipeline
    */
-  public void validateJobs(Path filePath, Pipeline pipeline) {
+  public void validateJobs(
+      Pipeline pipeline,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector) {
+
     Map<String, Job> jobs = pipeline.getJobs();
     Set<String> jobNames = new HashSet<>();
-    List<String> stages = pipeline.getStagesOrDefault();
 
     for (Map.Entry<String, Job> entry : jobs.entrySet()) {
       String jobName = entry.getKey();
       Job job = entry.getValue();
 
-      if (jobNames.contains(jobName)) {
-        throw new ValidationException(
-            filePath + ":0:0: ERROR, Duplicate job name '" + jobName + "'"
-        );
+      // Check for duplicate job names
+      String actualJobName = job.getName();
+      if (jobNames.contains(actualJobName)) {
+        Position pos = parser.getKeyPosition(jobName);
+        errorCollector.addError(pos, "Duplicate job name '" + actualJobName + "'");
       }
-      jobNames.add(jobName);
+      jobNames.add(actualJobName);
 
-      validateRequiredField(filePath, jobName, "stage", job.getStage());
-      validateRequiredField(filePath, jobName, "image", job.getImage());
-      validateRequiredField(filePath, jobName, "script", job.getScript());
-
-      if (!stages.contains(job.getStage())) {
-        throw new ValidationException(
-            filePath + ":0:0: ERROR, Job '" + jobName
-                + "' assigned to undefined stage '" + job.getStage() + "'"
-        );
+      // Check required fields
+      if (job.getStage() == null || job.getStage().isEmpty()) {
+        Position pos = parser.getKeyPosition(jobName);
+        errorCollector.addError(pos, "Job '" + jobName + "' missing required 'stage' field");
       }
 
-      if (!(job.getScript() instanceof String || job.getScript() instanceof List)) {
-        throw new ValidationException(
-            filePath + ":0:0: ERROR, Job '" + jobName
-                + "' script must be String or List<String>"
-        );
+      if (job.getImage() == null || job.getImage().isEmpty()) {
+        Position pos = parser.getKeyPosition(jobName);
+        errorCollector.addError(pos, "Job '" + jobName + "' missing required 'image' field");
       }
-    }
-  }
 
-  /**
-   * Validates that a required field is not null.
-   *
-   * <p>This method checks whether a required job field has a non-null value.
-   * Required fields include {@code stage}, {@code image}, and {@code script}.
-   * If a required field is missing (null), a {@link ValidationException} is
-   * thrown with a message identifying the job and missing field.
-   *
-   * <p>The error message follows the IDE-friendly format, enabling quick
-   * navigation to the problematic configuration. For example:
-   * <blockquote><pre>
-   *     ".pipelines/default.yaml:0:0: ERROR, Job 'compile' missing required 'image'"
-   * </pre></blockquote>
-   *
-   * <p>This method is called for each required field during job validation,
-   * ensuring all necessary information is present before pipeline execution.
-   *
-   * @param filePath the path to the configuration file being validated
-   * @param jobName the name of the job being validated
-   * @param fieldName the name of the required field being checked
-   *     (e.g., "stage", "image", "script")
-   * @param value the value of the field to validate
-   *
-   * @throws ValidationException if the field value is {@code null}
-   * @see #validateJobs(Path, Pipeline)
-   */
-  private void validateRequiredField(Path filePath, String jobName,
-                                     String fieldName, Object value) {
-    if (value == null) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, Job '" + jobName
-              + "' missing required '" + fieldName + "'"
-      );
+      if (job.getScript() == null) {
+        Position pos = parser.getKeyPosition(jobName);
+        errorCollector.addError(pos, "Job '" + jobName + "' missing required 'script' field");
+      }
     }
   }
 }

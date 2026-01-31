@@ -1,16 +1,18 @@
 package edu.northeastern.cs7580.cicd.pipeline.validators;
 
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
-import java.nio.file.Path;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Position;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-
 
 /**
  * The {@code StageValidator} class validates stage-related rules and constraints
@@ -27,6 +29,7 @@ import org.springframework.stereotype.Component;
  *   <li>At least one stage must be defined (explicit or default)</li>
  *   <li>Stage names must be unique within the pipeline</li>
  *   <li>Every defined stage must have at least one job assigned to it</li>
+ *   <li>All jobs must reference valid stages from the pipeline definition</li>
  * </ul>
  *
  * <p>Here are some examples of validation scenarios:
@@ -34,8 +37,11 @@ import org.springframework.stereotype.Component;
  *     StageValidator validator = new StageValidator();
  *     Pipeline pipeline = ...;
  *     Path configFile = Path.of(".pipelines/default.yaml");
+ *     PositionAwareYamlParser parser = new PositionAwareYamlParser();
+ *     ValidationErrorCollector errorCollector = new ValidationErrorCollector(configFile);
  *
- *     validator.validateStages(configFile, pipeline);
+ *     validator.validateStages(configFile, pipeline, parser, errorCollector);
+ *     errorCollector.throwIfHasErrors();
  * </pre></blockquote>
  *
  * <p>Example valid stage configuration:
@@ -65,23 +71,12 @@ import org.springframework.stereotype.Component;
  *   - test
  *   - build
  * </pre></blockquote>
- * Would throw: {@code "test.yaml:0:0: ERROR, Duplicate stage names found"}
+ * Would collect error: {@code "test.yaml:7:5: ERROR, Duplicate stage name 'build'"}
  *
- * <p>Example invalid configuration (empty stage):
- * <blockquote><pre>
- * stages:
- *   - build
- *   - test
- *
- * build-job:
- *   - stage: build
- *   ...
- * </pre></blockquote>
- * Would throw: {@code "test.yaml:0:0: ERROR, Stage 'test' has no jobs defined"}
- *
- * <p>Validation failures result in {@link ValidationException} being thrown
- * with detailed error messages following the format:
- * {@code filename:line:column: ERROR, message}
+ * <p>Validation errors are collected rather than thrown immediately, allowing
+ * multiple stage-related issues to be reported in a single validation pass.
+ * Errors include precise line and column information from the
+ * {@link PositionAwareYamlParser}.
  *
  * <p>Unless otherwise noted, passing a {@code null} argument to methods in
  * this class will cause a {@link NullPointerException} to be thrown.
@@ -96,102 +91,227 @@ import org.springframework.stereotype.Component;
  * @see Pipeline
  * @see Pipeline#getStagesOrDefault()
  * @see ValidationException
+ * @see ValidationErrorCollector
+ * @see PositionAwareYamlParser
  */
+@Slf4j
 @Component
 public class StageValidator {
 
   /**
-   * Validates all stages in the specified pipeline.
+   * Default stages used when no explicit stages are defined in the pipeline.
    *
-   * <p>This method performs comprehensive validation of the pipeline's stage
-   * configuration, ensuring that stages meet all structural requirements.
-   * Validation includes checking for existence, uniqueness, and ensuring no
-   * empty stages.
+   * <p>These stages represent a standard CI/CD workflow: build artifacts,
+   * run tests, and generate documentation. When a pipeline configuration
+   * omits the {@code stages} section, these defaults ensure the pipeline
+   * has a valid stage structure for job assignment.
    *
-   * <p>The validation process checks stages in the following order:
+   * <p>The default stages are:
+   * <ul>
+   *   <li>{@code build} - For compilation and artifact creation</li>
+   *   <li>{@code test} - For running test suites</li>
+   *   <li>{@code docs} - For documentation generation</li>
+   * </ul>
+   */
+  private static final List<String> DEFAULT_STAGES = List.of("build", "test", "docs");
+
+  /**
+   * Validates all stage-related rules for the pipeline.
+   *
+   * <p>This method coordinates three main validation checks: stage name uniqueness,
+   * non-empty stages, and valid job-to-stage references. If no stages are explicitly
+   * defined in the pipeline, default stages ({@code ["build", "test", "docs"]}) are
+   * used for validation.
+   *
+   * <p>The validation process executes in the following order:
    * <ol>
-   *   <li>Verify at least one stage exists (explicit or default)</li>
-   *   <li>Verify all stage names are unique</li>
-   *   <li>Verify every stage has at least one job assigned to it</li>
+   *   <li>Check for duplicate stage names in the stages list</li>
+   *   <li>Verify each stage has at least one job assigned to it</li>
+   *   <li>Verify all job stage references point to valid stages</li>
    * </ol>
    *
-   * <p>If any validation rule is violated, processing halts immediately and a
-   * {@link ValidationException} is thrown with a descriptive error message.
+   * <p>All validation errors are collected in the provided error collector rather
+   * than throwing immediately, allowing multiple stage issues to be reported
+   * together. Each error includes precise position information when available.
    *
-   * <p>The method uses {@link Pipeline#getStagesOrDefault()} to retrieve stages,
-   * which provides default stages {@code ["build", "test", "docs"]} if none are
-   * explicitly defined. This ensures pipelines can omit the {@code stages} section
-   * and rely on conventional defaults.
+   * @param pipeline the pipeline containing stages and jobs to validate
+   * @param parser the position-aware parser used to track error locations
+   * @param errorCollector the collector that accumulates validation errors
    *
-   * <p>The empty stage check counts jobs assigned to each stage. A stage with
-   * zero jobs indicates either a configuration error or an unused stage declaration
-   * that should be removed. For example:
+   * @see #validateUniqueStageNames(List, PositionAwareYamlParser, ValidationErrorCollector)
+   * @see #validateNoEmptyStages(Pipeline, List, PositionAwareYamlParser, ValidationErrorCollector)
+   * @see #validateJobStageReferences(
+   * Pipeline, List, PositionAwareYamlParser, ValidationErrorCollector)
+   */
+  public void validateStages(
+      Pipeline pipeline,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector) {
+
+    List<String> stages = pipeline.getStages();
+
+    // If no stages defined, use default stages
+    if (stages == null || stages.isEmpty()) {
+      stages = DEFAULT_STAGES;
+      log.debug("No stages defined, using default stages: {}", DEFAULT_STAGES);
+    }
+
+    // Check for duplicate stage names
+    validateUniqueStageNames(stages, parser, errorCollector);
+
+    // Check that all stages have at least one job
+    validateNoEmptyStages(pipeline, stages, parser, errorCollector);
+
+    // Validate that all jobs reference valid stages
+    validateJobStageReferences(pipeline, stages, parser, errorCollector);
+  }
+
+  /**
+   * Validates that stage names are unique within the pipeline.
+   *
+   * <p>This method checks the stages list for duplicate entries and reports
+   * each duplicate with its exact position in the YAML file. The position
+   * reported is that of the duplicate occurrence, not the original.
+   *
+   * <p>Example invalid configuration:
+   * <blockquote><pre>
+   * stages:
+   *   - build    # Line 2
+   *   - test     # Line 3
+   *   - build    # Line 4 - ERROR reported here
+   * </pre></blockquote>
+   * Would add error: {@code "config.yaml:4:5: ERROR, Duplicate stage name 'build'"}
+   *
+   * @param stages the list of stage names to check for duplicates
+   * @param parser the position-aware parser for error location tracking
+   * @param errorCollector the collector for validation errors
+   */
+  private void validateUniqueStageNames(
+      List<String> stages,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector) {
+
+    Set<String> seenStages = new HashSet<>();
+
+    for (int i = 0; i < stages.size(); i++) {
+      String stage = stages.get(i);
+
+      if (seenStages.contains(stage)) {
+        Position pos = parser.getValuePosition("stages[" + i + "]");
+        errorCollector.addError(pos, "Duplicate stage name '" + stage + "'");
+      }
+
+      seenStages.add(stage);
+    }
+  }
+
+  /**
+   * Validates that all stages have at least one job assigned.
+   *
+   * <p>This method counts jobs assigned to each stage and reports any stages
+   * that have zero jobs. A stage without jobs would never execute, indicating
+   * either a configuration error or an unnecessary stage definition.
+   *
+   * <p>The job count is determined by examining the {@code stage} field of each
+   * job in the pipeline. Stages are checked in order, with position information
+   * pointing to the stage name in the stages list.
+   *
+   * <p>Example invalid configuration:
    * <blockquote><pre>
    * stages:
    *   - build
-   *   - test
+   *   - test     # No jobs assigned to test
    *   - deploy
+   * </pre></blockquote>
+   * Would add error: {@code "config.yaml:3:5: ERROR, Stage 'test' has no jobs assigned to it"}
    *
-   * build-job:
-   *   - stage: build
-   *   ...
+   * @param pipeline the pipeline containing all job definitions
+   * @param stages the list of stages to check for emptiness
+   * @param parser the position-aware parser for error location tracking
+   * @param errorCollector the collector for validation errors
+   */
+  private void validateNoEmptyStages(
+      Pipeline pipeline,
+      List<String> stages,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector) {
+
+    Map<String, Job> jobs = pipeline.getJobs();
+
+    // Count jobs per stage
+    Map<String, Integer> jobCountPerStage = new HashMap<>();
+    for (String stage : stages) {
+      jobCountPerStage.put(stage, 0);
+    }
+
+    for (Job job : jobs.values()) {
+      String jobStage = job.getStage();
+      if (jobStage != null && jobCountPerStage.containsKey(jobStage)) {
+        jobCountPerStage.put(jobStage, jobCountPerStage.get(jobStage) + 1);
+      }
+    }
+
+    // Report empty stages
+    for (int i = 0; i < stages.size(); i++) {
+      String stage = stages.get(i);
+      if (jobCountPerStage.get(stage) == 0) {
+        Position pos = parser.getValuePosition("stages[" + i + "]");
+        errorCollector.addError(pos,
+            "Stage '" + stage + "' has no jobs assigned to it");
+      }
+    }
+  }
+
+  /**
+   * Validates that all job stage references point to valid defined stages.
+   *
+   * <p>This method verifies that each job's {@code stage} field references a
+   * stage that exists in the pipeline's stage list. Jobs referencing undefined
+   * stages would fail to execute, as they cannot be placed in the execution order.
+   *
+   * <p>The method attempts to report the position of the stage field within the
+   * job definition. If that specific position cannot be determined, it falls back
+   * to the position of the job name itself.
+   *
+   * <p>Example invalid configuration:
+   * <blockquote><pre>
+   * stages:
+   *   - build
    *
    * test-job:
-   *   - stage: test
-   *   ...
+   *   - stage: test    # Error: 'test' not in stages list
+   *   - image: alpine
+   *   - script: echo test
    * </pre></blockquote>
-   * Would throw: {@code "ERROR, Stage 'deploy' has no jobs defined"}
+   * Would add error: {@code "config.yaml:5:12: ERROR, Job 'test-job' references
+   * unknown stage 'test'"}
    *
-   * <p>The duplicate stage check uses a {@link Set} to detect repeated stage
-   * names. Duplicates indicate configuration errors and must be resolved:
-   * <blockquote><pre>
-   * stages:
-   *   - build
-   *   - test
-   *   - build
-   * </pre></blockquote>
-   * Would throw: {@code "ERROR, Duplicate stage names found"}
-   *
-   * @param filePath the path to the configuration file being validated, used for
-   *     error reporting with file location information
-   * @param pipeline the pipeline containing stages to validate
-   *
-   * @throws ValidationException if no stages exist, if duplicate stage names are
-   *     found, or if any stage has no jobs assigned to it
-   * @see Pipeline
-   * @see Job
+   * @param pipeline the pipeline containing all job definitions
+   * @param stages the list of valid stage names
+   * @param parser the position-aware parser for error location tracking
+   * @param errorCollector the collector for validation errors
    */
-  public void validateStages(Path filePath, Pipeline pipeline) {
-    List<String> stages = pipeline.getStagesOrDefault();
+  private void validateJobStageReferences(
+      Pipeline pipeline,
+      List<String> stages,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector) {
 
-    if (stages.isEmpty()) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, At least 1 stage must be defined"
-      );
-    }
+    Set<String> validStages = new HashSet<>(stages);
+    Map<String, Job> jobs = pipeline.getJobs();
 
-    Set<String> uniqueStages = new HashSet<>(stages);
-    if (uniqueStages.size() != stages.size()) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, Duplicate stage names found"
-      );
-    }
+    for (Map.Entry<String, Job> entry : jobs.entrySet()) {
+      String jobName = entry.getKey();
+      Job job = entry.getValue();
+      String jobStage = job.getStage();
 
-    Map<String, Integer> stageJobCount = new HashMap<>();
-    for (String stage : stages) {
-      stageJobCount.put(stage, 0);
-    }
-
-    for (Job job : pipeline.getJobs().values()) {
-      String stage = job.getStage();
-      stageJobCount.put(stage, stageJobCount.getOrDefault(stage, 0) + 1);
-    }
-
-    for (Map.Entry<String, Integer> entry : stageJobCount.entrySet()) {
-      if (entry.getValue() == 0) {
-        throw new ValidationException(
-            filePath + ":0:0: ERROR, Stage '" + entry.getKey() + "' has no jobs defined"
-        );
+      if (jobStage != null && !validStages.contains(jobStage)) {
+        Position pos = parser.getValuePosition(jobName + "[0].stage");
+        if (pos == null) {
+          pos = parser.getKeyPosition(jobName);
+        }
+        errorCollector.addError(pos,
+            "Job '" + jobName + "' references unknown stage '" + jobStage + "'");
       }
     }
   }

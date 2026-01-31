@@ -1,18 +1,18 @@
 package edu.northeastern.cs7580.cicd.pipeline.validators;
 
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
-import java.nio.file.Path;
-import java.util.ArrayDeque;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Position;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
@@ -38,8 +38,11 @@ import org.springframework.stereotype.Component;
  *     NeedValidator validator = new NeedValidator();
  *     Pipeline pipeline = ...;
  *     Path configFile = Path.of(".pipelines/default.yaml");
+ *     PositionAwareYamlParser parser = new PositionAwareYamlParser();
+ *     ValidationErrorCollector errorCollector = new ValidationErrorCollector(configFile);
  *
- *     validator.validateNeeds(configFile, pipeline);
+ *     validator.validateNeeds(configFile, pipeline, parser, errorCollector);
+ *     errorCollector.throwIfHasErrors();
  * </pre></blockquote>
  *
  * <p>Example valid dependency configuration:
@@ -60,28 +63,18 @@ import org.springframework.stereotype.Component;
  * <blockquote><pre>
  * job1:
  *   - stage: test
- *   - image: alpine:latest
- *   - script: echo "test"
- *   - needs: [job3]
+ *   - needs: [job2]
  *
  * job2:
  *   - stage: test
- *   - image: alpine:latest
- *   - script: echo "test"
  *   - needs: [job1]
- *
- * job3:
- *   - stage: test
- *   - image: alpine:latest
- *   - script: echo "test"
- *   - needs: [job2]
  * </pre></blockquote>
- * Would throw: {@code "test.yaml:0:0: ERROR, Circular dependency detected
- * in stage 'test': job1 -> job3 -> job2 -> job1"}
+ * Would collect error: {@code "test.yaml:14:1: ERROR, Cycle detected in 'needs'
+ * requirements: job2 -> job1 -> job2"}
  *
- * <p>Validation failures result in {@link ValidationException} being thrown
- * with detailed error messages following the format:
- * {@code filename:line:column: ERROR, message}
+ * <p>Validation errors are collected rather than thrown immediately, allowing
+ * multiple dependency issues to be reported in a single validation pass. Errors
+ * include precise line and column information from the {@link PositionAwareYamlParser}.
  *
  * <p>Unless otherwise noted, passing a {@code null} argument to methods in
  * this class will cause a {@link NullPointerException} to be thrown.
@@ -97,192 +90,345 @@ import org.springframework.stereotype.Component;
  * @see Pipeline
  * @see Job
  * @see ValidationException
+ * @see ValidationErrorCollector
+ * @see PositionAwareYamlParser
  */
+@Slf4j
 @Component
 public class NeedValidator {
 
   /**
-   * Validates job dependencies in the specified pipeline.
+   * Validates all job dependency rules for the pipeline.
    *
-   * <p>This method performs comprehensive validation of all job dependency
-   * declarations, ensuring that {@code needs} lists are properly formed and
-   * reference valid jobs within the same stage. Additionally, it detects
-   * circular dependencies within each stage. Jobs without dependencies
-   * are skipped during validation.
+   * <p>This method performs comprehensive validation of {@code needs} declarations
+   * across all jobs, ensuring dependencies are correctly specified, reference valid
+   * jobs, stay within stage boundaries, and do not create cycles.
    *
-   * <p>The validation process checks each job's dependencies in the following order:
+   * <p>The validation process executes in the following order:
    * <ol>
-   *   <li>Skip jobs with {@code null} needs (no dependencies)</li>
-   *   <li>Verify needs list is not empty</li>
-   *   <li>Verify each referenced job exists in the pipeline</li>
-   *   <li>Verify each referenced job is in the same stage</li>
-   *   <li>Detect circular dependencies within each stage</li>
+   *   <li>For each job with dependencies:
+   *     <ul>
+   *       <li>Verify needs list is not empty</li>
+   *       <li>Verify all referenced jobs exist</li>
+   *       <li>Verify all referenced jobs are in the same stage</li>
+   *     </ul>
+   *   </li>
+   *   <li>Detect circular dependencies across all jobs</li>
    * </ol>
    *
-   * <p>The same-stage constraint is enforced because stages execute sequentially.
-   * All jobs in stage N complete before any job in stage N+1 begins, making
-   * cross-stage dependencies unnecessary and semantically invalid. Within a stage,
-   * the {@code needs} declaration controls execution order.
+   * <p>Jobs without dependencies ({@code needs} is {@code null}) are skipped.
+   * An empty {@code needs} list ({@code needs: []}) is treated as an error, as
+   * it indicates an incomplete or malformed configuration.
    *
-   * <p>Circular dependency detection is performed per-stage using depth-first
-   * search. If a cycle is found, the complete cycle path is included in the
-   * error message to aid debugging. For example:
-   * <blockquote><pre>
-   * "Circular dependency detected in stage 'test': job1 -> job2 -> job3 -> job1"
-   * </pre></blockquote>
+   * <p>All validation errors are collected rather than thrown immediately,
+   * allowing multiple dependency issues to be identified and reported together.
    *
-   * <p>Example valid dependency within same stage:
-   * <blockquote><pre>
-   * checkstyle:
-   *   - stage: analyze
-   *   - image: gradle:jdk21
-   *   - script: gradle checkstyle
+   * @param pipeline the pipeline containing all job definitions to validate
+   * @param parser the position-aware parser for error location tracking
+   * @param errorCollector the collector for validation errors
    *
-   * spotbugs:
-   *   - stage: analyze
-   *   - image: gradle:jdk21
-   *   - script: gradle spotbugs
-   *   - needs: [checkstyle]
-   * </pre></blockquote>
-   *
-   * <p>Example invalid dependency (cross-stage):
-   * <blockquote><pre>
-   * build:
-   *   - stage: build
-   *   - script: gradle build
-   *
-   * test:
-   *   - stage: test
-   *   - script: gradle test
-   *   - needs: [build]
-   * </pre></blockquote>
-   * Would throw: {@code "ERROR, Job 'test' needs 'build' from different stage"}
-   *
-   * @param filePath the path to the configuration file being validated, used for
-   *     error reporting with file location information
-   * @param pipeline the pipeline containing jobs with potential dependencies
-   *
-   * @throws ValidationException if any dependency rule is violated, including
-   *     empty needs lists, references to non-existent jobs, cross-stage
-   *     dependencies, or circular dependencies
-   * @see Job
-   * @see Pipeline
-   * @see #detectCycles(Path, String, List, Map)
+   * @see #validateNonEmptyNeedsList(
+   * String, List, PositionAwareYamlParser, ValidationErrorCollector)
+   * @see #validateReferencedJobsExist(
+   * String, Job, List, Map, PositionAwareYamlParser, ValidationErrorCollector)
+   * @see #validateSameStage(
+   * String, Job, List, Map, PositionAwareYamlParser, ValidationErrorCollector)
+   * @see #validateNoCycles(
+   * Map, PositionAwareYamlParser, ValidationErrorCollector)
    */
-  public void validateNeeds(Path filePath, Pipeline pipeline) {
+  public void validateNeeds(
+      Pipeline pipeline,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector) {
+
     Map<String, Job> jobs = pipeline.getJobs();
 
-    Map<String, List<String>> stageJobs = new HashMap<>();
-    for (Job job : jobs.values()) {
-      stageJobs.computeIfAbsent(job.getStage(), k -> new ArrayList<>())
-          .add(job.getName());
-    }
+    for (Map.Entry<String, Job> entry : jobs.entrySet()) {
+      String jobName = entry.getKey();
+      Job job = entry.getValue();
+      List<String> needs = job.getNeeds();
 
-    for (Job job : jobs.values()) {
-      if (job.getNeeds() == null) {
+      if (needs == null) {
         continue;
       }
 
-      List<String> needs = job.getNeeds();
+      validateNonEmptyNeedsList(jobName, needs, parser, errorCollector);
 
-      if (needs.isEmpty()) {
-        throw new ValidationException(
-            filePath + ":0:0: ERROR, Job '" + job.getName()
-                + "' needs must be non-empty list"
-        );
-      }
+      validateReferencedJobsExist(jobName, job, needs, jobs, parser, errorCollector);
 
-      for (String neededJobName : needs) {
-        if (!jobs.containsKey(neededJobName)) {
-          throw new ValidationException(
-              filePath + ":0:0: ERROR, Job '" + job.getName()
-                  + "' needs undefined job '" + neededJobName + "'"
-          );
-        }
-
-        Job neededJob = jobs.get(neededJobName);
-        if (!neededJob.getStage().equals(job.getStage())) {
-          throw new ValidationException(
-              filePath + ":0:0: ERROR, Job '" + job.getName()
-                  + "' needs '" + neededJobName + "' from different stage"
-          );
-        }
-      }
+      validateSameStage(jobName, job, needs, jobs, parser, errorCollector);
     }
 
-    for (Map.Entry<String, List<String>> entry : stageJobs.entrySet()) {
-      String stage = entry.getKey();
-      List<String> jobsInStage = entry.getValue();
-      detectCycles(filePath, stage, jobsInStage, jobs);
+    validateNoCycles(jobs, parser, errorCollector);
+  }
+
+  /**
+   * Validates that a needs list is not empty.
+   *
+   * <p>This method checks whether a job's {@code needs} list contains at least
+   * one dependency. An empty list indicates the {@code needs} keyword was specified
+   * but no dependencies were provided, which is considered a configuration error.
+   *
+   * <p>Note the distinction between:
+   * <ul>
+   *   <li>{@code needs: null} or omitted - Valid, means no dependencies</li>
+   *   <li>{@code needs: []} - Invalid, empty list triggers this validation</li>
+   *   <li>{@code needs: [job1]} - Valid, has dependencies</li>
+   * </ul>
+   *
+   * @param jobName the name of the job being validated
+   * @param needs the needs list to check (never null when called)
+   * @param parser the position-aware parser for error location tracking
+   * @param errorCollector the collector for validation errors
+   */
+  private void validateNonEmptyNeedsList(
+      String jobName,
+      List<String> needs,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector) {
+
+    if (needs.isEmpty()) {
+      Position pos = parser.getKeyPosition(jobName);
+      errorCollector.addError(pos,
+          "Job '" + jobName + "' has empty 'needs' list");
     }
   }
 
-  private void detectCycles(
-      Path filePath,
-      String stage,
-      List<String> jobNames,
-      Map<String, Job> allJobs
-  ) {
+  /**
+   * Validates that all jobs referenced in needs declarations exist.
+   *
+   * <p>This method checks each job name in the {@code needs} list against the
+   * complete set of jobs defined in the pipeline. Any reference to a non-existent
+   * job is reported as an error with the position of the needs entry if available.
+   *
+   * <p>Example invalid configuration:
+   * <blockquote><pre>
+   * test-job:
+   *   - stage: test
+   *   - image: alpine
+   *   - script: echo test
+   *   - needs: [nonexistent-job]  # Error: job doesn't exist
+   * </pre></blockquote>
+   *
+   * @param jobName the name of the job containing the needs declaration
+   * @param job the job object being validated (currently unused but kept for consistency)
+   * @param needs the list of job names that this job depends on
+   * @param allJobs the complete map of all jobs in the pipeline
+   * @param parser the position-aware parser for error location tracking
+   * @param errorCollector the collector for validation errors
+   */
+  private void validateReferencedJobsExist(
+      String jobName,
+      Job job,
+      List<String> needs,
+      Map<String, Job> allJobs,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector) {
+
+    for (int i = 0; i < needs.size(); i++) {
+      String neededJob = needs.get(i);
+
+      if (!allJobs.containsKey(neededJob)) {
+        // Try to get position of the specific needs item
+        Position pos = parser.getValuePosition(jobName + "[?].needs[" + i + "]");
+        if (pos == null) {
+          pos = parser.getKeyPosition(jobName);
+        }
+        errorCollector.addError(pos,
+            "Job '" + jobName + "' references non-existent job '" + neededJob + "' in 'needs'");
+      }
+    }
+  }
+
+  /**
+   * Validates that all dependency references are within the same stage.
+   *
+   * <p>This method enforces the constraint that job dependencies can only reference
+   * jobs in the same stage. This ensures dependencies control execution order within
+   * a stage but do not create cross-stage dependencies, which would violate the
+   * pipeline's stage-based execution model.
+   *
+   * <p>For each dependency, the method compares the dependent job's stage with the
+   * referenced job's stage and reports any mismatches.
+   *
+   * <p>Example invalid configuration:
+   * <blockquote><pre>
+   * build-job:
+   *   - stage: build
+   *   - image: gradle
+   *   - script: gradle build
+   *
+   * test-job:
+   *   - stage: test
+   *   - image: gradle
+   *   - script: gradle test
+   *   - needs: [build-job]  # Error: build-job is in 'build', not 'test'
+   * </pre></blockquote>
+   *
+   * @param jobName the name of the job containing the needs declaration
+   * @param job the job object being validated
+   * @param needs the list of job names that this job depends on
+   * @param allJobs the complete map of all jobs in the pipeline
+   * @param parser the position-aware parser for error location tracking
+   * @param errorCollector the collector for validation errors
+   */
+  private void validateSameStage(
+      String jobName,
+      Job job,
+      List<String> needs,
+      Map<String, Job> allJobs,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector) {
+
+    String jobStage = job.getStage();
+
+    for (String neededJob : needs) {
+      Job neededJobObj = allJobs.get(neededJob);
+
+      if (neededJobObj != null) {
+        String neededJobStage = neededJobObj.getStage();
+
+        if (!jobStage.equals(neededJobStage)) {
+          Position pos = parser.getKeyPosition(jobName);
+          errorCollector.addError(pos,
+              "Job '" + jobName + "' (stage: '"
+                  + jobStage + "') cannot depend on job '"
+                  + neededJob + "' (stage: '" + neededJobStage
+                  + "'). Dependencies must be in the same stage");
+        }
+      }
+    }
+  }
+
+  /**
+   * Validates that job dependencies do not form circular references.
+   *
+   * <p>This method builds a dependency graph from all jobs' needs declarations
+   * and uses depth-first search to detect cycles. When a cycle is found, the
+   * complete cycle path is reported to help developers understand the circular
+   * dependency.
+   *
+   * <p>The cycle detection algorithm:
+   * <ol>
+   *   <li>Constructs a directed graph where edges represent dependencies</li>
+   *   <li>Performs DFS from each unvisited job</li>
+   *   <li>Tracks recursion stack to detect back edges (cycles)</li>
+   *   <li>Reports the first cycle found with complete path</li>
+   * </ol>
+   *
+   * <p>Example invalid configuration (circular dependency):
+   * <blockquote><pre>
+   * job1:
+   *   - stage: test
+   *   - needs: [job2]
+   *
+   * job2:
+   *   - stage: test
+   *   - needs: [job3]
+   *
+   * job3:
+   *   - stage: test
+   *   - needs: [job1]  # Creates cycle: job1 -> job2 -> job3 -> job1
+   * </pre></blockquote>
+   * Would add error: {@code "config.yaml:14:1: ERROR, Cycle detected in 'needs'
+   * requirements: job1 -> job2 -> job3 -> job1"}
+   *
+   * @param jobs the complete map of all jobs in the pipeline
+   * @param parser the position-aware parser for error location tracking
+   * @param errorCollector the collector for validation errors
+   *
+   * @see #detectCycle(String, Map, Set, Set, List)
+   */
+  private void validateNoCycles(
+      Map<String, Job> jobs,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector) {
+
+    // Build dependency graph
     Map<String, List<String>> graph = new HashMap<>();
-    for (String jobName : jobNames) {
-      Job job = allJobs.get(jobName);
-      List<String> dependencies = job.getNeeds() != null ? job.getNeeds() : List.of();
-      graph.put(jobName, dependencies);
+    for (Map.Entry<String, Job> entry : jobs.entrySet()) {
+      String jobName = entry.getKey();
+      List<String> needs = entry.getValue().getNeeds();
+      graph.put(jobName, needs == null ? new ArrayList<>() : new ArrayList<>(needs));
     }
 
-    Optional<List<String>> cycle = detectCyclePath(graph);
-    if (cycle.isPresent()) {
-      String path = String.join(" -> ", cycle.get());
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, Circular dependency detected in stage '" + stage + "': " + path
-      );
-    }
-  }
-
-  private Optional<List<String>> detectCyclePath(Map<String, List<String>> graph) {
+    // Check for cycles using DFS
     Set<String> visited = new HashSet<>();
-    Set<String> inStack = new HashSet<>();
-    Deque<String> stack = new ArrayDeque<>();
+    Set<String> recursionStack = new HashSet<>();
 
-    for (String node : graph.keySet()) {
-      if (!visited.contains(node)) {
-        Optional<List<String>> cycle = dfs(node, graph, visited, inStack, stack);
-        if (cycle.isPresent()) {
-          return cycle;
+    for (String jobName : graph.keySet()) {
+      if (!visited.contains(jobName)) {
+        List<String> cycle = detectCycle(
+            jobName, graph, visited, recursionStack, new ArrayList<>());
+        if (cycle != null) {
+          // Found a cycle, report it
+          String cycleString = String.join(" -> ", cycle) + " -> " + cycle.get(0);
+          Position pos = parser.getKeyPosition(jobName);
+          errorCollector.addError(pos,
+              "Cycle detected in 'needs' requirements: " + cycleString);
+          return; // Report only the first cycle found
         }
       }
     }
-    return Optional.empty();
   }
 
-  private Optional<List<String>> dfs(String node, Map<String, List<String>> graph,
-                                     Set<String> visited, Set<String> inStack,
-                                     Deque<String> stack) {
+  /**
+   * Detects cycles in the dependency graph using depth-first search.
+   *
+   * <p>This method performs a single DFS traversal starting from the given node,
+   * tracking visited nodes and the current recursion stack to detect back edges
+   * that indicate cycles. When a cycle is detected, the method returns the subset
+   * of the path that forms the cycle.
+   *
+   * <p>The algorithm uses:
+   * <ul>
+   *   <li>{@code visited}: Tracks all nodes seen in the entire search</li>
+   *   <li>{@code recursionStack}: Tracks nodes in the current DFS path</li>
+   *   <li>{@code path}: Accumulates the current path for cycle reporting</li>
+   * </ul>
+   *
+   * <p>When a back edge is detected (visiting a node already in the recursion
+   * stack), the portion of the path from that node to the current position
+   * forms the cycle.
+   *
+   * @param node the current node being visited in the DFS traversal
+   * @param graph the dependency graph as an adjacency list
+   * @param visited the set of all nodes visited across all DFS calls
+   * @param recursionStack the set of nodes in the current recursion path
+   * @param path the accumulated path from the DFS root to current node
+   *
+   * @return a list of job names forming the cycle if one is detected, or
+   *     {@code null} if no cycle is found from this node
+   */
+  private List<String> detectCycle(
+      String node,
+      Map<String, List<String>> graph,
+      Set<String> visited,
+      Set<String> recursionStack,
+      List<String> path) {
+
     visited.add(node);
-    inStack.add(node);
-    stack.addLast(node);
+    recursionStack.add(node);
+    path.add(node);
 
-    for (String next : graph.getOrDefault(node, List.of())) {
-      if (!visited.contains(next)) {
-        Optional<List<String>> cycle = dfs(next, graph, visited, inStack, stack);
-        if (cycle.isPresent()) {
-          return cycle;
+    List<String> neighbors = graph.get(node);
+    if (neighbors != null) {
+      for (String neighbor : neighbors) {
+        if (!visited.contains(neighbor)) {
+          List<String> cycle = detectCycle(
+              neighbor, graph, visited, recursionStack, new ArrayList<>(path));
+          if (cycle != null) {
+            return cycle;
+          }
+        } else if (recursionStack.contains(neighbor)) {
+          // Found a cycle
+          int cycleStart = path.indexOf(neighbor);
+          return new ArrayList<>(path.subList(cycleStart, path.size()));
         }
-      } else if (inStack.contains(next)) {
-        return Optional.of(extractCycle(stack, next));
       }
     }
 
-    stack.removeLast();
-    inStack.remove(node);
-    return Optional.empty();
-  }
-
-  private List<String> extractCycle(Deque<String> stack, String cycleStart) {
-    List<String> path = new ArrayList<>(stack);
-    int startIdx = path.indexOf(cycleStart);
-    List<String> cycle = new ArrayList<>(path.subList(startIdx, path.size()));
-    cycle.add(cycleStart);
-    return cycle;
+    recursionStack.remove(node);
+    return null;
   }
 }

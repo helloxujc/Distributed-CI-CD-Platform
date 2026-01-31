@@ -1,9 +1,11 @@
 package edu.northeastern.cs7580.cicd.pipeline.services;
 
+import edu.northeastern.cs7580.cicd.common.exceptions.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
 import edu.northeastern.cs7580.cicd.pipeline.entities.PipelineMetadata;
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Position;
 import edu.northeastern.cs7580.cicd.pipeline.validators.JobValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.NeedValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.StageValidator;
@@ -11,6 +13,7 @@ import edu.northeastern.cs7580.cicd.pipeline.validators.YamlValidator;
 import java.io.FileInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -20,7 +23,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.yaml.snakeyaml.Yaml;
-
 /**
  * The {@code PipelineValidationService} class provides comprehensive validation
  * and parsing services for CI/CD pipeline configuration files. All pipeline
@@ -28,8 +30,9 @@ import org.yaml.snakeyaml.Yaml;
  *
  * <p>This service orchestrates multiple specialized validators to ensure pipeline
  * configurations meet all structural and semantic requirements. It handles YAML
- * parsing, model construction, and multi-level validation including basic structure,
- * stage rules, job requirements, and dependency constraints.
+ * parsing with position tracking, model construction, error collection, and
+ * multi-level validation including basic structure, stage rules, job requirements,
+ * and dependency constraints.
  *
  * <p>Here are some examples of how this service can be used:
  * <blockquote><pre>
@@ -48,11 +51,13 @@ import org.yaml.snakeyaml.Yaml;
  * four specialized validators: {@link YamlValidator} for basic YAML structure,
  * {@link StageValidator} for stage rules, {@link JobValidator} for job requirements,
  * and {@link NeedValidator} for dependency constraints. Validation proceeds in
- * order, with later validators depending on earlier ones completing successfully.
+ * order, with each validator collecting errors into a {@link ValidationErrorCollector}
+ * before the final exception is thrown.
  *
  * <p>Validation failures are reported using IDE-friendly error messages that
- * include file path, line number, column number, and descriptive text. These
- * messages enable developers to quickly locate and fix configuration issues.
+ * include file path, line number, column number, and descriptive text. Multiple
+ * errors can be collected and reported together, improving the developer experience
+ * by showing all issues at once rather than requiring iterative fixes.
  *
  * <p>Unless otherwise noted, passing a {@code null} argument to methods in
  * this class will cause a {@link NullPointerException} to be thrown.
@@ -60,18 +65,23 @@ import org.yaml.snakeyaml.Yaml;
  * @implNote This service is stateless and thread-safe. All validation operations
  *     are performed on the provided input without maintaining any internal state
  *     between invocations. The service uses dependency injection to receive
- *     validator instances, promoting modularity and testability.
+ *     validator instances, promoting modularity and testability. Position-aware
+ *     parsing enables precise error reporting even for deeply nested YAML structures.
  * @see YamlValidator
  * @see StageValidator
  * @see JobValidator
  * @see NeedValidator
  * @see Pipeline
  * @see ValidationException
+ * @see ValidationErrorCollector
+ * @see PositionAwareYamlParser
  */
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class PipelineValidationService {
+
 
   /**
    * Validator for basic YAML structure and required fields.
@@ -160,23 +170,26 @@ public class PipelineValidationService {
    * Validates a single pipeline configuration file with optional uniqueness checking.
    *
    * <p>This method performs comprehensive validation of a pipeline configuration
-   * file through multiple stages: YAML parsing, basic structure validation, model
-   * construction, stage validation, job validation, and dependency validation.
-   * Validation proceeds sequentially, with each stage building upon the previous.
+   * file through multiple stages: YAML parsing with position tracking, basic
+   * structure validation, model construction, stage validation, job validation,
+   * and dependency validation. Errors are collected throughout the process and
+   * reported together at the end.
    *
    * <p>The validation process executes in the following order:
    * <ol>
-   *   <li>Parse YAML file into raw data structure</li>
+   *   <li>Parse YAML file with position tracking using {@link PositionAwareYamlParser}</li>
    *   <li>Validate basic YAML structure (pipeline section, name, description)</li>
-   *   <li>Build internal Pipeline model from YAML data</li>
+   *   <li>Build internal Pipeline model from YAML data with error collection</li>
    *   <li>Validate stage rules (existence, uniqueness, non-empty)</li>
-   *   <li>Validate job rules (required fields, stage references)</li>
-   *   <li>Validate dependency rules (needs references, same-stage constraint)</li>
+   *   <li>Validate job rules (required fields, unique names)</li>
+   *   <li>Validate dependency rules (needs references, same-stage constraint, cycles)</li>
+   *   <li>Throw aggregated errors if any were collected</li>
    * </ol>
    *
-   * <p>If validation fails at any stage, processing halts immediately and a
-   * {@link ValidationException} is thrown. The exception message follows the
-   * IDE-friendly format: {@code filename:line:column: ERROR, message}.
+   * <p>Unlike traditional fail-fast validation, this method collects multiple
+   * errors before throwing, allowing developers to see all issues at once.
+   * Each error includes precise line and column information from the position-aware
+   * parser, formatted as: {@code filename:line:column: ERROR, message}
    *
    * <p>Example usage:
    * <blockquote><pre>
@@ -185,34 +198,47 @@ public class PipelineValidationService {
    * </pre></blockquote>
    *
    * @param filePath the path to the pipeline configuration file to validate
-   * @param checkUniqueness whether to check pipeline name uniqueness. Set to
-   *     {@code false} when validating a single file in isolation, {@code true}
-   *     when validating as part of a directory scan.
+   * @param checkUniqueness currently unused; reserved for future implementation
+   *     of pipeline name uniqueness checking within single-file validation
    *
    * @return a fully validated {@code Pipeline} object representing the configuration
    *
-   * @throws ValidationException if validation fails at any stage, including YAML
-   *     parsing errors, structural violations, or semantic constraint violations
+   * @throws ValidationException if validation fails at any stage, containing all
+   *     collected errors as a multi-line message. May include YAML parsing errors,
+   *     structural violations, or semantic constraint violations.
+   *
    * @see #validateAndParse(Path)
    * @see #validateDirectory(Path)
-   * @see #parseYaml(Path)
-   * @see #buildPipelineModel(Path, Map)
+   * @see #buildPipelineModel(Path, Map, PositionAwareYamlParser, ValidationErrorCollector)
+   * @see PositionAwareYamlParser
+   * @see ValidationErrorCollector
    */
   public Pipeline validateFile(Path filePath, boolean checkUniqueness) {
     log.info("Validating pipeline file: {}", filePath);
 
+    ValidationErrorCollector errorCollector = new ValidationErrorCollector(filePath);
+    PositionAwareYamlParser parser = new PositionAwareYamlParser();
+
+
     try {
-      Map<String, Object> yamlData = parseYaml(filePath);
+      Map<String, Object> yamlData = parser.parse(filePath);
 
-      yamlValidator.validateBasicStructure(filePath, yamlData);
+      if (yamlData.isEmpty()) {
+        errorCollector.addError(1, 0, "YAML file is empty or invalid");
+        errorCollector.throwIfHasErrors();
+      }
 
-      Pipeline pipeline = buildPipelineModel(filePath, yamlData);
+      yamlValidator.validateBasicStructure(filePath, yamlData, parser, errorCollector);
 
-      stageValidator.validateStages(filePath, pipeline);
+      Pipeline pipeline = buildPipelineModel(filePath, yamlData, parser, errorCollector);
 
-      jobValidator.validateJobs(filePath, pipeline);
+      stageValidator.validateStages(pipeline, parser, errorCollector);
 
-      needValidator.validateNeeds(filePath, pipeline);
+      jobValidator.validateJobs(pipeline, parser, errorCollector);
+
+      needValidator.validateNeeds(pipeline, parser, errorCollector);
+
+      errorCollector.throwIfHasErrors();
 
       log.info("Pipeline '{}' validated successfully", pipeline.getPipeline().getName());
       return pipeline;
@@ -220,7 +246,9 @@ public class PipelineValidationService {
     } catch (ValidationException e) {
       throw e;
     } catch (Exception e) {
-      log.error("Validation failed", e);
+      log.error("Unexpected validation error", e);
+      errorCollector.addError("Unexpected error: " + e.getMessage());
+      errorCollector.throwIfHasErrors();
       throw new ValidationException(filePath + ":0:0: ERROR, " + e.getMessage());
     }
   }
@@ -283,74 +311,33 @@ public class PipelineValidationService {
     }
   }
 
-  /**
-   * Parses a YAML file into a raw data structure.
-   *
-   * <p>This method reads the specified file and parses its YAML content into
-   * a {@code Map<String, Object>} structure. The method validates that the
-   * root element of the YAML is a map/object, as required by the pipeline
-   * configuration format.
-   *
-   * <p>YAML parsing uses the SnakeYAML library to convert the textual
-   * representation into Java objects. The resulting map contains keys for
-   * {@code pipeline}, {@code stages}, and job definitions.
-   *
-   * <p>Example of parsed structure:
-   * <blockquote><pre>
-   *     {
-   *       "pipeline": {"name": "default", "description": "..."},
-   *       "stages": ["build", "test"],
-   *       "compile": [{"stage": "build", "image": "...", "script": "..."}]
-   *     }
-   * </pre></blockquote>
-   *
-   * @param filePath the path to the YAML file to parse
-   *
-   * @return a map containing the parsed YAML data, with top-level keys
-   *     corresponding to YAML sections
-   *
-   * @throws ValidationException if the file cannot be read, if YAML parsing
-   *     fails, or if the root element is not a map/object
-   * @see #buildPipelineModel(Path, Map)
-   */
-  private Map<String, Object> parseYaml(Path filePath) {
-    try (FileInputStream fis = new FileInputStream(filePath.toFile())) {
-      Yaml yaml = new Yaml();
-      Object data = yaml.load(fis);
-
-      if (!(data instanceof Map)) {
-        throw new ValidationException(
-            filePath + ":0:0: ERROR, YAML root must be a map/object"
-        );
-      }
-
-      return (Map<String, Object>) data;
-
-    } catch (ValidationException e) {
-      throw e;
-    } catch (Exception e) {
-      throw new ValidationException(
-          filePath + ":0:0: ERROR, Failed to parse YAML: " + e.getMessage()
-      );
-    }
-  }
 
   /**
-   * Constructs a Pipeline model from parsed YAML data.
+   * Constructs a Pipeline model from parsed YAML data with error collection.
    *
    * <p>This method transforms the raw YAML data structure into a strongly-typed
-   * {@link Pipeline} object. It extracts pipeline metadata, stages, and job
-   * definitions, performing basic structural validation during construction.
+   * {@link Pipeline} object, collecting structural errors during construction
+   * rather than throwing immediately. This allows subsequent validators to
+   * examine the partially-constructed pipeline and report additional errors.
    *
    * <p>The construction process:
    * <ol>
    *   <li>Extracts pipeline metadata (name and description)</li>
-   *   <li>Extracts stages list (or uses null for default stages)</li>
+   *   <li>Validates and extracts stages list with type checking</li>
    *   <li>Iterates through remaining keys to extract job definitions</li>
-   *   <li>Merges job property maps into cohesive job configurations</li>
+   *   <li>Validates job format (must be list of maps)</li>
+   *   <li>Merges job property maps into cohesive configurations</li>
    *   <li>Constructs Job objects using the builder pattern</li>
    *   <li>Assembles complete Pipeline object</li>
    * </ol>
+   *
+   * <p>Type checking for the stages field ensures it is a list if present:
+   * <ul>
+   *   <li>{@code stages: [build, test]} - Valid list</li>
+   *   <li>{@code stages:} (null) - Error collected, uses default stages</li>
+   *   <li>{@code stages: "build"} - Error collected, uses default stages</li>
+   *   <li>stages omitted - No error, uses default stages</li>
+   * </ul>
    *
    * <p>Each job in the YAML is represented as a list of maps, which are merged
    * to create the final job configuration. For example:
@@ -360,32 +347,83 @@ public class PipelineValidationService {
    *   - image: gradle:jdk21
    *   - script: gradle build
    * </pre></blockquote>
+   * is merged into: {@code {stage: "build", image: "gradle:jdk21", script: "gradle build"}}.
    *
-   * <p>is merged into: {@code {stage: "build", image: "gradle:jdk21", script: "gradle build"}}.
+   * <p>If the pipeline section is missing, a dummy pipeline with empty values
+   * is returned to allow validators to continue and report additional errors
+   * rather than failing immediately.
    *
-   * @param filePath the path to the configuration file being processed, used for
-   *     error reporting
+   * @param filePath the path to the configuration file being processed, used
+   *     for error reporting context
    * @param yamlData the parsed YAML data structure containing pipeline, stages,
    *     and job definitions
+   * @param parser the position-aware parser for tracking error locations
+   * @param errorCollector the collector for accumulating validation errors
    *
-   * @return a {@code Pipeline} object representing the complete configuration
+   * @return a {@code Pipeline} object representing the configuration, which may
+   *     contain empty or placeholder values if critical sections are missing
    *
-   * @throws ValidationException if job definitions are not in list format or if
-   *     required pipeline data is missing
-   * @see #parseYaml(Path)
    * @see Pipeline
    * @see Job
    * @see PipelineMetadata
    */
-  private Pipeline buildPipelineModel(Path filePath, Map<String, Object> yamlData) {
+  private Pipeline buildPipelineModel(
+      Path filePath,
+      Map<String, Object> yamlData,
+      PositionAwareYamlParser parser,
+      ValidationErrorCollector errorCollector)  {
+
     Map<String, Object> pipelineData = (Map<String, Object>) yamlData.get("pipeline");
 
-    PipelineMetadata metadata = PipelineMetadata.builder()
+    if (pipelineData == null) {
+      Position pos = parser.getKeyPosition("pipeline");
+      errorCollector.addError(pos != null ? pos : new PositionAwareYamlParser.Position(1, 0),
+          "Missing 'pipeline' section");
+      // Return a dummy pipeline to allow continued validation
+      return Pipeline.builder()
+          .pipeline(PipelineMetadata.builder().name("").description("").build())
+          .stages(new ArrayList<>())
+          .jobs(new HashMap<>())
+          .build();
+    }
+
+    final PipelineMetadata metadata = PipelineMetadata.builder()
         .name((String) pipelineData.get("name"))
         .description((String) pipelineData.getOrDefault("description", ""))
         .build();
 
-    List<String> stages = (List<String>) yamlData.get("stages");
+    List<String> stages = null;
+
+    // Check if "stages" key exists in the YAML
+    if (yamlData.containsKey("stages")) {
+      Object stagesObj = yamlData.get("stages");
+
+      if (stagesObj == null) {
+        Position pos = parser.getKeyPosition("stages");
+        errorCollector.addError(pos, "'stages' has no value");
+        stages = null;
+      } else if (stagesObj instanceof List) {
+        stages = (List<String>) stagesObj;
+      } else {
+        Position pos = parser.getValuePosition("stages");
+        errorCollector.addError(pos,
+            "'stages' must be a list, got " + stagesObj.getClass().getSimpleName());
+        stages = null;
+      }
+    }
+
+    Object stagesObj = yamlData.get("stages");
+
+    if (stagesObj != null) {
+      if (stagesObj instanceof List) {
+        stages = (List<String>) stagesObj;
+      } else {
+        Position pos = parser.getValuePosition("stages");
+        errorCollector.addError(pos,
+            "'stages' must be a list, got " + stagesObj.getClass().getSimpleName());
+        stages = null;
+      }
+    }
 
     Map<String, Job> jobs = new HashMap<>();
     for (Map.Entry<String, Object> entry : yamlData.entrySet()) {
@@ -396,9 +434,9 @@ public class PipelineValidationService {
       }
 
       if (!(entry.getValue() instanceof List)) {
-        throw new ValidationException(
-            filePath + ":0:0: ERROR, Job '" + key + "' must be a list"
-        );
+        Position pos = parser.getKeyPosition(key);
+        errorCollector.addError(pos, "Job '" + key + "' must be a list");
+        continue;
       }
 
       List<Map<String, Object>> jobList = (List<Map<String, Object>>) entry.getValue();
