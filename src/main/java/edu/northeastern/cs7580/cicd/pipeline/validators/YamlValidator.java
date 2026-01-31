@@ -70,7 +70,6 @@ import org.springframework.stereotype.Component;
  * <p>Unless otherwise noted, passing a {@code null} argument to methods in
  * this class will cause a {@link NullPointerException} to be thrown.
  *
- * @author Blake Yang
  * @implNote This validator is stateless and can be safely used concurrently.
  *     It executes first in the validation chain, providing a fail-fast mechanism
  *     for fundamental structural errors. Type checking uses {@code instanceof}
@@ -81,7 +80,6 @@ import org.springframework.stereotype.Component;
  * @see NeedValidator
  * @see Pipeline
  * @see ValidationException
- * @since 0.1.0
  */
 @Component
 public class YamlValidator {

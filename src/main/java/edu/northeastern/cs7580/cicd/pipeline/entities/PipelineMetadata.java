@@ -38,12 +38,10 @@ import lombok.Data;
  * string. The {@link #description} field is optional and may be {@code null}
  * or empty.
  *
- * @author Blake Yang
  * @implNote Pipeline names are used for lookup operations and must be unique
  *     within a repository. Two pipelines with the same name in different
  *     configuration files will result in a validation error.
  * @see Pipeline
- * @since 0.1.0
  */
 @Data
 @Builder
