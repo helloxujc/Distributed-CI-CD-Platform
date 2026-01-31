@@ -6,9 +6,7 @@ import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
 import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser;
 import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Position;
-import java.nio.file.Path;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -36,37 +34,71 @@ import org.springframework.stereotype.Component;
  *     JobValidator validator = new JobValidator();
  *     Pipeline pipeline = ...;
  *     Path configFile = Path.of(".pipelines/default.yaml");
+ *     PositionAwareYamlParser parser = new PositionAwareYamlParser();
+ *     ValidationErrorCollector errorCollector = new ValidationErrorCollector(configFile);
  *
- *     validator.validateJobs(configFile, pipeline);
+ *     validator.validateJobs(configFile, pipeline, parser, errorCollector);
+ *     errorCollector.throwIfHasErrors();
  * </pre></blockquote>
  *
- * <p>Validation failures result in {@link ValidationException} being thrown
- * with detailed error messages following the format:
- * {@code filename:line:column: ERROR, message}
+ * <p>Validation errors are collected rather than thrown immediately, allowing
+ * multiple job-related issues to be reported in a single validation pass. Errors
+ * include precise line and column information from the {@link PositionAwareYamlParser}.
  *
  * <p>Unless otherwise noted, passing a {@code null} argument to methods in
  * this class will cause a {@link NullPointerException} to be thrown.
  *
- * @author Lelin Zheng, Blake Yang
  * @implNote This validator is stateless and can be safely used concurrently.
  *     The duplicate job name check provides defensive programming against
  *     future changes to YAML parsing, though current YAML and Map semantics
- *     prevent duplicate keys at the parsing level.
+ *     prevent duplicate keys at the parsing level. Stage reference validation
+ *     ensures jobs are assigned to valid stages defined in the pipeline.
  * @see StageValidator
  * @see NeedValidator
  * @see Pipeline
  * @see Job
  * @see ValidationException
- * @since 0.1.0
+ * @see ValidationErrorCollector
+ * @see PositionAwareYamlParser
  */
 @Component
 public class JobValidator {
 
   /**
-   * Validates all job-related rules.
-   * @param pipeline
-   * @param parser
-   * @param errorCollector
+   * Validates all job-related rules for the pipeline.
+   *
+   * <p>This method performs comprehensive validation of job definitions including
+   * duplicate name checking and required field verification. Each job must have
+   * a unique name and must specify all required fields: stage, image, and script.
+   *
+   * <p>The validation process checks each job for:
+   * <ol>
+   *   <li>Duplicate job names (using the job's internal name field)</li>
+   *   <li>Presence of required {@code stage} field</li>
+   *   <li>Presence of required {@code image} field</li>
+   *   <li>Presence of required {@code script} field</li>
+   * </ol>
+   *
+   * <p>All validation errors are collected rather than thrown immediately,
+   * allowing multiple job issues to be identified and reported in a single
+   * validation pass. Position information points to the job's key in the YAML
+   * file for all errors.
+   *
+   * <p>Example invalid configuration (missing required field):
+   * <blockquote><pre>
+   * compile:
+   *   - stage: build
+   *   - image: gradle:jdk21
+   *   # Missing required 'script' field
+   * </pre></blockquote>
+   * Would add error: {@code "config.yaml:7:1: ERROR, Job 'compile' missing
+   * required 'script' field"}
+   *
+   * @param pipeline the pipeline containing all job definitions to validate
+   * @param parser the position-aware parser for error location tracking
+   * @param errorCollector the collector for validation errors
+   *
+   * @see Job
    */
   public void validateJobs(
       Pipeline pipeline,

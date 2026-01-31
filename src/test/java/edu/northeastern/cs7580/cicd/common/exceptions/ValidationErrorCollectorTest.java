@@ -1,13 +1,12 @@
 package edu.northeastern.cs7580.cicd.common.exceptions;
 
-import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Position;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.nio.file.Path;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import edu.northeastern.cs7580.cicd.pipeline.services.PositionAwareYamlParser.Position;
+import java.nio.file.Path;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 class ValidationErrorCollectorTest {
 

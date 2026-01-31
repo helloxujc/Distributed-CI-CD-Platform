@@ -10,11 +10,11 @@ import edu.northeastern.cs7580.cicd.pipeline.validators.JobValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.NeedValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.StageValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.YamlValidator;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.nio.file.Path;
-import java.nio.file.Paths;
 
 class PipelineValidationServiceTest {
 

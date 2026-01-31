@@ -35,5 +35,5 @@ jobs:
       - name: Generate JaCoCo report
         run: ./gradlew jacocoTestReport
 
-#      - name: Generate Javadocs
-#        run: ./gradlew javadoc
+      - name: Generate Javadocs
+        run: ./gradlew javadoc
