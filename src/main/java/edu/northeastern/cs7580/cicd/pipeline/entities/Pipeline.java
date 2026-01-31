@@ -60,13 +60,11 @@ import lombok.Data;
  * <p>Unless otherwise noted, passing a {@code null} value for required
  * fields will result in validation errors.
  *
- * @author Blake Yang
  * @implNote Pipelines are validated to ensure: (1) at least one stage exists,
  *     (2) all stages have at least one job, (3) all jobs reference valid stages,
  *     and (4) job dependencies form a valid directed acyclic graph within each stage.
  * @see PipelineMetadata
  * @see Job
- * @since 0.1.0
  */
 @Data
 @Builder
