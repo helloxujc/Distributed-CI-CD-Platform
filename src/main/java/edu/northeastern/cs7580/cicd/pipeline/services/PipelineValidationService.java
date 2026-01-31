@@ -57,7 +57,6 @@ import org.yaml.snakeyaml.Yaml;
  * <p>Unless otherwise noted, passing a {@code null} argument to methods in
  * this class will cause a {@link NullPointerException} to be thrown.
  *
- * @author Blake Yang
  * @implNote This service is stateless and thread-safe. All validation operations
  *     are performed on the provided input without maintaining any internal state
  *     between invocations. The service uses dependency injection to receive
@@ -68,7 +67,6 @@ import org.yaml.snakeyaml.Yaml;
  * @see NeedValidator
  * @see Pipeline
  * @see ValidationException
- * @since 0.1.0
  */
 @Slf4j
 @Service

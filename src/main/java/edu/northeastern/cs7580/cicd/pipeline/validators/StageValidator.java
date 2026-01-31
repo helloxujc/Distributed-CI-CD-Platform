@@ -86,7 +86,6 @@ import org.springframework.stereotype.Component;
  * <p>Unless otherwise noted, passing a {@code null} argument to methods in
  * this class will cause a {@link NullPointerException} to be thrown.
  *
- * @author Blake Yang
  * @implNote This validator is stateless and can be safely used concurrently.
  *     When stages are not explicitly defined, the validator uses default stages
  *     from {@link Pipeline#getStagesOrDefault()}, which returns
@@ -97,7 +96,6 @@ import org.springframework.stereotype.Component;
  * @see Pipeline
  * @see Pipeline#getStagesOrDefault()
  * @see ValidationException
- * @since 0.1.0
  */
 @Component
 public class StageValidator {
@@ -160,9 +158,8 @@ public class StageValidator {
    *
    * @throws ValidationException if no stages exist, if duplicate stage names are
    *     found, or if any stage has no jobs assigned to it
-   * @see Pipeline#getStagesOrDefault()
-   * @see Pipeline#getJobs()
-   * @see Job#getStage()
+   * @see Pipeline
+   * @see Job
    */
   public void validateStages(Path filePath, Pipeline pipeline) {
     List<String> stages = pipeline.getStagesOrDefault();
