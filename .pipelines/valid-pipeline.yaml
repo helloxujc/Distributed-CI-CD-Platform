@@ -7,13 +7,11 @@ stages:
   - test
   - deploy
 
-# Build stage
 compile:
   - stage: build
   - image: alpine:latest
   - script: echo "Compiling code"
 
-# Test stage
 unit-tests:
   - stage: test
   - image: alpine:latest
