@@ -1,0 +1,31 @@
+pipeline:
+  name: good-pipeline
+  description: Example valid pipeline for testing
+
+stages:
+  - build
+  - test
+  - deploy
+
+# Build stage
+compile:
+  - stage: build
+  - image: alpine:latest
+  - script:
+      - echo "Compiling code"
+
+# Test stage
+unit-tests:
+  - stage: test
+  - image: alpine:latest
+  - needs: [compile]
+  - script:
+      - echo "Running unit tests"
+
+# Deploy stage
+deploy-app:
+  - stage: deploy
+  - image: alpine:latest
+  - needs: [unit-tests]
+  - script:
+      - echo "Deploying app"
