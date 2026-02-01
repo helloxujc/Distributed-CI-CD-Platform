@@ -126,15 +126,13 @@ public class NeedValidator {
    * @param pipeline the pipeline containing all job definitions to validate
    * @param parser the position-aware parser for error location tracking
    * @param errorCollector the collector for validation errors
-   *
-   * @see #validateNonEmptyNeedsList(
-   * String, List, PositionAwareYamlParser, ValidationErrorCollector)
-   * @see #validateReferencedJobsExist(
-   * String, Job, List, Map, PositionAwareYamlParser, ValidationErrorCollector)
-   * @see #validateSameStage(
-   * String, Job, List, Map, PositionAwareYamlParser, ValidationErrorCollector)
-   * @see #validateNoCycles(
-   * Map, PositionAwareYamlParser, ValidationErrorCollector)
+   * @see #validateNonEmptyNeedsList(String, List, PositionAwareYamlParser,
+   *     ValidationErrorCollector)
+   * @see #validateReferencedJobsExist(String, Job, List, Map, PositionAwareYamlParser,
+   *     ValidationErrorCollector)
+   * @see #validateSameStage(String, Job, List, Map, PositionAwareYamlParser,
+   *     ValidationErrorCollector)
+   * @see #validateNoCycles(Map, PositionAwareYamlParser, ValidationErrorCollector)
    */
   public void validateNeeds(
       Pipeline pipeline,
@@ -235,7 +233,11 @@ public class NeedValidator {
           pos = parser.getKeyPosition(jobName);
         }
         errorCollector.addError(pos,
-            "Job '" + jobName + "' references non-existent job '" + neededJob + "' in 'needs'");
+            "Job '"
+                + jobName
+                + "' references non-existent job '"
+                + neededJob
+                + "' in 'needs'");
       }
     }
   }
@@ -336,7 +338,6 @@ public class NeedValidator {
    * @param jobs the complete map of all jobs in the pipeline
    * @param parser the position-aware parser for error location tracking
    * @param errorCollector the collector for validation errors
-   *
    * @see #detectCycle(String, Map, Set, Set, List)
    */
   private void validateNoCycles(
@@ -396,7 +397,6 @@ public class NeedValidator {
    * @param visited the set of all nodes visited across all DFS calls
    * @param recursionStack the set of nodes in the current recursion path
    * @param path the accumulated path from the DFS root to current node
-   *
    * @return a list of job names forming the cycle if one is detected, or
    *     {@code null} if no cycle is found from this node
    */

@@ -132,10 +132,10 @@ public class YamlValidator {
    *     error reporting with file location information
    * @param yamlData the parsed YAML data structure to validate, typically obtained
    *     from {@link org.yaml.snakeyaml.Yaml#load(java.io.InputStream)}
-   *
    * @throws ValidationException if the {@code pipeline} section is missing or not
-   *     a map, if {@code pipeline.name} is missing, null, or not a String, or if
-   *     {@code pipeline.description} exists but is not a String
+   *     a map, if {@code pipeline.name} is missing, null,
+   *     or not a String, or if {@code pipeline.description}
+   *     exists but is not a String
    * @see Pipeline
    * @see PipelineMetadata
    */

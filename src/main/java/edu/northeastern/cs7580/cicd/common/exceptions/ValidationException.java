@@ -75,7 +75,6 @@ public class ValidationException extends RuntimeException {
    *
    * @param message the detail message explaining the validation failure.
    *     The message should include file location information when applicable.
-   *
    * @see #ValidationException(String, Throwable)
    */
   public ValidationException(String message) {
@@ -118,7 +117,6 @@ public class ValidationException extends RuntimeException {
    * @param cause the underlying exception that triggered this validation error.
    *     A {@code null} value is permitted and indicates that the cause is
    *     nonexistent or unknown.
-   *
    * @see #ValidationException(String)
    * @see #getCause()
    */

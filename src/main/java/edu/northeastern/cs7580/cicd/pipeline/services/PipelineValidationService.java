@@ -10,7 +10,6 @@ import edu.northeastern.cs7580.cicd.pipeline.validators.JobValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.NeedValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.StageValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.YamlValidator;
-import java.io.FileInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -22,7 +21,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.yaml.snakeyaml.Yaml;
+
 /**
  * The {@code PipelineValidationService} class provides comprehensive validation
  * and parsing services for CI/CD pipeline configuration files. All pipeline
@@ -155,10 +154,8 @@ public class PipelineValidationService {
    * </pre></blockquote>
    *
    * @param filePath the path to the pipeline configuration file to validate
-   *
    * @return a fully validated {@code Pipeline} object representing the
    *     configuration
-   *
    * @throws ValidationException if validation fails at any stage
    * @see #validateFile(Path, boolean)
    */
@@ -200,13 +197,10 @@ public class PipelineValidationService {
    * @param filePath the path to the pipeline configuration file to validate
    * @param checkUniqueness currently unused; reserved for future implementation
    *     of pipeline name uniqueness checking within single-file validation
-   *
    * @return a fully validated {@code Pipeline} object representing the configuration
-   *
    * @throws ValidationException if validation fails at any stage, containing all
    *     collected errors as a multi-line message. May include YAML parsing errors,
    *     structural violations, or semantic constraint violations.
-   *
    * @see #validateAndParse(Path)
    * @see #validateDirectory(Path)
    * @see #buildPipelineModel(Path, Map, PositionAwareYamlParser, ValidationErrorCollector)
@@ -282,9 +276,8 @@ public class PipelineValidationService {
    * </pre></blockquote>
    *
    * @param directory the directory containing pipeline configuration files
-   *
    * @throws ValidationException if no YAML files are found, if any file fails
-   *     validation, or if duplicate pipeline names are detected
+   *                             validation, or if duplicate pipeline names are detected
    * @see #validateFile(Path, boolean)
    * @see #getYamlFilesInDirectory(Path)
    */
@@ -359,10 +352,8 @@ public class PipelineValidationService {
    *     and job definitions
    * @param parser the position-aware parser for tracking error locations
    * @param errorCollector the collector for accumulating validation errors
-   *
    * @return a {@code Pipeline} object representing the configuration, which may
    *     contain empty or placeholder values if critical sections are missing
-   *
    * @see Pipeline
    * @see Job
    * @see PipelineMetadata
@@ -371,8 +362,7 @@ public class PipelineValidationService {
       Path filePath,
       Map<String, Object> yamlData,
       PositionAwareYamlParser parser,
-      ValidationErrorCollector errorCollector)  {
-
+      ValidationErrorCollector errorCollector) {
     Map<String, Object> pipelineData = (Map<String, Object>) yamlData.get("pipeline");
 
     if (pipelineData == null) {
@@ -489,10 +479,8 @@ public class PipelineValidationService {
    * </pre></blockquote>
    *
    * @param directory the directory to scan for YAML files
-   *
    * @return a list of paths to YAML files in the directory. Returns an empty
    *     list if no YAML files are found.
-   *
    * @throws ValidationException if the directory cannot be accessed or if an
    *     I/O error occurs during scanning
    * @see #validateDirectory(Path)

@@ -126,41 +126,6 @@ public class PositionAwareYamlParser {
   private final Map<String, String> valueTypes = new HashMap<>();
 
   /**
-   * Represents a position in a YAML file.
-   *
-   * <p>Position objects contain 1-indexed line and column numbers that
-   * correspond to standard editor and IDE conventions. These positions
-   * are extracted from SnakeYAML's Mark objects during parsing.
-   *
-   * <p>Line and column numbering starts at 1, with column 1 being the
-   * first character on a line. A value of 0 for either field indicates
-   * the position is unknown or not applicable.
-   */
-  @Getter
-  public static class Position {
-    /**
-     * The 1-indexed line number in the YAML file.
-     */
-    private final int line;
-
-    /**
-     * The 1-indexed column number in the YAML file.
-     */
-    private final int column;
-
-    /**
-     * Constructs a Position with the specified line and column.
-     *
-     * @param line the 1-indexed line number
-     * @param column the 1-indexed column number
-     */
-    public Position(int line, int column) {
-      this.line = line;
-      this.column = column;
-    }
-  }
-
-  /**
    * Parses a YAML file and returns the data with position tracking.
    *
    * <p>This method reads and parses a YAML configuration file using SnakeYAML's
@@ -195,13 +160,10 @@ public class PositionAwareYamlParser {
    * </pre></blockquote>
    *
    * @param filePath the path to the YAML file to parse
-   *
    * @return a map containing the parsed YAML data, with top-level keys
    *     corresponding to YAML sections. Returns an empty map if the file
    *     is empty or the root is not a mapping.
-   *
    * @throws IOException if the file cannot be read or a low-level I/O error occurs
-   *
    * @see #parseMapping(MappingNode, String)
    * @see #getKeyPosition(String)
    * @see #getValuePosition(String)
@@ -262,10 +224,8 @@ public class PositionAwareYamlParser {
    * @param mappingNode the YAML mapping node to parse
    * @param prefix the parent path prefix for building hierarchical paths,
    *     empty string for root-level mappings
-   *
    * @return a LinkedHashMap preserving the order of keys as they appear in
    *     the YAML file, containing the parsed mapping data
-   *
    * @see #parseNode(Node, String)
    * @see #getYamlType(Node)
    */
@@ -328,10 +288,8 @@ public class PositionAwareYamlParser {
    *
    * @param node the YAML node to parse
    * @param path the current path in dot notation for position tracking
-   *
    * @return the parsed value: String for scalars, List for sequences,
    *     Map for mappings, or {@code null} for unknown node types
-   *
    * @see #parseMapping(MappingNode, String)
    * @see #parseSequence(SequenceNode, String)
    */
@@ -374,9 +332,7 @@ public class PositionAwareYamlParser {
    *
    * @param sequenceNode the YAML sequence node to parse
    * @param path the current path in dot notation for building indexed paths
-   *
    * @return a list containing the parsed sequence items in order
-   *
    * @see #parseNode(Node, String)
    * @see #getYamlType(Node)
    */
@@ -420,10 +376,8 @@ public class PositionAwareYamlParser {
    * which typically occurs when using manually constructed test data.
    *
    * @param path the dot-separated path to the key (e.g., "pipeline.name")
-   *
    * @return the Position containing 1-indexed line and column numbers,
    *     or {@code null} if the path was not found
-   *
    * @see Position
    * @see #getValuePosition(String)
    */
@@ -452,10 +406,8 @@ public class PositionAwareYamlParser {
    *
    * @param path the dot-separated path to the value, with array indices
    *     in brackets (e.g., "stages[0]" or "job.needs[1]")
-   *
    * @return the Position containing 1-indexed line and column numbers,
    *     or {@code null} if the path was not found
-   *
    * @see Position
    * @see #getKeyPosition(String)
    */
@@ -494,7 +446,6 @@ public class PositionAwareYamlParser {
    * </pre></blockquote>
    *
    * @param node the YAML node whose type should be determined
-   *
    * @return a lowercase string indicating the YAML type: "string", "integer",
    *     "float", "boolean", "null", "list", "map", or "unknown"
    */
@@ -554,13 +505,46 @@ public class PositionAwareYamlParser {
    *
    * @param path the dot-separated path to the value, with array indices
    *     in brackets (e.g., "pipeline.name" or "stages[0]")
-   *
    * @return the YAML type as a lowercase string, or {@code null} if the
    *     path was not found during parsing
-   *
    * @see #getYamlType(Node)
    */
   public String getValueType(String path) {
     return valueTypes.get(path);
+  }
+
+  /**
+   * Represents a position in a YAML file.
+   *
+   * <p>Position objects contain 1-indexed line and column numbers that
+   * correspond to standard editor and IDE conventions. These positions
+   * are extracted from SnakeYAML's Mark objects during parsing.
+   *
+   * <p>Line and column numbering starts at 1, with column 1 being the
+   * first character on a line. A value of 0 for either field indicates
+   * the position is unknown or not applicable.
+   */
+  @Getter
+  public static class Position {
+    /**
+     * The 1-indexed line number in the YAML file.
+     */
+    private final int line;
+
+    /**
+     * The 1-indexed column number in the YAML file.
+     */
+    private final int column;
+
+    /**
+     * Constructs a Position with the specified line and column.
+     *
+     * @param line   the 1-indexed line number
+     * @param column the 1-indexed column number
+     */
+    public Position(int line, int column) {
+      this.line = line;
+      this.column = column;
+    }
   }
 }

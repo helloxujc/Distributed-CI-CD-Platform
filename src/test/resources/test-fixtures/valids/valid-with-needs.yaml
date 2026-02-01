@@ -14,10 +14,10 @@ test-integration:
   - stage: test
   - image: gradle:jdk21
   - script: gradle integrationTest
-  - needs: [test-unit]
+  - needs: [ test-unit ]
 
 test-e2e:
   - stage: test
   - image: gradle:jdk21
   - script: gradle e2eTest
-  - needs: [test-unit, test-integration]
+  - needs: [ test-unit, test-integration ]

@@ -115,7 +115,7 @@ public class ValidationErrorCollector {
    * is recorded with line and column set to 0.
    *
    * @param position the position where the error occurred, or {@code null} for unknown
-   * @param message the descriptive error message
+   * @param message  the descriptive error message
    */
   public void addError(Position position, String message) {
     if (position != null) {

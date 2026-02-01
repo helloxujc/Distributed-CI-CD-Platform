@@ -97,7 +97,6 @@ public class JobValidator {
    * @param pipeline the pipeline containing all job definitions to validate
    * @param parser the position-aware parser for error location tracking
    * @param errorCollector the collector for validation errors
-   *
    * @see Job
    */
   public void validateJobs(

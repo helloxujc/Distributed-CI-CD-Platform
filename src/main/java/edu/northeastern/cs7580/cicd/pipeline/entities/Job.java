@@ -171,7 +171,6 @@ public class Job {
    *
    * @return a list of script commands to execute. Returns an empty list if
    *     {@code script} is {@code null} or not a String or List type.
-   *
    * @implNote This method performs type checking using {@code instanceof}
    *     rather than casting directly to avoid {@code ClassCastException}.
    *     The returned list is immutable when created from a String using

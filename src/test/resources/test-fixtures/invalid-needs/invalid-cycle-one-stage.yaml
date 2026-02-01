@@ -15,10 +15,10 @@ test1:
   - stage: test
   - image: alpine:latest
   - script: echo "test1"
-  - needs: [test2]
+  - needs: [ test2 ]
 
 test2:
   - stage: test
   - image: alpine:latest
   - script: echo "test2"
-  - needs: [test1]
+  - needs: [ test1 ]

@@ -1,6 +1,7 @@
 # CI/CD System - Design Documentation
 
 ## Table of Contents
+
 1. [Overview](#overview)
 2. [Architecture Overview](#architecture-overview)
 3. [System Components](#system-components)
@@ -15,9 +16,12 @@
 
 ## Overview
 
-This document describes the design and architecture of a custom CI/CD system built with a **microservices architecture**. The system enables developers to run pipeline configurations locally and remotely, supporting YAML-based pipeline definitions, Docker container execution, and comprehensive reporting capabilities.
+This document describes the design and architecture of a custom CI/CD system built with a **microservices architecture
+**. The system enables developers to run pipeline configurations locally and remotely, supporting YAML-based pipeline
+definitions, Docker container execution, and comprehensive reporting capabilities.
 
 ### Design Goals
+
 - **Local-first execution**: Enable developers to run pipelines on their local machines
 - **Git-native**: All configuration resides in the repository
 - **Docker-based**: Jobs run in isolated Docker containers
@@ -28,12 +32,14 @@ This document describes the design and architecture of a custom CI/CD system bui
 ### Architecture Philosophy
 
 This system uses a **microservices architecture** where:
+
 - Each service has a single, well-defined responsibility
 - Services communicate via REST APIs (with optional gRPC/messaging)
 - Services can be scaled independently
 - Services can be developed and deployed independently
 
 **Development Phases:**
+
 - **Phase 1**: All microservices run locally (localhost, different ports)
 - **Phase 2**: All microservices run remotely (cloud/server, same architecture)
 
@@ -81,6 +87,7 @@ graph TB
 ```
 
 **Key Characteristics:**
+
 - ✅ Full microservices architecture
 - ✅ All services on localhost (different ports)
 - ✅ Easy debugging (attach to any service)
@@ -135,6 +142,7 @@ graph TB
 ```
 
 **Key Characteristics:**
+
 - ✅ Same architecture as Phase 1
 - ✅ Deployed to cloud/remote servers
 - ✅ Scalable infrastructure
@@ -154,14 +162,17 @@ graph TB
 **Technology:** Java + Picocli
 
 **Sub-commands:**
+
 - `verify`: Validate pipeline configuration files
 - `dryrun`: Parse and display execution plan
 - `run`: Execute pipelines
 - `report`: Query execution history
 
 **Connection Points:**
+
 - Phase 1: Talks to API Gateway at `http://localhost:8080`
 - Phase 2: Talks to API Gateway at `https://cicd.example.com`
+
 ---
 
 ### 2. API Gateway
@@ -173,6 +184,7 @@ graph TB
 **Port:** 8080 (local), 443/80 (remote)
 
 **Key Functions:**
+
 - Route requests to appropriate microservices
 - Handle authentication/authorization (future)
 - Rate limiting (future)
@@ -181,14 +193,14 @@ graph TB
 
 **Routing Table:**
 
-| Endpoint | Routes To | Purpose |
-|----------|-----------|---------|
-| `POST /api/verify` | Config Service | Validate configuration |
-| `POST /api/dryrun` | Config Service | Generate execution plan |
-| `GET /api/config/{name}` | Config Service | Get pipeline config |
-| `POST /api/run` | Execution Service | Start pipeline execution |
-| `GET /api/status/{runId}` | Execution Service | Check execution status |
-| `GET /api/report` | Report Service | Query execution history |
+| Endpoint                  | Routes To         | Purpose                  |
+|---------------------------|-------------------|--------------------------|
+| `POST /api/verify`        | Config Service    | Validate configuration   |
+| `POST /api/dryrun`        | Config Service    | Generate execution plan  |
+| `GET /api/config/{name}`  | Config Service    | Get pipeline config      |
+| `POST /api/run`           | Execution Service | Start pipeline execution |
+| `GET /api/status/{runId}` | Execution Service | Check execution status   |
+| `GET /api/report`         | Report Service    | Query execution history  |
 
 ---
 
@@ -203,6 +215,7 @@ graph TB
 **Database:** None (stateless, reads from Git)
 
 **Key Functions:**
+
 - Parse YAML configuration files
 - Validate pipeline schemas
 - Detect dependency cycles
@@ -210,6 +223,7 @@ graph TB
 - Check configuration uniqueness
 
 **Scaling Characteristics:**
+
 - ✅ Stateless - can scale horizontally
 - ✅ CPU-bound (YAML parsing, validation)
 - ✅ Low memory footprint
@@ -228,6 +242,7 @@ graph TB
 **Database:** None (calls Report Service for persistence)
 
 **Key Functions:**
+
 - Orchestrate pipeline execution
 - Manage Docker container lifecycle
 - Execute jobs in stages
@@ -236,6 +251,7 @@ graph TB
 - Coordinate with Config and Report services
 
 **Scaling Characteristics:**
+
 - ✅ Stateless (state in Report Service)
 - ✅ I/O-bound (Docker operations)
 - ✅ High resource usage
@@ -254,6 +270,7 @@ graph TB
 **Database:** PostgreSQL (owns the data)
 
 **Key Functions:**
+
 - Store pipeline execution records
 - Store stage and job execution details
 - Provide query APIs for reports
@@ -261,6 +278,7 @@ graph TB
 - Generate execution reports
 
 **Scaling Characteristics:**
+
 - ✅ Stateful (owns database)
 - ✅ Read-heavy workload
 - ✅ Can use read replicas
@@ -477,15 +495,15 @@ sequenceDiagram
 
 ### Exit Codes
 
-| Code | Meaning |
-|------|---------|
-| 0 | Success |
-| 1 | Configuration validation error |
-| 2 | Runtime execution error |
-| 3 | Git repository error |
-| 4 | Docker error |
-| 5 | Database error |
-| 10 | Invalid CLI arguments |
+| Code | Meaning                        |
+|------|--------------------------------|
+| 0    | Success                        |
+| 1    | Configuration validation error |
+| 2    | Runtime execution error        |
+| 3    | Git repository error           |
+| 4    | Docker error                   |
+| 5    | Database error                 |
+| 10   | Invalid CLI arguments          |
 
 ---
 
@@ -569,6 +587,7 @@ cicd-system/
     │       └── ...
     └── build.gradle
 ```
+
 ---
 
 ## References

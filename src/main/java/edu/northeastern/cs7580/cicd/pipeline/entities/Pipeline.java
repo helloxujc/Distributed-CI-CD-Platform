@@ -155,7 +155,6 @@ public class Pipeline {
    *
    * @return the user-defined stages if present and non-empty, otherwise the
    *     default stages {@code ["build", "test", "docs"]}
-   *
    * @implNote The default stages represent common phases in software development:
    *     build (compilation), test (verification), and docs (documentation generation).
    *     These defaults align with industry-standard CI/CD practices.

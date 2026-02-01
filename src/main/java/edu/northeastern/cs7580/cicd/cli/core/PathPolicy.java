@@ -1,11 +1,38 @@
 package edu.northeastern.cs7580.cicd.cli.core;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.Files;
 
 /**
- * Enforces path rules for pipeline configuration files.
+ * Defines and enforces path validation rules for CI/CD pipeline configuration files.
+ *
+ * <p>This class centralizes all filesystem-related policy checks applied to
+ * user-provided paths in the CLI. It ensures that configuration file paths are
+ * safe, repository-scoped, and compliant with the required project layout.
+ *
+ * <p>The {@code PathPolicy} enforces the following constraints:
+ * <ul>
+ *   <li>User-provided paths must be relative; absolute paths are rejected.</li>
+ *   <li>Resolved paths must not escape the Git repository root (no path traversal).</li>
+ *   <li>Configuration files must reside under the {@code .pipelines/} directory
+ *       at the repository root.</li>
+ *   <li>The resolved path must exist and refer to a regular file.</li>
+ * </ul>
+ *
+ * <p>This class performs no CLI argument parsing and does not interact with
+ * command execution logic. It is solely responsible for validating and
+ * enforcing filesystem path rules.
+ *
+ * <p>All validation failures are reported via {@link IllegalArgumentException}
+ * with human-readable messages suitable for direct CLI error output.
+ *
+ * <p>Unless otherwise noted, passing {@code null} arguments to methods in this
+ * class will result in a {@link NullPointerException}.
+ *
+ * @implNote This class is stateless and deterministic. It is designed to be
+ *     reused across commands and easily unit-tested in isolation from the
+ *     filesystem-dependent CLI flow.
  */
 public class PathPolicy {
 
@@ -54,7 +81,7 @@ public class PathPolicy {
   /**
    * Ensures that the resolved path is located under the {@code .pipelines/} directory.
    *
-   * @param repoRoot absolute path to the repository root directory
+   * @param repoRoot     absolute path to the repository root directory
    * @param resolvedPath normalized absolute path to the target file
    * @throws IllegalArgumentException if the path is not under {@code .pipelines/}
    */
