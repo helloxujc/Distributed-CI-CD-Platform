@@ -1,0 +1,7 @@
+pipeline:
+  name: demo
+stages:
+  - build
+jobs:
+  build-job:
+    stage: build

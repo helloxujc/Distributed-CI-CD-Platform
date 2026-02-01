@@ -14,4 +14,4 @@ test-job:
   - stage: test
   - image: alpine:latest
   - script: echo "testing"
-  - needs: [build-job]
+  - needs: [ build-job ]

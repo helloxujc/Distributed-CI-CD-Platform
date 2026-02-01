@@ -137,11 +137,10 @@ public class StageValidator {
    * @param pipeline the pipeline containing stages and jobs to validate
    * @param parser the position-aware parser used to track error locations
    * @param errorCollector the collector that accumulates validation errors
-   *
    * @see #validateUniqueStageNames(List, PositionAwareYamlParser, ValidationErrorCollector)
    * @see #validateNoEmptyStages(Pipeline, List, PositionAwareYamlParser, ValidationErrorCollector)
-   * @see #validateJobStageReferences(
-   * Pipeline, List, PositionAwareYamlParser, ValidationErrorCollector)
+   * @see #validateJobStageReferences(Pipeline, List, PositionAwareYamlParser,
+   *     ValidationErrorCollector)
    */
   public void validateStages(
       Pipeline pipeline,

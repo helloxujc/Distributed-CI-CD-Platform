@@ -9,4 +9,4 @@ job1:
   - stage: test
   - image: alpine:latest
   - script: echo "job1"
-  - needs: [job1]
+  - needs: [ job1 ]

@@ -24,7 +24,7 @@ integration-tests:
   - stage: test
   - image: gradle:jdk21-corretto
   - script: gradle integrationTest
-  - needs: [unit-tests]
+  - needs: [ unit-tests ]
 
 checkstyle:
   - stage: analyze
@@ -35,7 +35,7 @@ spotbugs:
   - stage: analyze
   - image: gradle:jdk21-corretto
   - script: gradle spotbugsMain
-  - needs: [checkstyle]
+  - needs: [ checkstyle ]
 
 package-jar:
   - stage: package
