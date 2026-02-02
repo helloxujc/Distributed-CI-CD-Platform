@@ -1,6 +1,6 @@
 pipeline:
-  name: good-pipeline
-  description: Example valid pipeline for testing
+  name: cross-stage-needs-pipeline
+  description: pipeline with cross-stage needs for testing
 
 stages:
   - build
