@@ -420,6 +420,13 @@ cicd verify .pipelines/default.yaml
 # Generate coverage report
 ./gradlew test jacocoTestReport
 
+# Build the project and run integration tests
+./gradlew installDist
+bats tests/integration/verify.bats
+
+# Run all checks (unit tests, integration tests, code quality)
+./gradlew check
+
 ```
 
 ### Code Quality
@@ -430,6 +437,7 @@ The project maintains high code quality standards:
 - **SpotBugs**: Static analysis for bug detection
 - **JaCoCo**: Test coverage reporting
 - **Javadoc**: Comprehensive documentation
+- **BATS**: Integration testing for CLI behavior
 ```bash
 # Run code quality checks
 ./gradlew check
@@ -475,9 +483,14 @@ src/test/
         │   └── [various valid scenarios]
         └── invalid-*/
             └── [various error scenarios]
+
+tests/integration/
+└── verify.bats                    # BATS integration tests
 ```
 
-**Test Coverage**: 165/165 tests passing
+**Test Coverage**: 
+- **Unit Tests**: 165/165 passing
+- **Integration Tests**: 7 BATS scenarios
 
 ### Adding New Features
 
@@ -486,12 +499,14 @@ src/test/
    - Implement error collection pattern
    - Integrate with `PipelineValidationService`
    - Write comprehensive unit tests
+   - Update BATS tests if CLI behavior changes
 
 2. **Add CLI Command:**
    - Create command in `cli/commands/`
    - Extend `Callable<Integer>`
    - Add Picocli annotations
    - Register in main CLI class
+   - Add BATS integration tests
 
 3. **Add Service:**
    - Create service in appropriate package
@@ -513,6 +528,7 @@ src/test/
 - **JUnit 5** `5.10.1`: Testing framework
 - **AssertJ** `3.24.2`: Fluent assertions
 - **Mockito** `5.8.0`: Mocking framework
+- **BATS** `1.10+`: Bash Automated Testing System for integration tests
 
 ### Planned Dependencies
 
@@ -669,6 +685,7 @@ jobs:
 - [YAML 1.2 Specification](https://yaml.org/spec/1.2.2/)
 - [Docker Documentation](https://docs.docker.com/)
 - [JGit Documentation](https://www.eclipse.org/jgit/)
+- [BATS Documentation](https://bats-core.readthedocs.io/)
 
 ## License
 
