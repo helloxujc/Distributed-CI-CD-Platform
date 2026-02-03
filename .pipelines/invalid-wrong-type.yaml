@@ -1,11 +1,12 @@
 pipeline:
-  name: 123
+  name: hello-world
   description: Name is an integer
 
 stages:
   - build
 
-build-job:
+123:
   - stage: build
   - image: alpine:latest
   - script: echo "building"
+

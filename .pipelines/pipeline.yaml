@@ -1,7 +1,10 @@
 pipeline:
   name: demo
+
 stages:
   - build
-jobs:
-  build-job:
-    stage: build
+
+build-job:
+  - stage: build
+  - image: alpine:latest
+  - script: echo "hello"
