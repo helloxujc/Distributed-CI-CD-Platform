@@ -55,7 +55,7 @@ All services run on the developer's machine, each on different ports.
 ```mermaid
 graph TB
     subgraph "Developer Machine - localhost"
-        CLI[CLI<br/>cicd command<br/>Local verify/dryrun]
+        CLI[CLI<br/>cicd command]
         Gateway[API Gateway<br/>:8080]
 
         subgraph "Microservices"
@@ -67,17 +67,24 @@ graph TB
             DB[(Database<br/>:5432)]
             Queue[Message Queue]
             Docker[Docker Engine]
-            Git[Git Repository]
         end
 
-        CLI -->|verify/dryrun| CLI
-        CLI -->|run/report| Gateway
+        subgraph "File System"
+            FS[Local Files<br/>.pipelines/*.yaml]
+            Git[Git Repository<br/>Committed versions]
+        end
+
+        CLI -->|1. verify/dryrun<br/>Read local files| FS
+        CLI -->|Check status| Git
+        CLI -->|2. run/report<br/>HTTP API| Gateway
+
         Gateway -->|Route /run| Exec
         Gateway -->|Route /report| Report
 
-        Exec -->|Read configs| Git
-        Exec -->|Run jobs| Docker
+        Exec -->|Read committed configs<br/>git show HEAD:path| Git
+        Exec -->|Pull & run containers| Docker
         Exec -->|Publish events| Queue
+
         Queue -->|Consume events| Report
         Report -->|Store/Query| DB
     end
@@ -88,6 +95,8 @@ graph TB
     style Report fill:#e1ffe1
     style DB fill:#d4f1f4
     style Queue fill:#fff4e1
+    style FS fill:#fff9e1
+    style Git fill:#e1ffe8
 ```
 
 **Key Characteristics:**
@@ -107,6 +116,11 @@ Same architecture, deployed to remote infrastructure.
 graph TB
     subgraph "Developer Machine"
         CLI[CLI<br/>cicd command<br/>Local verify/dryrun]
+        LocalGit[Local Git Clone<br/>For verify/dryrun]
+    end
+
+    subgraph "Git Hosting (GitHub/GitLab)"
+        RemoteGit[Git Repository<br/>Source of truth]
     end
 
     subgraph "Remote Server / Cloud"
@@ -118,26 +132,27 @@ graph TB
         end
 
         subgraph "Infrastructure"
-            DB[(Database<br/>)]
-            Queue[Message Queue<br/>Cluster/Cloud]
+            DB[(Database)]
+            Queue[Message Queue]
             Docker[Docker/K8s]
-            Git[Git Repository]
         end
 
         Gateway -->|Route /run| Exec
         Gateway -->|Route /report| Report
 
-        Exec -->|Read configs| Git
-        Exec -->|Run jobs| Docker
+        Exec -->|git clone/pull<br/>Read committed configs| RemoteGit
+        Exec -->|Pull & run containers| Docker
         Exec -->|Publish events| Queue
         Queue -->|Consume events| Report
         Report -->|Store/Query| DB
     end
 
-    CLI -->|verify/dryrun| CLI
+    CLI -->|verify/dryrun<br/>Read local files| LocalGit
     CLI -->|HTTPS run/report| Gateway
 
     style CLI fill:#E1F5FF
+    style LocalGit fill:#e1ffe8
+    style RemoteGit fill:#c8f7c5
     style Gateway fill:#e1f5ff
     style Exec fill:#ffe1f5
     style Report fill:#e1ffe1
