@@ -1,8 +1,8 @@
 package edu.northeastern.cs7580.cicd.pipeline.builder;
 
+import edu.northeastern.cs7580.cicd.pipeline.entities.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
-import edu.northeastern.cs7580.cicd.pipeline.entities.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipeline.entities.StageExecution;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -105,9 +105,9 @@ public class ExecutionPlanBuilder {
     List<StageExecution> stageExecutions = new ArrayList<>();
     List<String> stages = pipeline.getStagesOrDefault();
 
-    for (String stageName: stages) {
+    for (String stageName : stages) {
       List<Job> jobsInStage = pipeline.getJobs().values().stream()
-          .filter(job ->stageName.equals(job.getStage()))
+          .filter(job -> stageName.equals(job.getStage()))
           .collect(Collectors.toList());
 
       List<Job> orderedJobs = orderJobsByDependencies(jobsInStage);
@@ -115,7 +115,7 @@ public class ExecutionPlanBuilder {
       if (!jobsInStage.isEmpty()) {
         stageExecutions.add(StageExecution.builder()
             .stageName(stageName)
-            .jobs(jobsInStage)
+            .jobs(orderedJobs)
             .build());
       }
     }

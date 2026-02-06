@@ -1,4 +1,5 @@
 package edu.northeastern.cs7580.cicd.pipeline.entities;
+
 import edu.northeastern.cs7580.cicd.pipeline.builder.ExecutionPlanBuilder;
 import java.util.List;
 import lombok.Builder;

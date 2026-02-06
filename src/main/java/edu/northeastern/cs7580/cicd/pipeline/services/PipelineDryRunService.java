@@ -140,10 +140,10 @@ public class PipelineDryRunService {
    */
   public ExecutionPlan buildExecutionPlan(Path configFile)
        throws ValidationException, IOException {
-     // 1. Validate and parse (reuse validation service)
-     Pipeline pipeline = validationService.validateAndParse(configFile);
+    // 1. Validate and parse (reuse validation service)
+    Pipeline pipeline = validationService.validateAndParse(configFile);
 
-     // 2. Build execution plan
-     return executionPlanBuilder.build(pipeline);
-   }
+    // 2. Build execution plan
+    return executionPlanBuilder.build(pipeline);
+  }
 }
