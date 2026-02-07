@@ -49,6 +49,9 @@ dependencies {
 
     implementation 'info.picocli:picocli:4.7.6'
     annotationProcessor 'info.picocli:picocli-codegen:4.7.6'
+
+    testCompileOnly 'org.projectlombok:lombok'
+    testAnnotationProcessor 'org.projectlombok:lombok'
 }
 
 tasks.named('test') {
@@ -165,4 +168,12 @@ jacocoTestCoverageVerification {
 
 tasks.named('check') {
     dependsOn jacocoTestCoverageVerification
+}
+
+tasks.named("spotbugsTest", SpotBugsTask).configure {
+    auxClassPaths.setFrom(sourceSets.test.compileClasspath)
+}
+
+tasks.named("spotbugsMain", SpotBugsTask).configure {
+    auxClassPaths.setFrom(sourceSets.main.compileClasspath)
 }
