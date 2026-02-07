@@ -184,3 +184,299 @@ The team concluded that while a monolithic design offered **short-term simplicit
 - Gives us architectural options for the future
 
 **The additional complexity of running multiple services locally (Phase 1) was deemed a worthwhile investment** to avoid a costly architectural rewrite later and to maintain consistency between local and remote execution models.
+
+## Alternative 2: Three-Service Microservices Architecture with Config Service
+
+### Description
+
+During our design phase in Sprint 1, we considered a **three-service microservices architecture** where configuration validation and dryrun would be handled by a dedicated **Config Service**, separate from execution and reporting.
+```mermaid
+graph TB
+    subgraph "Developer Machine - localhost"
+        CLI[CLI<br/>cicd command]
+        Gateway[API Gateway<br/>:8080]
+        
+        subgraph "Microservices"
+            Config[Config Service<br/>:8081]
+            Exec[Execution Service<br/>:8082]
+            Report[Report Service<br/>:8083]
+        end
+        
+        subgraph "Infrastructure"
+            DB[(PostgreSQL<br/>:5432)]
+            Docker[Docker Engine]
+            Git[Git Repository]
+        end
+        
+        CLI -->|HTTP| Gateway
+        Gateway -->|Route /verify, /dryrun| Config
+        Gateway -->|Route /run| Exec
+        Gateway -->|Route /report| Report
+        
+        Config -->|Read configs| Git
+        Exec -->|Get config| Config
+        Exec -->|Run jobs| Docker
+        Exec -->|Read source code| Git
+        Exec -->|Log results| Report
+        Report -->|Store/Query| DB
+    end
+    
+    style Gateway fill:#e1f5ff
+    style Config fill:#ffe1e1
+    style Exec fill:#ffe1f5
+    style Report fill:#e1ffe1
+    style DB fill:#d4f1f4
+```
+
+In this design, the system would be split into three independent microservices:
+- **Config Service (Port 8081)**: Handles `verify` and `dryrun` commands, validates pipeline YAML files, manages pipeline configurations
+- **Execution Service (Port 8082)**: Orchestrates pipeline execution, manages Docker containers, coordinates job runs
+- **Report Service (Port 8083)**: Stores execution results, provides reporting and querying capabilities
+- **API Gateway (Port 8080)**: Routes CLI requests to appropriate services
+
+Each service would:
+- Run as an independent process with its own port
+- Have its own repository and deployment unit
+- Communicate via REST APIs
+- Operate with clearly defined responsibilities
+
+### Pros and Cons
+
+#### Pros
+
+1. **Complete Service Separation**:
+   - Config Service owns all validation logic with a clear API boundary
+   - Each service has a single, well-defined responsibility
+   - Clean separation of concerns across the entire system
+   - RESTful APIs provide clear contracts between services
+
+2. **Centralized Validation**:
+   - All validation logic lives in one place (Config Service)
+   - Consistent validation rules across all consumers
+   - Easy to track validation metrics and performance
+   - Other tools can use Config Service API for validation
+
+3. **API-Driven Architecture**:
+   - All operations accessible via HTTP APIs
+   - Enables future integrations (webhooks, third-party tools, web UI)
+   - Uniform interface for both local and remote execution
+   - Well-suited for distributed teams and tooling ecosystems
+
+4. **Independent Scalability**:
+   - Can scale Config Service separately if validation becomes a bottleneck
+   - Execution Service can scale based on pipeline load
+   - Report Service can scale based on query patterns
+   - Each service can be optimized independently
+
+5. **Phase 2 Ready**:
+   - Architecture identical for local and remote deployment
+   - Moving to cloud is just changing where services run
+   - No architectural changes needed between phases
+   - Consistent behavior across environments
+
+6. **Clear Service Ownership**:
+   - Teams can own specific services
+   - Changes to validation don't require touching execution code
+   - Parallel development with minimal coordination
+   - Well-defined API boundaries reduce coupling
+
+#### Cons
+
+1. **Network Overhead for Validation**:
+   - Every `verify` or `dryrun` requires HTTP call to Config Service
+   - Adds latency compared to local validation (10-50ms per call)
+   - Requires Config Service to be running for simple checks
+   - Network can become bottleneck for frequent validations
+
+2. **Execution Service Dependency on Config Service**:
+   - Execution Service must call Config Service to get pipeline configuration
+   - Creates runtime dependency between services
+   - If Config Service is down, Execution Service cannot start runs
+   - Adds complexity to error handling and retries
+   - Extra network hop in critical execution path
+
+3. **Duplicate Git Access**:
+   - Both Config Service and Execution Service need Git access
+   - Config Service reads `.pipelines/*.yaml` files for validation
+   - Execution Service reads entire repository for Docker mounting
+   - Two services managing Git operations independently
+   - Potential for version inconsistencies if they checkout different commits
+   - **Note**: While CLI + shared library also needs Git (2 places), the key difference is:
+     - **Three-service**: Two _services_ need Git (runtime infrastructure dependency)
+     - **Two-service**: CLI + one service need Git (CLI is client-side, only Execution is infrastructure)
+   - In Phase 2, the two-service model reduces to just Execution Service needing Git remote access
+
+4. **Increased Infrastructure Complexity**:
+   - Three services to manage instead of two (50% more)
+   - Three ports to configure and monitor (8081, 8082, 8083)
+   - More processes to start/stop during development
+   - Higher resource usage (three JVMs vs. two)
+   - More complex health checking and monitoring
+
+
+5. **Slower Developer Feedback**:
+   - `verify` and `dryrun` require services to be running
+   - No offline validation capability
+   - Slower feedback loop during development
+   - Requires network connectivity for basic operations
+
+6. **Operational Overhead**:
+   - Additional service to deploy, monitor, and maintain
+   - More logs to aggregate and search through
+   - More configuration to manage (three application.yml files)
+   - More endpoints to secure and version
+
+### Why We Did Not Select This Design
+
+While the three-service architecture offered a clean separation of concerns and a fully API-driven model, **the team rejected this approach** after analyzing the trade-offs and considering our actual usage patterns and requirements.
+
+#### Config Service Adds Limited Value
+
+The primary concern was that **Config Service doesn't provide sufficient value to justify its existence as a separate service**. Configuration validation is:
+- **Stateless**: No database, no persistent state, pure computation
+- **Lightweight**: YAML parsing and validation are fast operations
+- **Deterministic**: Same input always produces same output
+
+These characteristics make validation an ideal candidate for a **shared library** rather than a microservice. A library provides:
+- Zero network latency (in-process calls)
+- No runtime service dependency
+- Works offline without infrastructure
+- Same validation logic guaranteed across services
+
+The Config Service essentially becomes a thin wrapper around validation logic that could be directly embedded, adding network overhead (Con #1) without meaningful benefits.
+
+#### Developer Experience Degradation
+
+The three-service model significantly **degrades the developer experience** (Con #5):
+```bash
+# Two-service model (chosen):
+$ cicd verify .pipelines/default.yaml
+✓ Instant feedback (offline)
+
+# Three-service model (rejected):
+$ cicd verify .pipelines/default.yaml
+1. Wait for Config Service to be running...
+2. Send HTTP request to localhost:8081
+3. Wait for response (10-50ms)
+4. ✓ Feedback
+
+# If Config Service not running:
+ERROR: Connection refused to localhost:8081
+```
+
+Developers want **instant feedback** during development. Requiring services to be running for basic validation checks creates unnecessary friction. The two-service model with local validation provides:
+- Sub-millisecond validation feedback
+- Offline capability (no network required)
+- No service startup dependencies
+- CLI works immediately without infrastructure
+
+
+#### Runtime Service Dependency
+
+The Execution-to-Config dependency (Con #2) introduces unnecessary coupling and failure modes:
+```java
+// Three-service model - runtime dependency:
+public void runPipeline(String name) {
+    // Must call Config Service (network, can fail)
+    PipelineConfig config = configServiceClient.getPipeline(name);
+    if (config == null) {
+        throw new ServiceUnavailableException("Config Service down");
+    }
+    // Execute...
+}
+
+// Two-service model - library call:
+public void runPipeline(String name) {
+    // Direct library call (in-process, cannot fail due to network)
+    File yamlFile = git.getFile(".pipelines/" + name + ".yaml");
+    PipelineConfig config = yamlValidator.validate(yamlFile);
+    // Execute...
+}
+```
+
+The three-service model adds a network call in the **critical execution path**, creating:
+- Additional latency before jobs can start
+- New failure mode (Config Service unavailable)
+- Retry logic and timeout handling complexity
+- Monitoring for inter-service health
+
+These costs are unnecessary when Execution Service can read Git directly and validate using a shared library.
+
+#### Increased Operational Burden
+
+Managing three services instead of two (Con #4) increases overhead by 50%:
+```bash
+# Three-service startup:
+$ docker-compose up gateway config-service execution-service report-service db
+
+# Managing three application configs:
+config-service/application.yml
+execution-service/application.yml
+report-service/application.yml
+
+# Three service health checks:
+curl localhost:8081/health  # Config
+curl localhost:8082/health  # Execution
+curl localhost:8083/health  # Report
+
+# Three services' logs to monitor:
+tail -f logs/config-service.log
+tail -f logs/execution-service.log
+tail -f logs/report-service.log
+```
+
+For a **learning project** and **Phase 1 local development**, this overhead provides minimal benefit. The operational complexity detracts from the core learning objectives around Docker orchestration, pipeline execution, and result reporting.
+
+#### Pragmatic Microservices Philosophy
+
+Our decision reflects a **pragmatic approach to microservices**: 
+
+> "Use microservices where they add value, not everywhere."
+
+Microservices should solve real problems:
+- **Execution Service**: Solves complex orchestration, needs independent scaling for heavy workloads
+- **Report Service**: Solves different data access patterns, read-heavy vs. write-heavy separation
+
+Config Service doesn't solve a problem that can't be better solved by a shared library. Creating a service just to have "more microservices" violates the principle of **simplicity** and **pragmatic design**.
+
+#### Comparison Table
+
+| Aspect | Three Services (Config + Exec + Report) | Two Services (Exec + Report) |
+|--------|----------------------------------------|------------------------------|
+| **Validation Speed** | 10-50ms (network call) | <1ms (library call) |
+| **Offline Capability** | ❌ No (needs Config Service) | ✅ Yes (local validation) |
+| **Service Count** | 3 services, 4 processes | 2 services, 3 processes |
+| **Execution Dependency** | Runtime (Config Service API) | Compile-time (shared library) |
+| **Developer Experience** | Must start services for verify | Instant CLI validation |
+| **Git Access** | Config + Execution both need it | Only Execution needs it |
+| **Validation Logic** | Centralized in service + duplicate for security | Shared library (single source of truth) |
+| **Failure Modes** | Config Service down blocks execution | Fewer points of failure |
+| **Phase 2 Transition** | Same architecture | CLI still validates locally (optional) |
+
+### Conclusion
+
+The three-service architecture with Config Service represents **over-engineering for our use case**. While it provides:
+- API-driven validation (Pro #3)
+- Complete service separation (Pro #1)
+- Phase 2 readiness (Pro #5)
+
+It introduces significant drawbacks:
+- Network overhead for lightweight operations (Con #1)
+- Degraded developer experience (Con #5)
+- Unnecessary runtime dependencies (Con #2)
+- Higher operational complexity (Con #4)
+
+**The team concluded that a shared validation library** provides all the benefits of centralized validation logic without the costs of a separate service:
+- ✅ Single source of truth for validation rules
+- ✅ Zero network latency
+- ✅ Works offline
+- ✅ No runtime service dependencies
+- ✅ Simpler architecture with fewer moving parts
+
+The two-service model (Execution + Report) focuses microservices on areas with genuine architectural benefits:
+- **Execution Service**: Complex orchestration, heavy workloads, needs scaling
+- **Report Service**: Different data patterns, read-heavy queries, async processing
+
+This aligns with our core principle: **"Microservices should solve real problems, not create artificial ones."** Config Service would be an artificial service solving a problem better addressed by a shared library.
+
+**Our chosen architecture balances microservices benefits with pragmatic simplicity**, optimizing for developer experience, operational simplicity, and genuine architectural needs.
