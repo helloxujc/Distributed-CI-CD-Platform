@@ -186,7 +186,7 @@ public class NeedValidator {
       ValidationErrorCollector errorCollector) {
 
     if (needs.isEmpty()) {
-      Position pos = parser.getKeyPosition(jobName);
+      Position pos = findNeedsFieldPosition(parser, jobName);
       errorCollector.addError(pos,
           "Job '" + jobName + "' has empty 'needs' list");
     }
@@ -228,10 +228,7 @@ public class NeedValidator {
 
       if (!allJobs.containsKey(neededJob)) {
         // Try to get position of the specific needs item
-        Position pos = parser.getValuePosition(jobName + "[?].needs[" + i + "]");
-        if (pos == null) {
-          pos = parser.getKeyPosition(jobName);
-        }
+        Position pos = findNeedsFieldPosition(parser, jobName);
         errorCollector.addError(pos,
             "Job '"
                 + jobName
@@ -284,14 +281,16 @@ public class NeedValidator {
 
     String jobStage = job.getStage();
 
-    for (String neededJob : needs) {
+    for (int i = 0; i < needs.size(); i++) {
+      String neededJob = needs.get(i);
       Job neededJobObj = allJobs.get(neededJob);
 
       if (neededJobObj != null) {
         String neededJobStage = neededJobObj.getStage();
 
         if (!jobStage.equals(neededJobStage)) {
-          Position pos = parser.getKeyPosition(jobName);
+          Position pos = findNeedsItemPosition(parser, jobName, i);
+
           errorCollector.addError(pos,
               "Job '" + jobName + "' (stage: '"
                   + jobStage + "') cannot depend on job '"
@@ -364,10 +363,10 @@ public class NeedValidator {
         if (cycle != null) {
           // Found a cycle, report it
           String cycleString = String.join(" -> ", cycle) + " -> " + cycle.get(0);
-          Position pos = parser.getKeyPosition(jobName);
+          Position pos = findNeedsFieldPosition(parser, cycle.get(0));
           errorCollector.addError(pos,
               "Cycle detected in 'needs' requirements: " + cycleString);
-          return; // Report only the first cycle found
+          return;
         }
       }
     }
@@ -430,5 +429,64 @@ public class NeedValidator {
 
     recursionStack.remove(node);
     return null;
+  }
+
+  /**
+   * Finds the position of the needs field for a job.
+   *
+   * <p>Searches through the job's array structure to locate where the needs
+   * field is defined, using the same path notation as the parser.
+   *
+   * @param parser the position-aware parser
+   * @param jobName the name of the job
+   * @return the position of the needs field, or the job name position as fallback
+   */
+  private Position findNeedsFieldPosition(
+      PositionAwareYamlParser parser,
+      String jobName) {
+
+    Map<String, Position> valuePositions = parser.getValuePositions();
+
+    for (Map.Entry<String, Position> entry : valuePositions.entrySet()) {
+      String path = entry.getKey();
+      if (path.startsWith(jobName + "[") && path.endsWith(".needs")) {
+        return entry.getValue();
+      }
+    }
+
+    // Fallback to job name
+    Position pos = parser.getKeyPosition(jobName);
+    return pos != null ? pos : new Position(0, 0);
+  }
+  /**
+   * Finds the position of a specific item in a job's needs list.
+   *
+   * <p>Locates the exact position of the needs item at the given index,
+   * using the parser's position tracking.
+   *
+   * @param parser the position-aware parser
+   * @param jobName the name of the job
+   * @param itemIndex the index of the needs item
+   * @return the position of the needs item, or fallback position
+   */
+
+  private Position findNeedsItemPosition(
+      PositionAwareYamlParser parser,
+      String jobName,
+      int itemIndex) {
+
+    Map<String, Position> valuePositions = parser.getValuePositions();
+
+    for (Map.Entry<String, Position> entry : valuePositions.entrySet()) {
+      String path = entry.getKey();
+      if (path.startsWith(jobName + "[")
+          && path.contains(".needs[" + itemIndex + "]")) {
+        return entry.getValue();
+      }
+    }
+
+    // Fallback to needs field position
+    Position pos = findNeedsFieldPosition(parser, jobName);
+    return pos != null ? pos : new Position(0, 0);
   }
 }
