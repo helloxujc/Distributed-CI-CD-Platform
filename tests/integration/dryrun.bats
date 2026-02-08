@@ -11,8 +11,7 @@
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"OK: dryrun validation succeeded"* ]]
-
-  # 核心行为断言（只选关键点，不要写死全文）
+  
   [[ "$output" == *"build:"* ]]
   [[ "$output" == *"test:"* ]]
   [[ "$output" == *"deploy:"* ]]
