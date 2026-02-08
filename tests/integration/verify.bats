@@ -21,26 +21,26 @@ setup() {
   [ "$status" -ne 0 ]
 }
 
-@test "verify: bad.yaml fails due to cycle dependency" {
-  run "$CICD_BIN" verify "$PIPELINE_DIR/bad.yaml"
+@test "verify: cycle-detection.yaml fails due to cycle dependency" {
+  run "$CICD_BIN" verify "$PIPELINE_DIR/cycle-detection.yaml"
   [ "$status" -ne 0 ]
-  [[ "$output" =~ "bad.yaml" ]]
+  [[ "$output" =~ "cycle-detection.yaml" ]]
   [[ "$output" =~ "Cycle detected" ]]
   [[ "$output" =~ "J1" ]]
   [[ "$output" =~ "J2" ]]
 }
 
-@test "verify: release.yaml fails because file is empty" {
-  run "$CICD_BIN" verify "$PIPELINE_DIR/release.yaml"
+@test "verify: empty-file.yaml fails because file is empty" {
+  run "$CICD_BIN" verify "$PIPELINE_DIR/empty-file.yaml"
   [ "$status" -ne 0 ]
-  [[ "$output" =~ "release.yaml" ]]
+  [[ "$output" =~ "empty-file.yaml" ]]
   [[ "$output" =~ "YAML file is empty or invalid" ]]
 }
 
 @test "verify: error output references the filename" {
-  run "$CICD_BIN" verify "$PIPELINE_DIR/bad.yaml"
+  run "$CICD_BIN" verify "$PIPELINE_DIR/cycle-detection.yaml"
   [ "$status" -ne 0 ]
-  [[ "$output" =~ "bad.yaml" ]]
+  [[ "$output" =~ "cycle-detection.yaml" ]]
   [[ "$output" =~ "ERROR" ]]
 }
 

@@ -66,7 +66,7 @@ Execute pipelines locally or remotely with flexible Git integration:
 cicd run --name default
 
 # Run specific pipeline file
-cicd run --file .pipelines/release.yaml
+cicd run --file .pipelines/pipeline.yaml
 
 # Run from specific branch/commit
 cicd run --name default --branch feature-x
