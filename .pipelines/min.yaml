@@ -1,0 +1,9 @@
+pipeline:
+  name: demo
+  description: demo
+stages: [build]
+compile:
+  - stage: build
+  - image: gradle:8.12-jdk21
+  - script:
+      - ./gradlew classes
