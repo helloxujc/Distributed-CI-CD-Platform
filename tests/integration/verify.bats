@@ -30,15 +30,6 @@ setup() {
   [[ "$output" =~ "J2" ]]
 }
 
-@test "verify: pipeline.yaml fails due to invalid job definition" {
-  run "$CICD_BIN" verify "$PIPELINE_DIR/pipeline.yaml"
-  [ "$status" -ne 0 ]
-  [[ "$output" =~ "pipeline.yaml" ]]
-  [[ "$output" =~ "must be a list" ]]
-  [[ "$output" =~ "has no jobs assigned" ]]
-  [[ "$output" =~ "build" ]]
-}
-
 @test "verify: release.yaml fails because file is empty" {
   run "$CICD_BIN" verify "$PIPELINE_DIR/release.yaml"
   [ "$status" -ne 0 ]

@@ -177,3 +177,22 @@ tasks.named("spotbugsTest", SpotBugsTask).configure {
 tasks.named("spotbugsMain", SpotBugsTask).configure {
     auxClassPaths.setFrom(sourceSets.main.compileClasspath)
 }
+
+/**
+ * Runs Bats shell tests under tests/integration.
+ */
+tasks.register('batsTest', Exec) {
+    group = 'verification'
+    description = 'Runs Bats shell tests under tests/integration.'
+
+    dependsOn tasks.named('installDist')
+
+    workingDir projectDir
+    commandLine 'bats', 'tests/integration'
+
+    standardInput = System.in
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('batsTest')
+}
