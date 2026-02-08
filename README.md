@@ -18,11 +18,11 @@ This system addresses the need for a flexible CI/CD solution that supports both 
 **Phase 1**: All system components run locally on the developer's machine  
 **Phase 2**: Distributed architecture with remote component execution and local CLI
 
-## Current Features (Sprint 1) ✅
+## Current Features ✅
 
 ### Pipeline Validation (`verify` command)
 
-The system currently provides comprehensive validation of YAML pipeline configurations:
+The system provides comprehensive validation of YAML pipeline configurations:
 
 - **Multi-Level Validation**: YAML structure → Stages → Jobs → Dependencies
 - **Precise Error Reporting**: IDE-friendly format with `filename:line:column: ERROR, message`
@@ -56,6 +56,41 @@ $ cicd verify .pipelines/bad-config.yaml
 .pipelines/bad-config.yaml:20:1: ERROR, Cycle detected in 'needs' requirements: job1 -> job2 -> job3 -> job1
 ```
 
+### Dry Run (`dryrun` command)
+
+Preview pipeline execution order without running:
+
+```bash
+cicd dryrun .pipelines/default.yaml
+```
+
+The `dryrun` command validates the configuration file and prints the execution order showing stages and their jobs with full job details.
+
+#### Example Output
+```yaml
+build:
+    compile:
+        image: gradle:8.12-jdk21
+        script:
+        - ./gradlew classes
+test:
+    unittests:
+        image: gradle:8.12-jdk21
+        script:
+        - ./gradlew test
+    reports:
+        image: gradle:8.12-jdk21
+        script:
+        - ./gradlew check
+docs:
+    javadoc:
+        image: gradle:8.12-jdk21
+        script:
+        - ./gradlew javadoc
+```
+
+**Note**: The output of `dryrun` is valid YAML but not a valid pipeline configuration format. It shows the execution plan with jobs organized by stage in execution order, respecting job dependencies defined via `needs`.
+
 ## Planned Features (Future Sprints) 🚧
 
 ### Pipeline Execution (`run` command)
@@ -78,31 +113,6 @@ cicd run --name default --branch main --commit 61b1b60
 - Support for specific Git branches and commits
 - Stage-by-stage execution with dependency resolution
 - Real-time progress reporting
-
-### Dry Run (`dryrun` command)
-
-Preview pipeline execution order without running:
-```bash
-cicd dryrun .pipelines/default.yaml
-```
-
-**Output Format:**
-```yaml
-build:
-    compile:
-        image: gradle:8.12-jdk21
-        script:
-        - ./gradlew classes
-test:
-    unittests:
-        image: gradle:8.12-jdk21
-        script:
-        - ./gradlew test
-    reports:
-        image: gradle:8.12-jdk21
-        script:
-        - ./gradlew check
-```
 
 ### Pipeline Reporting (`report` command)
 
@@ -260,10 +270,10 @@ package:
 ```
 src/main/java/edu/northeastern/cs7580/cicd/
 ├── cli/
-    └── CicdCLi.java                    # ✅ Implemented
-│   └── commands/
+│   ├── CicdCli.java                    # ✅ Implemented
+│   ├── commands/
 │   │   ├── VerifyCommand.java          # ✅ Implemented
-│   │   ├── DryRunCommand.java          # 🚧 Planned
+│   │   ├── DryRunCommand.java          # ✅ Implemented
 │   │   ├── RunCommand.java             # 🚧 Planned
 │   │   └── ReportCommand.java          # 🚧 Planned
 │   └── core/
@@ -272,17 +282,25 @@ src/main/java/edu/northeastern/cs7580/cicd/
 │       ├── PathPolicy.java             # ✅ Implemented
 │       └── RepoRootDetector.java       # ✅ Implemented
 ├── common/
-│   ├── exceptions/
+│   └── exceptions/
 │       ├── ValidationException.java    # ✅ Implemented
 │       ├── ValidationError.java        # ✅ Implemented
 │       └── ValidationErrorCollector.java # ✅ Implemented
 │   
 ├── pipeline/
+│   ├── builder/
+│   │   └── ExecutionPlanBuilder.java   # ✅ Implemented
+│   ├── dryrun/
+│   │   ├── DefaultDryrunFormatter.java # ✅ Implemented
+│   │   └── DryrunFormatter.java        # ✅ Implemented
 │   ├── entities/
+│   │   ├── ExecutionPlan.java          # ✅ Implemented
+│   │   ├── Job.java                    # ✅ Implemented
 │   │   ├── Pipeline.java               # ✅ Implemented
 │   │   ├── PipelineMetadata.java       # ✅ Implemented
-│   │   └── Job.java                    # ✅ Implemented
+│   │   └── StageExecution.java         # ✅ Implemented
 │   ├── services/
+│   │   ├── PipelineDryRunService.java  # ✅ Implemented
 │   │   ├── PipelineValidationService.java  # ✅ Implemented
 │   │   ├── PositionAwareYamlParser.java    # ✅ Implemented
 │   │   ├── PipelineExecutionService.java   # 🚧 Planned
@@ -319,6 +337,22 @@ This architecture enables:
 - Reporting multiple errors simultaneously
 - Exact file locations for each error
 - IDE-friendly error message formatting (`file:line:column: message`)
+
+### Dry Run Architecture
+
+The dry run system builds an execution plan from validated pipeline configurations:
+
+**Components:**
+- `ExecutionPlanBuilder`: Constructs execution plans with topological sorting for job dependencies
+- `ExecutionPlan`: Contains ordered stages with their jobs respecting `needs` dependencies
+- `StageExecution`: Represents a stage with its ordered jobs
+- `DryrunFormatter`: Interface for formatting execution plans
+- `DefaultDryrunFormatter`: YAML-based formatter for execution plan output
+
+**Process:**
+1. Parse and validate pipeline configuration
+2. Build execution plan with dependency resolution
+3. Format execution plan showing stage-by-stage job execution order
 
 ### CLI Framework
 
@@ -400,6 +434,11 @@ jobs:
 cicd verify .pipelines/default.yaml
 ```
 
+4. **Preview execution order:**
+```bash
+cicd dryrun .pipelines/default.yaml
+```
+
 ### Project Requirements
 
 - CLI must run from Git repository root (directory containing `.git/`)
@@ -426,7 +465,6 @@ bats tests/integration/verify.bats
 
 # Run all checks (unit tests, integration tests, code quality)
 ./gradlew check
-
 ```
 
 ### Code Quality
@@ -452,6 +490,7 @@ src/test/
 ├── java/edu/northeastern/cs7580/cicd/
 │   ├── cli/
 │   │   ├── commands/
+│   │   │   ├── DryRunCommandTest.java
 │   │   │   └── VerifyCommandTest.java
 │   │   └── core/
 │   │       ├── DefaultPathResolverTest.java
@@ -462,11 +501,18 @@ src/test/
 │   │   ├── ValidationErrorTest.java
 │   │   └── ValidationExceptionTest.java
 │   └── pipeline/
+│       ├── builder/
+│       │   └── ExecutionPlanBuilderTest.java
+│       ├── dryrun/
+│       │   └── DefaultDryrunFormatterTest.java
 │       ├── entities/
+│       │   ├── ExecutionPlanTest.java
 │       │   ├── JobTest.java
 │       │   ├── PipelineMetadataTest.java
-│       │   └── PipelineTest.java
+│       │   ├── PipelineTest.java
+│       │   └── StageExecutionTest.java
 │       ├── services/
+│       │   ├── PipelineDryRunServiceTest.java
 │       │   ├── PipelineValidationServiceTest.java
 │       │   └── PositionAwareYamlParserTest.java
 │       └── validators/
@@ -485,12 +531,13 @@ src/test/
             └── [various error scenarios]
 
 tests/integration/
-└── verify.bats                    # BATS integration tests
+├── dryrun.bats                    # BATS integration tests for dryrun
+└── verify.bats                    # BATS integration tests for verify
 ```
 
 **Test Coverage**: 
-- **Unit Tests**: 165/165 passing
-- **Integration Tests**: 7 BATS scenarios
+- **Unit Tests**: All passing with comprehensive coverage
+- **Integration Tests**: BATS scenarios for verify and dryrun commands
 
 ### Adding New Features
 
@@ -548,7 +595,7 @@ tests/integration/
 - ✅ IDE-friendly error formatting
 - ✅ CLI framework and `verify` command
 - ✅ Repository structure enforcement
-- ✅ Complete test suite (165 tests)
+- ✅ Complete test suite with comprehensive coverage
 
 **Key Achievements:**
 - Multi-error reporting in single validation pass
@@ -556,6 +603,21 @@ tests/integration/
 - Circular dependency detection with full cycle paths
 - Type safety validation for YAML fields
 
+### Sprint 2 - Dry Run Implementation ✅
+
+**Completed:**
+- ✅ `dryrun` command implementation
+- ✅ Execution plan builder with dependency resolution
+- ✅ Topological sorting for job ordering within stages
+- ✅ YAML-based execution plan formatter
+- ✅ Integration with validation system
+- ✅ Comprehensive unit and integration tests
+
+**Key Achievements:**
+- Jobs ordered by dependencies within each stage
+- Clean YAML output format showing execution plan
+- Reuses validation infrastructure for consistency
+- Stage-by-stage execution preview
 
 ## Configuration Examples
 
@@ -667,7 +729,7 @@ jobs:
 
 ### Testing Requirements
 
-- Unit tests for all new validators
+- Unit tests for all new validators and services
 - Integration tests for command flows
 - Test fixtures for validation scenarios
 - Minimum 70% code coverage
@@ -701,5 +763,5 @@ Built as part of CS7580 DevOps course at Northeastern University.
 
 ---
 
-**Current Status**: Sprint 1 Complete - Foundation established with comprehensive validation system  
-**Next Milestone**: Sprint 2 - Implement the `dryrun` subcommand
+**Current Status**: Sprint 2 Complete - Validation and dry run functionality implemented  
+**Next Milestone**: Sprint 3 - Implement pipeline execution and refactor current monolithic design into microservices
