@@ -1,50 +1,58 @@
 package edu.northeastern.cs7580.cicd.pipeline.dryrun;
 
+import edu.northeastern.cs7580.cicd.pipeline.entities.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
+import edu.northeastern.cs7580.cicd.pipeline.entities.StageExecution;
 import java.util.List;
 import java.util.Objects;
 
 /**
- * Default implementation of {@link DryrunFormatter} for rendering a pipeline
- * execution plan in a human-readable YAML-like format.
+ * Default implementation of {@link DryrunFormatter} for rendering a dry-run
+ * execution plan as a human-readable, YAML-style preview.
  *
- * <p>This formatter is responsible for producing the output of the {@code dryrun}
- * CLI subcommand. Given a validated {@link Pipeline} definition and its computed
- * {@link ExecutionPlan}, it renders the ordered stages and jobs along with their
- * execution details, including container images and script commands.
+ * <p>This formatter is responsible only for presentation. It converts a
+ * validated {@link ExecutionPlan} into a textual representation that reflects
+ * stage and job execution order, without executing any pipeline logic.
  *
- * <p>The generated output is intended for inspection only and is <strong>not</strong>
- * a valid CI/CD pipeline configuration, although it remains valid YAML. The format
- * reflects the execution order by stage and respects job ordering as determined by
- * dependency resolution.
+ * <p>The formatted output follows a consistent hierarchical structure:
+ * <ul>
+ *   <li>Stages are rendered as top-level keys.</li>
+ *   <li>Jobs are nested under their corresponding stages.</li>
+ *   <li>Job properties such as {@code image}, {@code script}, and {@code needs}
+ *       are rendered using fixed indentation levels.</li>
+ * </ul>
  *
- * <p>This class performs no validation or execution logic. All semantic validation
- * and execution-plan construction are expected to be completed prior to invocation.
+ * <p>The execution order of stages and jobs strictly follows the order defined
+ * in the provided {@link ExecutionPlan}. Missing or invalid elements (such as
+ * null stages, jobs, or blank names) are safely skipped.
  *
- * @implNote This formatter is stateless and thread-safe. It relies solely on the
- *     provided {@link Pipeline} and {@link ExecutionPlan} inputs and may be reused
- *     across multiple dry-run invocations.
- * @see DryrunFormatter
- * @see ExecutionPlan
- * @see Pipeline
+ * <p>The generated output is intended for CLI display and inspection only and
+ * is not required to be a valid pipeline configuration file.
+ *
+ * @implNote This formatter is stateless and thread-safe. All formatting state
+ *     is confined to local method scope.
  */
 public class DefaultDryrunFormatter implements DryrunFormatter {
 
+  /** Indentation for a job under a stage (4 spaces). */
   private static final String INDENT_JOB = "    ";
+
+  /** Indentation for job properties (8 spaces). */
   private static final String INDENT_PROP = "        ";
-  private static final String INDENT_LIST = "            ";
+
+  /** Indentation for list items under a property (12 spaces). */
+  private static final String INDENT_LIST_ITEM = "            ";
 
   /**
-   * Formats a validated pipeline and its execution plan into a YAML-like
-   * dry-run output.
+   * Formats the given execution plan into a YAML-style string.
    *
-   * <p>The returned string shows the execution order of stages and jobs as
-   * determined by the {@link ExecutionPlan}, including job images and script
-   * commands for inspection purposes only.
+   * <p>Stages are printed in the order provided by the execution plan. Jobs are printed in the
+   * resolved execution order within each stage. Job properties are emitted only if present.
    *
-   * @param pipeline the validated pipeline definition
-   * @param plan the execution plan derived from the pipeline
-   * @return a formatted, human-readable dry-run representation
+   * @param pipeline validated pipeline model (included for interface compatibility)
+   * @param plan execution plan containing ordered stages and jobs
+   * @return YAML-style formatted dry-run output
    * @throws NullPointerException if {@code pipeline} or {@code plan} is {@code null}
    */
   @Override
@@ -52,38 +60,104 @@ public class DefaultDryrunFormatter implements DryrunFormatter {
     Objects.requireNonNull(pipeline, "pipeline");
     Objects.requireNonNull(plan, "plan");
 
-    StringBuilder sb = new StringBuilder();
+    StringBuilder out = new StringBuilder();
 
-    for (String stage : plan.getStageOrder()) {
-      sb.append(stage).append(":\n");
+    List<StageExecution> stages = plan.getStages();
+    if (stages == null || stages.isEmpty()) {
+      return "";
+    }
 
-      for (String jobName : plan.getJobsByStage().getOrDefault(stage, List.of())) {
-        sb.append(INDENT_JOB).append(jobName).append(":\n");
+    for (StageExecution stageExecution : stages) {
+      if (stageExecution == null) {
+        continue;
+      }
 
-        var jobs = pipeline.getJobs() == null ? java.util.Map.<String,
-            edu.northeastern.cs7580.cicd.pipeline.entities.Job>of()
-            : pipeline.getJobs();
-        var job = jobs.get(jobName);
+      String stageName = stageExecution.getStageName();
+      if (stageName == null || stageName.isBlank()) {
+        continue;
+      }
+
+      out.append(stageName).append(":\n");
+
+      List<Job> jobs = stageExecution.getJobs();
+      if (jobs == null || jobs.isEmpty()) {
+        continue;
+      }
+
+      for (Job job : jobs) {
         if (job == null) {
           continue;
         }
 
-        if (job.getImage() != null) {
-          sb.append(INDENT_PROP).append("image: ")
-              .append(job.getImage()).append("\n");
+        String jobName = job.getName();
+        if (jobName == null || jobName.isBlank()) {
+          continue;
         }
 
-        List<String> script = job.getScriptCommands();
-        if (!script.isEmpty()) {
-          sb.append(INDENT_PROP).append("script:\n");
-          for (String line : script) {
-            sb.append(INDENT_LIST).append("- ")
-                .append(line).append("\n");
-          }
-        }
+        out.append(INDENT_JOB).append(jobName).append(":\n");
+
+        appendImage(out, job);
+        appendScript(out, job);
+        appendNeeds(out, job);
       }
     }
 
-    return sb.toString();
+    return out.toString();
+  }
+
+  /**
+   * Appends the {@code image} property if present.
+   *
+   * @param out output builder
+   * @param job job to render
+   */
+  private static void appendImage(StringBuilder out, Job job) {
+    String image = job.getImage();
+    if (image == null || image.isBlank()) {
+      return;
+    }
+    out.append(INDENT_PROP).append("image: ").append(image).append("\n");
+  }
+
+  /**
+   * Appends the {@code script} property as a YAML list if present.
+   *
+   * @param out output builder
+   * @param job job to render
+   */
+  private static void appendScript(StringBuilder out, Job job) {
+    List<String> commands = job.getScriptCommands();
+    if (commands == null || commands.isEmpty()) {
+      return;
+    }
+
+    out.append(INDENT_PROP).append("script:\n");
+    for (String command : commands) {
+      if (command == null) {
+        continue;
+      }
+      out.append(INDENT_LIST_ITEM).append("- ").append(command).append("\n");
+    }
+  }
+
+  /**
+   * Appends the {@code needs} property as a YAML list if present.
+   *
+   * @param out output builder
+   * @param job job to render
+   */
+  private static void appendNeeds(StringBuilder out, Job job) {
+    List<String> needs = job.getNeeds();
+    if (needs == null || needs.isEmpty()) {
+      return;
+    }
+
+    out.append(INDENT_PROP).append("needs:\n");
+    for (String need : needs) {
+      if (need == null || need.isBlank()) {
+        continue;
+      }
+      out.append(INDENT_LIST_ITEM).append("- ").append(need).append("\n");
+    }
   }
 }
