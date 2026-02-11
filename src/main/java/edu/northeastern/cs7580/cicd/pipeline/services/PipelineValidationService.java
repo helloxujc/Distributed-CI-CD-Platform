@@ -111,8 +111,8 @@ public class PipelineValidationService {
   /**
    * Validator for job-related rules and constraints.
    *
-   * <p>Responsible for validating that job names are unique, that all
-   * required fields are present, that jobs reference valid stages, and
+   * <p>Responsible for validating that all required fields are present,
+   * that jobs reference valid stages, and
    * that script types are correct. This validator executes after
    * {@link #stageValidator} in the validation chain.
    *
@@ -220,6 +220,10 @@ public class PipelineValidationService {
       if (yamlData.isEmpty()) {
         errorCollector.addError(1, 0, "YAML file is empty or invalid");
         errorCollector.throwIfHasErrors();
+      }
+
+      for (PositionAwareYamlParser.DuplicateError error : parser.getDuplicateErrors()) {
+        errorCollector.addError(error.getPosition(), error.getMessage());
       }
 
       yamlValidator.validateBasicStructure(filePath, yamlData, parser, errorCollector);

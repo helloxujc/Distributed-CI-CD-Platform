@@ -153,24 +153,6 @@ class JobValidatorTest {
   }
 
   @Test
-  void shouldFailWhenDuplicateJobNames() {
-    Pipeline pipeline = createPipeline(
-        List.of("build"),
-        Map.of(
-            "job1", createValidJob("job1", "build"),
-            "job1-duplicate", createValidJob("job1", "build")
-        )
-    );
-
-    validator.validateJobs(pipeline, parser, errorCollector);
-
-    assertThat(errorCollector.hasErrors()).isTrue();
-    assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
-        .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Duplicate job name");
-  }
-
-  @Test
   void shouldCollectMultipleErrors() {
     Job job1 = Job.builder()
         .name("job1")
