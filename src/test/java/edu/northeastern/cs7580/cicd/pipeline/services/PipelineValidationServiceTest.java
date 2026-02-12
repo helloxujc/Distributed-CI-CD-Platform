@@ -173,7 +173,8 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateDirectory(directory))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Duplicate pipeline name 'default'");
+        .hasMessageContaining("Duplicate pipeline name 'default'")
+        .hasMessageContaining("ERROR");
   }
 
   @Test

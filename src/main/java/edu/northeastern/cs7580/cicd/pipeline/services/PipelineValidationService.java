@@ -46,6 +46,11 @@ import org.springframework.stereotype.Service;
  *     service.validateDirectory(pipelinesDir);
  * </pre></blockquote>
  *
+ * <p>When validating a directory, all YAML files are processed.
+ * Validation does not fail fast; instead, errors across multiple files
+ * (including duplicate pipeline names) are aggregated and reported
+ * together in a single {@link ValidationException}.
+ *
  * <p>The class {@code PipelineValidationService} coordinates validation through
  * four specialized validators: {@link YamlValidator} for basic YAML structure,
  * {@link StageValidator} for stage rules, {@link JobValidator} for job requirements,
@@ -271,52 +276,55 @@ public class PipelineValidationService {
    *
    * <p>The method performs the following operations:
    * <ol>
-   *   <li>Scans directory for YAML files (.yaml and .yml extensions)</li>
+   *   <li>Scans the directory for YAML files (.yaml and .yml extensions)</li>
    *   <li>Validates each file using {@link #validateFile(Path, boolean)}</li>
-   *   <li>Collects pipeline names and checks for duplicates</li>
-   *   <li>Throws {@link ValidationException} if duplicates are found</li>
+   *   <li>Collects pipeline names and detects duplicates</li>
+   *   <li>Aggregates all validation errors across files</li>
    * </ol>
    *
-   * <p>Only files directly in the specified directory are checked; subdirectories
-   * are not recursively scanned. This aligns with the requirement that all
-   * pipeline configurations reside directly in the {@code .pipelines} folder.
+   * <p>Unlike single-file validation, this method does not fail fast.
+   * Instead, it validates all YAML files and collects any validation
+   * failures or duplicate pipeline name errors before throwing a single
+   * {@link ValidationException} containing all detected issues.
    *
-   * <p>Example usage:
-   * <blockquote><pre>
-   *     Path pipelinesDir = Path.of(".pipelines");
-   *     service.validateDirectory(pipelinesDir);
-   *     System.out.println("All pipelines in directory are valid");
-   * </pre></blockquote>
+   * <p>Only files directly in the specified directory are checked;
+   * subdirectories are not recursively scanned.
    *
    * @param directory the directory containing pipeline configuration files
-   * @throws ValidationException if no YAML files are found, if any file fails
-   *                             validation, or if duplicate pipeline names are detected
+   * @throws ValidationException if no YAML files are found, or if one or more
+   *     validation errors or duplicate pipeline names are detected
    * @see #validateFile(Path, boolean)
    * @see #getYamlFilesInDirectory(Path)
    */
   public void validateDirectory(Path directory) {
-    List<Path> yamlFiles = getYamlFilesInDirectory(directory);
+    List<Path> yamlFiles = new ArrayList<>(getYamlFilesInDirectory(directory));
 
     if (yamlFiles.isEmpty()) {
       throw new ValidationException("ERROR: No YAML files found in " + directory);
     }
 
+    yamlFiles.sort(Path::compareTo);
+
+    List<String> errors = new ArrayList<>();
     Set<String> pipelineNames = new HashSet<>();
 
     for (Path yamlFile : yamlFiles) {
-      Pipeline pipeline = validateFile(yamlFile, false);
-      String name = pipeline.getPipeline().getName();
+      try {
+        Pipeline pipeline = validateFile(yamlFile, false);
+        String name = pipeline.getPipeline().getName();
 
-      if (pipelineNames.contains(name)) {
-        throw new ValidationException(
-            yamlFile + ":0:0: ERROR, Duplicate pipeline name '" + name + "'"
-        );
+        if (!pipelineNames.add(name)) {
+          errors.add(yamlFile + ":0:0: ERROR, Duplicate pipeline name '" + name + "'");
+        }
+      } catch (ValidationException ex) {
+        errors.add(ex.getMessage());
       }
+    }
 
-      pipelineNames.add(name);
+    if (!errors.isEmpty()) {
+      throw new ValidationException(String.join(System.lineSeparator(), errors));
     }
   }
-
 
   /**
    * Constructs a Pipeline model from parsed YAML data with error collection.
@@ -575,7 +583,8 @@ public class PipelineValidationService {
    * @param filePath the file being parsed
    * @return formatted error message with position
    */
-  private String extractYamlParserError(org.yaml.snakeyaml.parser.ParserException e, Path filePath) {
+  private String extractYamlParserError(org.yaml.snakeyaml.parser.ParserException e,
+      Path filePath) {
     if (e.getProblemMark() != null) {
       int line = e.getProblemMark().getLine() + 1;
       int column = e.getProblemMark().getColumn() + 1;
@@ -592,7 +601,8 @@ public class PipelineValidationService {
    * @param filePath the file being scanned
    * @return formatted error message with position
    */
-  private String extractYamlScannerError(org.yaml.snakeyaml.scanner.ScannerException e, Path filePath) {
+  private String extractYamlScannerError(org.yaml.snakeyaml.scanner.ScannerException e,
+      Path filePath) {
     if (e.getProblemMark() != null) {
       int line = e.getProblemMark().getLine() + 1;
       int column = e.getProblemMark().getColumn() + 1;
