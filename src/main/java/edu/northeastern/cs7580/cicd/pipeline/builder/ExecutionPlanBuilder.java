@@ -5,8 +5,10 @@ import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
 import edu.northeastern.cs7580.cicd.pipeline.entities.StageExecution;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -120,8 +122,11 @@ public class ExecutionPlanBuilder {
       }
     }
 
+    Map<String, List<String>> jobDependencies = buildJobDependencies(pipeline.getJobs());
+
     return ExecutionPlan.builder()
         .stages(stageExecutions)
+        .jobDependencies(jobDependencies)
         .build();
   }
 
@@ -198,5 +203,57 @@ public class ExecutionPlanBuilder {
       }
     }
     return orderedJobs;
+  }
+
+  /**
+   * Builds a dependency map for all jobs in the pipeline.
+   *
+   * <p>This method creates a flat map from job name to its list of dependencies,
+   * extracted from each job's {@code needs} field. Jobs without dependencies
+   * are included with empty lists to provide a complete view of the dependency
+   * graph.
+   *
+   * <p>The dependency map is used for parallel execution scheduling in future
+   * sprints. For sequential execution, jobs are executed in the order determined
+   * by topological sorting within each stage.
+   *
+   * <p>Example transformation:
+   * <blockquote><pre>
+   * Pipeline with jobs:
+   *   compile: needs=[]
+   *   test: needs=["compile"]
+   *   deploy: needs=["test"]
+   *
+   * Produces map:
+   *   {
+   *     "compile": [],
+   *     "test": ["compile"],
+   *     "deploy": ["test"]
+   *   }
+   * </pre></blockquote>
+   *
+   * @param jobs the map of all jobs in the pipeline (job name → Job object)
+   * @return a map from job name to list of dependency job names. Jobs with
+   *     no dependencies map to empty lists. The returned lists are mutable
+   *     copies to prevent accidental modification of job data.
+   * @see Job#getNeeds()
+   * @see ExecutionPlan#getJobDependencies()
+   */
+  private Map<String, List<String>> buildJobDependencies(Map<String, Job> jobs) {
+    Map<String, List<String>> dependencies = new HashMap<>();
+
+    for (Job job : jobs.values()) {
+      String jobName = job.getName();
+      List<String> needs = job.getNeeds();
+
+      // Store empty list for jobs with no dependencies, or a copy of the needs list
+      if (needs == null || needs.isEmpty()) {
+        dependencies.put(jobName, new ArrayList<>());
+      } else {
+        dependencies.put(jobName, new ArrayList<>(needs));
+      }
+    }
+
+    return dependencies;
   }
 }

@@ -1,6 +1,7 @@
 package edu.northeastern.cs7580.cicd.pipeline.entities;
 
 import java.util.List;
+import java.util.Map;
 import lombok.Builder;
 import lombok.Data;
 
@@ -61,8 +62,42 @@ public class ExecutionPlan {
    * represents the complete execution flow of the pipeline from start
    * to finish.
    *
+   * <p>Jobs can be extracted in topological order by flattening all jobs
+   * from all stages, as each stage's job list is already topologically sorted.
+   *
    * @see StageExecution
+   * @see StageExecution#getJobs()
    */
   private final List<StageExecution> stages;
+
+  /**
+   * Pipeline-level dependency map: job name → list of job names it depends on.
+   *
+   * <p>This map tracks all job dependencies across the entire pipeline to enable
+   * parallel execution scheduling. A job is ready to execute when all jobs in its
+   * dependency list have completed successfully.
+   *
+   * <p>Jobs with no dependencies have an empty list as their value. This is a
+   * global view across all stages, as validation ensures dependencies are within
+   * the same stage.
+   *
+   * <p>Example:
+   * <blockquote><pre>
+   * {
+   *   "compile": [],
+   *   "unit-test": ["compile"],
+   *   "integration-test": ["compile"],
+   *   "deploy": ["unit-test", "integration-test"]
+   * }
+   * </pre></blockquote>
+   *
+   * <p>For Sprint 3 (sequential execution), this map is not actively used but
+   * is populated for future parallel execution support. Jobs can be executed
+   * sequentially by flattening the stages list: {@code stages.stream()
+   * .flatMap(stage -> stage.getJobs().stream()).collect(Collectors.toList())}.
+   *
+   * @see StageExecution#getJobs()
+   */
+  private final Map<String, List<String>> jobDependencies;
 
 }

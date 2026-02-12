@@ -9,6 +9,7 @@ import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
 import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
 import edu.northeastern.cs7580.cicd.pipeline.entities.PipelineMetadata;
 import edu.northeastern.cs7580.cicd.pipeline.entities.StageExecution;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -403,6 +404,264 @@ class ExecutionPlanBuilderTest {
 
     assertEquals(1, plan.getStages().size());  // Only build stage should be in plan
     assertEquals("build", plan.getStages().get(0).getStageName());
+  }
+
+  @Test
+  void testBuildPipelineIncludesJobDependenciesMap() {
+    Job job1 = Job.builder()
+        .name("compile")
+        .stage("build")
+        .image("img")
+        .script("script")
+        .build();
+
+    Job job2 = Job.builder()
+        .name("test")
+        .stage("build")
+        .image("img")
+        .script("script")
+        .needs(Collections.singletonList("compile"))
+        .build();
+
+    Map<String, Job> jobs = new HashMap<>();
+    jobs.put("compile", job1);
+    jobs.put("test", job2);
+
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test").build())
+        .stages(Collections.singletonList("build"))  // Only one stage now
+        .jobs(jobs)
+        .build();
+
+    ExecutionPlan plan = builder.build(pipeline);
+
+    assertNotNull(plan.getJobDependencies());
+    assertEquals(2, plan.getJobDependencies().size());
+
+    assertTrue(plan.getJobDependencies().containsKey("compile"));
+    assertTrue(plan.getJobDependencies().get("compile").isEmpty());
+
+    assertTrue(plan.getJobDependencies().containsKey("test"));
+    assertEquals(Collections.singletonList("compile"), plan.getJobDependencies().get("test"));
+  }
+
+  @Test
+  void testBuildPipelineWithJobsWithoutDependenciesHasEmptyLists() {
+    Job job1 = Job.builder()
+        .name("job1")
+        .stage("test")
+        .image("img")
+        .script("script")
+        .build();
+
+    Job job2 = Job.builder()
+        .name("job2")
+        .stage("test")
+        .image("img")
+        .script("script")
+        .build();
+
+    Map<String, Job> jobs = new HashMap<>();
+    jobs.put("job1", job1);
+    jobs.put("job2", job2);
+
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test").build())
+        .stages(Collections.singletonList("test"))
+        .jobs(jobs)
+        .build();
+
+    ExecutionPlan plan = builder.build(pipeline);
+
+    assertEquals(2, plan.getJobDependencies().size());
+    assertTrue(plan.getJobDependencies().get("job1").isEmpty());
+    assertTrue(plan.getJobDependencies().get("job2").isEmpty());
+  }
+
+  @Test
+  void testBuildPipelineWithNullNeedsHasEmptyDependencyList() {
+    Job job = Job.builder()
+        .name("job1")
+        .stage("test")
+        .image("img")
+        .script("script")
+        .needs(null)
+        .build();
+
+    Map<String, Job> jobs = new HashMap<>();
+    jobs.put("job1", job);
+
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test").build())
+        .stages(Collections.singletonList("test"))
+        .jobs(jobs)
+        .build();
+
+    ExecutionPlan plan = builder.build(pipeline);
+
+    assertTrue(plan.getJobDependencies().containsKey("job1"));
+    assertNotNull(plan.getJobDependencies().get("job1"));
+    assertTrue(plan.getJobDependencies().get("job1").isEmpty());
+  }
+
+  @Test
+  void testBuildPipelineWithMultipleDependencies() {
+    Job job1 = Job.builder()
+        .name("compile")
+        .stage("build")
+        .image("img")
+        .script("script")
+        .build();
+
+    Job job2 = Job.builder()
+        .name("lint")
+        .stage("build")
+        .image("img")
+        .script("script")
+        .build();
+
+    Job job3 = Job.builder()
+        .name("package")
+        .stage("build")
+        .image("img")
+        .script("script")
+        .needs(Arrays.asList("compile", "lint"))
+        .build();
+
+    Map<String, Job> jobs = new HashMap<>();
+    jobs.put("compile", job1);
+    jobs.put("lint", job2);
+    jobs.put("package", job3);
+
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test").build())
+        .stages(Collections.singletonList("build"))
+        .jobs(jobs)
+        .build();
+
+    ExecutionPlan plan = builder.build(pipeline);
+
+    assertEquals(3, plan.getJobDependencies().size());
+    assertTrue(plan.getJobDependencies().get("compile").isEmpty());
+    assertTrue(plan.getJobDependencies().get("lint").isEmpty());
+    assertEquals(2, plan.getJobDependencies().get("package").size());
+    assertTrue(plan.getJobDependencies().get("package").contains("compile"));
+    assertTrue(plan.getJobDependencies().get("package").contains("lint"));
+  }
+
+  @Test
+  void testBuildPipelineWithComplexDependenciesIncludesAllInMap() {
+    Job unitTest = Job.builder()
+        .name("unit-tests")
+        .stage("test")
+        .image("gradle:8.12-jdk21")
+        .script("./gradlew test")
+        .build();
+
+    Job integrationTest = Job.builder()
+        .name("integration-tests")
+        .stage("test")
+        .image("gradle:8.12-jdk21")
+        .script("./gradlew integrationTest")
+        .needs(Collections.singletonList("unit-tests"))
+        .build();
+
+    Job coverageReport = Job.builder()
+        .name("coverage-report")
+        .stage("test")
+        .image("gradle:8.12-jdk21")
+        .script("./gradlew jacocoTestReport")
+        .needs(Arrays.asList("unit-tests", "integration-tests"))
+        .build();
+
+    Map<String, Job> jobs = new HashMap<>();
+    jobs.put("unit-tests", unitTest);
+    jobs.put("integration-tests", integrationTest);
+    jobs.put("coverage-report", coverageReport);
+
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test").build())
+        .stages(Collections.singletonList("test"))
+        .jobs(jobs)
+        .build();
+
+    ExecutionPlan plan = builder.build(pipeline);
+
+    Map<String, List<String>> deps = plan.getJobDependencies();
+
+    assertEquals(3, deps.size());
+    assertTrue(deps.get("unit-tests").isEmpty());
+    assertEquals(Collections.singletonList("unit-tests"), deps.get("integration-tests"));
+    assertEquals(2, deps.get("coverage-report").size());
+    assertTrue(deps.get("coverage-report").contains("unit-tests"));
+    assertTrue(deps.get("coverage-report").contains("integration-tests"));
+  }
+
+  @Test
+  void testBuildPipelineDependencyListsAreImmutableCopies() {
+    List<String> needs = new ArrayList<>();
+    needs.add("compile");
+
+    Job compileJob = Job.builder()
+        .name("compile")
+        .stage("test")
+        .image("img")
+        .script("script")
+        .build();
+
+    Job testJob = Job.builder()
+        .name("test")
+        .stage("test")
+        .image("img")
+        .script("script")
+        .needs(needs)
+        .build();
+
+    Map<String, Job> jobs = new HashMap<>();
+    jobs.put("compile", compileJob);
+    jobs.put("test", testJob);
+
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test").build())
+        .stages(Collections.singletonList("test"))
+        .jobs(jobs)
+        .build();
+
+    ExecutionPlan plan = builder.build(pipeline);
+
+    needs.add("another-job");
+
+    assertEquals(1, plan.getJobDependencies().get("test").size());
+    assertEquals("compile", plan.getJobDependencies().get("test").get(0));
+  }
+
+  @Test
+  void testBuildPipelineAllJobsIncludedInDependencyMap() {
+    Job job1 = Job.builder().name("job1").stage("build").image("img").script("script").build();
+    Job job2 = Job.builder().name("job2").stage("build").image("img").script("script").build();
+    Job job3 = Job.builder().name("job3").stage("test").image("img").script("script").build();
+    Job job4 = Job.builder().name("job4").stage("deploy").image("img").script("script").build();
+
+    Map<String, Job> jobs = new HashMap<>();
+    jobs.put("job1", job1);
+    jobs.put("job2", job2);
+    jobs.put("job3", job3);
+    jobs.put("job4", job4);
+
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test").build())
+        .stages(Arrays.asList("build", "test", "deploy"))
+        .jobs(jobs)
+        .build();
+
+    ExecutionPlan plan = builder.build(pipeline);
+
+    // All jobs should be in the dependency map
+    assertEquals(4, plan.getJobDependencies().size());
+    assertTrue(plan.getJobDependencies().containsKey("job1"));
+    assertTrue(plan.getJobDependencies().containsKey("job2"));
+    assertTrue(plan.getJobDependencies().containsKey("job3"));
+    assertTrue(plan.getJobDependencies().containsKey("job4"));
   }
 
   private int findJobIndex(List<Job> jobs, String jobName) {
