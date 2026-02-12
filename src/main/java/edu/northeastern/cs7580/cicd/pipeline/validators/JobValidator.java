@@ -23,7 +23,6 @@ import org.springframework.stereotype.Component;
  *
  * <p>The class {@code JobValidator} enforces the following rules:
  * <ul>
- *   <li>Job names must be unique within a pipeline</li>
  *   <li>Each job must specify a stage, image, and script</li>
  *   <li>Job stages must reference defined stages in the pipeline</li>
  *   <li>Script fields must be either String or List of Strings</li>
@@ -73,7 +72,6 @@ public class JobValidator {
    *
    * <p>The validation process checks each job for:
    * <ol>
-   *   <li>Duplicate job names (using the job's internal name field)</li>
    *   <li>Presence of required {@code stage} field</li>
    *   <li>Presence of required {@code image} field</li>
    *   <li>Presence of required {@code script} field</li>
@@ -105,19 +103,10 @@ public class JobValidator {
       ValidationErrorCollector errorCollector) {
 
     Map<String, Job> jobs = pipeline.getJobs();
-    Set<String> jobNames = new HashSet<>();
 
     for (Map.Entry<String, Job> entry : jobs.entrySet()) {
       String jobName = entry.getKey();
       Job job = entry.getValue();
-
-      // Check for duplicate job names
-      String actualJobName = job.getName();
-      if (jobNames.contains(actualJobName)) {
-        Position pos = parser.getKeyPosition(jobName);
-        errorCollector.addError(pos, "Duplicate job name '" + actualJobName + "'");
-      }
-      jobNames.add(actualJobName);
 
       // Check required fields
       if (job.getStage() == null || job.getStage().isEmpty()) {

@@ -8,9 +8,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import lombok.Data;
 import lombok.Getter;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.composer.Composer;
@@ -126,6 +129,86 @@ public class PositionAwareYamlParser {
   private final Map<String, String> valueTypes = new HashMap<>();
 
   /**
+   * Tracks all job names encountered across the entire pipeline during parsing.
+   *
+   * <p>This set accumulates job names from all stages to enforce the uniqueness
+   * constraint that no two jobs in a pipeline can share the same name, regardless
+   * of which stage they belong to. The set is populated as the parser encounters
+   * each job definition and is cleared before each new parse operation.
+   *
+   * <p>When a duplicate job name is detected, an error is added to
+   * {@link #duplicateErrors} with the position of the duplicate occurrence.
+   *
+   * @see #duplicateErrors
+   * @see #clearErrors()
+   */
+  @Getter
+  private Set<String> allJobNames = new HashSet<>();
+
+  /**
+   * Collects duplicate job name errors discovered during parsing.
+   *
+   * <p>Each error contains the position in the source file where a duplicate
+   * job name was found, along with a descriptive error message. These errors
+   * are detected during sequence parsing when processing job lists within stages.
+   *
+   * <p>This list is populated during parsing and should be checked by validators
+   * after parsing completes. The list is cleared before each new parse operation.
+   *
+   * @see DuplicateError
+   * @see #getDuplicateErrors()
+   * @see #clearErrors()
+   */
+  @Getter
+  private List<DuplicateError> duplicateErrors = new ArrayList<>();
+
+  /**
+   * Represents a duplicate job name error found during YAML parsing.
+   *
+   * <p>This class encapsulates the position where a duplicate job name was
+   * encountered and a human-readable error message describing the problem.
+   * Instances are created when the parser detects multiple jobs with the
+   * same name within a pipeline.
+   *
+   * <p>Example error message: "Duplicate job name 'compile'"
+   *
+   * @see PositionAwareYamlParser#duplicateErrors
+   */
+  @Data
+  public static class DuplicateError {
+    /**
+     * The position in the source file where the duplicate job name was found.
+     * Line and column numbers are 1-indexed to match editor conventions.
+     */
+    private final Position position;
+
+    /**
+     * A descriptive error message indicating which job name is duplicated.
+     * Format: "Duplicate job name '<job-name>'"
+     */
+    private final String message;
+  }
+
+  /**
+   * Clears all duplicate tracking state before a new parse operation.
+   *
+   * <p>This method resets both the duplicate error list and the job name set,
+   * ensuring that state from previous parse operations does not affect subsequent
+   * parses. This is essential when reusing a parser instance for multiple files.
+   *
+   * <p>This method should be called at the beginning of each parse operation
+   * to ensure clean state. If a new parser instance is created for each file,
+   * calling this method is not strictly necessary but is good practice.
+   *
+   * @see #allJobNames
+   * @see #duplicateErrors
+   */
+  public void clearErrors() {
+    duplicateErrors.clear();
+    allJobNames.clear();
+  }
+
+  /**
    * Parses a YAML file and returns the data with position tracking.
    *
    * <p>This method reads and parses a YAML configuration file using SnakeYAML's
@@ -200,6 +283,11 @@ public class PositionAwareYamlParser {
    * The method builds a hierarchical path using dot notation to uniquely
    * identify each element in the YAML structure.
    *
+   * <p>At the root level, this method also performs duplicate job name detection.
+   * Job definitions are identified as top-level keys (excluding "pipeline" and
+   * "stages") whose values are sequences. When a duplicate job name is found,
+   * an error is recorded with the position of the duplicate occurrence.
+   *
    * <p>For each mapping entry, this method:
    * <ol>
    *   <li>Extracts the key name from the key node</li>
@@ -207,6 +295,7 @@ public class PositionAwareYamlParser {
    *   <li>Records the key's position (line and column)</li>
    *   <li>Records the value's position (line and column)</li>
    *   <li>Determines and records the value's YAML type</li>
+   *   <li>For root-level job definitions, checks for duplicate names</li>
    *   <li>Recursively parses the value node</li>
    * </ol>
    *
@@ -216,6 +305,14 @@ public class PositionAwareYamlParser {
    *   name: test        # path: "pipeline.name"
    *   config:           # path: "pipeline.config"
    *     timeout: 30     # path: "pipeline.config.timeout"
+   * </pre></blockquote>
+   *
+   * <p>Job name duplicate detection example:
+   * <blockquote><pre>
+   * compile:            # First occurrence - OK
+   *   - stage: build
+   * compile:            # Duplicate - error recorded
+   *   - stage: test
    * </pre></blockquote>
    *
    * <p>Non-scalar keys (complex objects as keys) are skipped as they are not
@@ -228,6 +325,8 @@ public class PositionAwareYamlParser {
    *     the YAML file, containing the parsed mapping data
    * @see #parseNode(Node, String)
    * @see #getYamlType(Node)
+   * @see #duplicateErrors
+   * @see #allJobNames
    */
   private Map<String, Object> parseMapping(MappingNode mappingNode, String prefix) {
     Map<String, Object> result = new LinkedHashMap<>();
@@ -258,6 +357,22 @@ public class PositionAwareYamlParser {
       // Store the actual YAML type
       String yamlType = getYamlType(valueNode);
       valueTypes.put(fullPath, yamlType);
+
+      // Check for duplicate job names at the root level
+      if (prefix.isEmpty() && !key.equals("pipeline") && !key.equals("stages")
+          && valueNode instanceof SequenceNode) {
+        if (allJobNames.contains(key)) {
+          Position pos = new Position(
+              keyNode.getStartMark().getLine() + 1,
+              keyNode.getStartMark().getColumn() + 1
+          );
+          duplicateErrors.add(new DuplicateError(
+              pos,
+              "Duplicate job name '" + key + "'"
+          ));
+        }
+        allJobNames.add(key);
+      }
 
       // Parse the value
       Object value = parseNode(valueNode, fullPath);

@@ -108,13 +108,11 @@ public class YamlValidator {
    *   <li>Verify job fields have correct types</li>
    * </ol>
    *
-   * @param filePath the path to the configuration file being validated
    * @param yamlData the parsed YAML data structure to validate
    * @param parser the position-aware parser for error location tracking
    * @param errorCollector the collector for validation errors
    */
   public void validateBasicStructure(
-      Path filePath,
       Map<String, Object> yamlData,
       PositionAwareYamlParser parser,
       ValidationErrorCollector errorCollector) {

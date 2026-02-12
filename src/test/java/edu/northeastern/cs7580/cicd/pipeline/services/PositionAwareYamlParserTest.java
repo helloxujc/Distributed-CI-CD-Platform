@@ -274,6 +274,40 @@ class PositionAwareYamlParserTest {
     assertThat(valuePositions).containsKey("pipeline.name");
   }
 
+  @Test
+  void shouldDetectDuplicateJobNames() throws IOException {
+    Path file = getResourcePath("test-fixtures/invalid-yamls/invalid-duplicate-job-simple.yaml");
+    parser.parse(file);
+
+    List<PositionAwareYamlParser.DuplicateError> errors = parser.getDuplicateErrors();
+
+    assertThat(errors).hasSize(1);
+    assertThat(errors.get(0).getMessage()).contains("Duplicate job name 'compile'");
+    assertThat(errors.get(0).getPosition().getLine()).isGreaterThan(0);
+  }
+
+  @Test
+  void shouldDetectMultipleDuplicateJobNames() throws IOException {
+    Path file = getResourcePath("test-fixtures/invalid-yamls/invalid-duplicate-job-multiple.yaml");
+    parser.parse(file);
+
+    List<PositionAwareYamlParser.DuplicateError> errors = parser.getDuplicateErrors();
+
+    assertThat(errors).hasSize(2);
+    assertThat(errors).extracting(PositionAwareYamlParser.DuplicateError::getMessage)
+        .containsExactlyInAnyOrder(
+            "Duplicate job name 'job1'",
+            "Duplicate job name 'job2'");
+  }
+
+  @Test
+  void shouldNotReportDuplicatesForValidPipeline() throws IOException {
+    Path file = getResourcePath("test-fixtures/valids/valid-basic.yaml");
+    parser.parse(file);
+
+    assertThat(parser.getDuplicateErrors()).isEmpty();
+  }
+
   private Path getResourcePath(String resource) {
     try {
       return Paths.get(getClass().getClassLoader()
