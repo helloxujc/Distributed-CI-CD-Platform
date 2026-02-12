@@ -10,6 +10,7 @@ import edu.northeastern.cs7580.cicd.pipeline.validators.JobValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.NeedValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.StageValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.YamlValidator;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.concurrent.Callable;
@@ -33,7 +34,9 @@ import picocli.CommandLine.Parameters;
  *   <li>The input path must be repo-relative; absolute paths are rejected.</li>
  *   <li>The resolved path must be located under the {@code .pipelines/}
  *       directory at the repository root.</li>
- *   <li>The resolved path must exist and refer to a regular file.</li>
+ *   <li>The resolved path must exist and be located under the {@code .pipelines/}
+ *     directory. It may refer to either a single YAML file or a directory
+ *     containing multiple pipeline configuration files.</li>
  * </ul>
  *
  * <p>If no path argument is provided, a default pipeline path is resolved using
@@ -113,8 +116,9 @@ public class VerifyCommand implements Callable<Integer> {
   /**
    * Executes the verify subcommand.
    *
-   * <p>This implementation enforces that the CLI is executed from the root of a Git repository
-   * (the current working directory must contain a {@code .git/} directory).
+   * <p>This implementation enforces execution from the Git repository root,
+   * validates the input path, and supports both single-file and directory
+   * validation.
    *
    * @return the process exit code
    */
@@ -135,14 +139,17 @@ public class VerifyCommand implements Callable<Integer> {
       input = pathPolicy.parseAndRejectAbsolute(pathToVerify);
       resolved = pathPolicy.resolveUnderRepoRoot(cwd, input);
       pathPolicy.enforceUnderPipelines(cwd, resolved);
-      pathPolicy.enforceExistingRegularFile(resolved);
+
+      if (Files.isDirectory(resolved)) {
+        validationService.validateDirectory(resolved);
+      } else {
+        pathPolicy.enforceExistingRegularFile(resolved);
+        validationService.validateAndParse(resolved);
+      }
+
     } catch (IllegalArgumentException ex) {
       System.err.println("Error: " + ex.getMessage());
       return ExitCodes.INVALID_CLI_ARGUMENTS;
-    }
-
-    try {
-      validationService.validateAndParse(resolved);
     } catch (ValidationException ex) {
       System.err.println(ex.getMessage());
       return ExitCodes.CONFIG_VALIDATION_ERROR;

@@ -50,3 +50,18 @@ setup() {
   [ "$status" -ne 0 ]
   [[ "$output" =~ "cannot depend" ]]
 }
+
+@test "verify .pipelines aggregates multiple file errors" {
+  run "$CICD_BIN" verify "$PIPELINE_DIR"
+
+  [ "$status" -ne 0 ]
+
+  # Check errors from different files (proves aggregation)
+  [[ "$output" =~ "cycle-detection.yaml" ]]
+  [[ "$output" =~ "duplicate-stages.yaml" ]]
+  [[ "$output" =~ "empty-file.yaml" ]]
+
+  [[ "$output" =~ "Cycle detected" ]]
+  [[ "$output" =~ "Duplicate stage name" ]]
+  [[ "$output" =~ "YAML file is empty or invalid" ]]
+}

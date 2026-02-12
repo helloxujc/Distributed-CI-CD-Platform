@@ -2,6 +2,13 @@ package edu.northeastern.cs7580.cicd.cli.commands;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import edu.northeastern.cs7580.cicd.cli.core.DefaultPathResolver;
 import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
@@ -188,6 +195,33 @@ class VerifyCommandTest {
     public boolean isRepoRoot(Path cwd) {
       return isRoot;
     }
+  }
+
+  @Test
+  void shouldCallValidateDirectoryWhenInputIsDirectory(@TempDir Path tempDir) {
+    // Arrange
+    DefaultPathResolver resolver = mock(DefaultPathResolver.class);
+    RepoRootDetector repoRootDetector = mock(RepoRootDetector.class);
+    PathPolicy pathPolicy = mock(PathPolicy.class);
+    PipelineValidationService validationService = mock(PipelineValidationService.class);
+
+    when(repoRootDetector.isRepoRoot(any())).thenReturn(true);
+    when(resolver.resolve(any())).thenReturn("test-dir");
+    when(pathPolicy.parseAndRejectAbsolute(any())).thenReturn(Path.of("test-dir"));
+    when(pathPolicy.resolveUnderRepoRoot(any(), any())).thenReturn(tempDir);
+    doNothing().when(pathPolicy).enforceUnderPipelines(any(), any());
+
+    VerifyCommand command =
+        new VerifyCommand(resolver, repoRootDetector, pathPolicy, validationService);
+
+    command.setRelativePathForTest("test-dir");
+
+    // Act
+    command.call();
+
+    // Assert
+    verify(validationService, times(1)).validateDirectory(tempDir);
+    verify(validationService, never()).validateAndParse(any());
   }
 
   /**
