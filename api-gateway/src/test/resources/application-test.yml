@@ -1,0 +1,39 @@
+# Test Configuration for API Gateway
+spring:
+  application:
+    name: api-gateway-test
+
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: false
+
+      httpclient:
+        connect-timeout: 1000
+        response-timeout: 5s
+
+# Test server configuration
+server:
+  port: 0  # Random port for testing
+
+# Mock service URLs for testing
+services:
+  execution:
+    url: http://localhost:18082
+  report:
+    url: http://localhost:18083
+
+# Logging for tests
+logging:
+  level:
+    root: WARN
+    edu.northeaster.cs7580: INFO
+    org.springframework.cloud.gateway: INFO
+
+# Actuator for testing
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
