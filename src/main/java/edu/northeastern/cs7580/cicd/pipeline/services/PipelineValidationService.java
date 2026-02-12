@@ -203,7 +203,7 @@ public class PipelineValidationService {
    *     structural violations, or semantic constraint violations.
    * @see #validateAndParse(Path)
    * @see #validateDirectory(Path)
-   * @see #buildPipelineModel(Path, Map, PositionAwareYamlParser, ValidationErrorCollector)
+   * @see #buildPipelineModel(Map, PositionAwareYamlParser, ValidationErrorCollector)
    * @see PositionAwareYamlParser
    * @see ValidationErrorCollector
    */
@@ -226,9 +226,9 @@ public class PipelineValidationService {
         errorCollector.addError(error.getPosition(), error.getMessage());
       }
 
-      yamlValidator.validateBasicStructure(filePath, yamlData, parser, errorCollector);
+      yamlValidator.validateBasicStructure(yamlData, parser, errorCollector);
 
-      Pipeline pipeline = buildPipelineModel(filePath, yamlData, parser, errorCollector);
+      Pipeline pipeline = buildPipelineModel(yamlData, parser, errorCollector);
 
       stageValidator.validateStages(pipeline, parser, errorCollector);
 
@@ -243,11 +243,20 @@ public class PipelineValidationService {
 
     } catch (ValidationException e) {
       throw e;
+    } catch (org.yaml.snakeyaml.parser.ParserException e) {
+      String cleanMessage = extractYamlParserError(e, filePath);
+      throw new ValidationException(cleanMessage);
+    } catch (org.yaml.snakeyaml.scanner.ScannerException e) {
+      String cleanMessage = extractYamlScannerError(e, filePath);
+      throw new ValidationException(cleanMessage);
+    } catch (ClassCastException e) {
+      String cleanMessage = String.format("%s:0:0: ERROR, Invalid YAML structure "
+          + "- unexpected type in configuration", filePath);
+      throw new ValidationException(cleanMessage);
     } catch (Exception e) {
-      log.error("Unexpected validation error", e);
-      errorCollector.addError("Unexpected error: " + e.getMessage());
-      errorCollector.throwIfHasErrors();
-      throw new ValidationException(filePath + ":0:0: ERROR, " + e.getMessage());
+      // Generic fallback for other exceptions
+      String cleanMessage = String.format("%s:0:0: ERROR, %s", filePath, e.getMessage());
+      throw new ValidationException(cleanMessage);
     }
   }
 
@@ -319,21 +328,39 @@ public class PipelineValidationService {
    *
    * <p>The construction process:
    * <ol>
+   *   <li>Validates pipeline section exists and is a map/object</li>
    *   <li>Extracts pipeline metadata (name and description)</li>
    *   <li>Validates and extracts stages list with type checking</li>
    *   <li>Iterates through remaining keys to extract job definitions</li>
    *   <li>Validates job format (must be list of maps)</li>
+   *   <li>Validates each job item is a map before processing</li>
    *   <li>Merges job property maps into cohesive configurations</li>
    *   <li>Constructs Job objects using the builder pattern</li>
    *   <li>Assembles complete Pipeline object</li>
    * </ol>
    *
+   * <p>Type checking for the pipeline section ensures it is a map:
+   * <ul>
+   *   <li>{@code pipeline: {name: test}} - Valid map</li>
+   *   <li>{@code pipeline:} (null) - Error collected, returns dummy pipeline</li>
+   *   <li>{@code pipeline: "test"} - Error collected, returns dummy pipeline</li>
+   *   <li>{@code pipeline: [test]} - Error collected, returns dummy pipeline</li>
+   *   <li>pipeline omitted - Error collected, returns dummy pipeline</li>
+   * </ul>
+   *
    * <p>Type checking for the stages field ensures it is a list if present:
    * <ul>
    *   <li>{@code stages: [build, test]} - Valid list</li>
-   *   <li>{@code stages:} (null) - Error collected, uses default stages</li>
-   *   <li>{@code stages: "build"} - Error collected, uses default stages</li>
-   *   <li>stages omitted - No error, uses default stages</li>
+   *   <li>{@code stages:} (null) - Error collected, uses null</li>
+   *   <li>{@code stages: "build"} - Error collected, uses null</li>
+   *   <li>stages omitted - No error, uses null</li>
+   * </ul>
+   *
+   * <p>Type checking for job definitions ensures proper structure:
+   * <ul>
+   *   <li>{@code job: [{stage: build}]} - Valid list of maps</li>
+   *   <li>{@code job: "value"} - Error collected, job skipped</li>
+   *   <li>{@code job: [stage, build]} - Error collected, invalid items skipped</li>
    * </ul>
    *
    * <p>Each job in the YAML is represented as a list of maps, which are merged
@@ -346,40 +373,44 @@ public class PipelineValidationService {
    * </pre></blockquote>
    * is merged into: {@code {stage: "build", image: "gradle:jdk21", script: "gradle build"}}.
    *
-   * <p>If the pipeline section is missing, a dummy pipeline with empty values
+   * <p>If the pipeline section is missing or invalid, a dummy pipeline with empty values
    * is returned to allow validators to continue and report additional errors
-   * rather than failing immediately.
+   * rather than failing immediately. Jobs with invalid structure are skipped but
+   * do not cause the entire build process to fail prematurely.
    *
-   * @param filePath the path to the configuration file being processed, used
-   *     for error reporting context
    * @param yamlData the parsed YAML data structure containing pipeline, stages,
    *     and job definitions
    * @param parser the position-aware parser for tracking error locations
    * @param errorCollector the collector for accumulating validation errors
    * @return a {@code Pipeline} object representing the configuration, which may
-   *     contain empty or placeholder values if critical sections are missing
+   *     contain empty or placeholder values if critical sections are missing or invalid
    * @see Pipeline
    * @see Job
    * @see PipelineMetadata
+   * @see #createDummyPipeline()
    */
   private Pipeline buildPipelineModel(
-      Path filePath,
       Map<String, Object> yamlData,
       PositionAwareYamlParser parser,
       ValidationErrorCollector errorCollector) {
-    Map<String, Object> pipelineData = (Map<String, Object>) yamlData.get("pipeline");
 
-    if (pipelineData == null) {
+    Object pipelineObj = yamlData.get("pipeline");
+
+    if (pipelineObj == null) {
       Position pos = parser.getKeyPosition("pipeline");
       errorCollector.addError(pos != null ? pos : new PositionAwareYamlParser.Position(1, 0),
           "Missing 'pipeline' section");
-      // Return a dummy pipeline to allow continued validation
-      return Pipeline.builder()
-          .pipeline(PipelineMetadata.builder().name("").description("").build())
-          .stages(new ArrayList<>())
-          .jobs(new HashMap<>())
-          .build();
+      return createDummyPipeline();
     }
+
+    if (!(pipelineObj instanceof Map)) {
+      Position pos = parser.getValuePosition("pipeline");
+      errorCollector.addError(pos != null ? pos : new PositionAwareYamlParser.Position(1, 0),
+          "'pipeline' must be a map/object");
+      return createDummyPipeline();
+    }
+
+    Map<String, Object> pipelineData = (Map<String, Object>) pipelineObj;
 
     final PipelineMetadata metadata = PipelineMetadata.builder()
         .name((String) pipelineData.get("name"))
@@ -388,34 +419,18 @@ public class PipelineValidationService {
 
     List<String> stages = null;
 
-    // Check if "stages" key exists in the YAML
     if (yamlData.containsKey("stages")) {
       Object stagesObj = yamlData.get("stages");
 
       if (stagesObj == null) {
         Position pos = parser.getKeyPosition("stages");
         errorCollector.addError(pos, "'stages' has no value");
-        stages = null;
       } else if (stagesObj instanceof List) {
         stages = (List<String>) stagesObj;
       } else {
         Position pos = parser.getValuePosition("stages");
         errorCollector.addError(pos,
             "'stages' must be a list, got " + stagesObj.getClass().getSimpleName());
-        stages = null;
-      }
-    }
-
-    Object stagesObj = yamlData.get("stages");
-
-    if (stagesObj != null) {
-      if (stagesObj instanceof List) {
-        stages = (List<String>) stagesObj;
-      } else {
-        Position pos = parser.getValuePosition("stages");
-        errorCollector.addError(pos,
-            "'stages' must be a list, got " + stagesObj.getClass().getSimpleName());
-        stages = null;
       }
     }
 
@@ -433,28 +448,78 @@ public class PipelineValidationService {
         continue;
       }
 
-      List<Map<String, Object>> jobList = (List<Map<String, Object>>) entry.getValue();
+      List<?> jobList = (List<?>) entry.getValue();
       Map<String, Object> jobData = new HashMap<>();
 
-      for (Map<String, Object> item : jobList) {
-        jobData.putAll(item);
+      for (Object item : jobList) {
+        if (!(item instanceof Map)) {
+          Position pos = parser.getKeyPosition(key);
+          errorCollector.addError(pos, "Job '" + key + "' contains invalid item");
+          continue;
+        }
+        Map<String, Object> itemMap = (Map<String, Object>) item;
+        jobData.putAll(itemMap);
       }
 
-      Job job = Job.builder()
-          .name(key)
-          .stage((String) jobData.get("stage"))
-          .image((String) jobData.get("image"))
-          .script(jobData.get("script"))
-          .needs((List<String>) jobData.get("needs"))
-          .build();
+      if (!jobData.isEmpty()) {
+        Job job = Job.builder()
+            .name(key)
+            .stage((String) jobData.get("stage"))
+            .image((String) jobData.get("image"))
+            .script(jobData.get("script"))
+            .needs((List<String>) jobData.get("needs"))
+            .build();
 
-      jobs.put(key, job);
+        jobs.put(key, job);
+      }
     }
 
     return Pipeline.builder()
         .pipeline(metadata)
         .stages(stages)
         .jobs(jobs)
+        .build();
+  }
+
+  /**
+   * Creates a dummy Pipeline object with empty values for error recovery.
+   *
+   * <p>This method returns a minimal, empty Pipeline object that allows validation
+   * to continue even when critical sections of the YAML are missing or malformed.
+   * By returning a valid object structure rather than failing immediately, subsequent
+   * validators can run and report additional errors, giving users a comprehensive
+   * view of all issues in a single validation run.
+   *
+   * <p>The dummy pipeline contains:
+   * <ul>
+   *   <li>Empty pipeline metadata (empty name and description)</li>
+   *   <li>Empty stages list</li>
+   *   <li>Empty jobs map</li>
+   * </ul>
+   *
+   * <p>This dummy object is used when:
+   * <ul>
+   *   <li>The {@code pipeline} section is missing from the YAML</li>
+   *   <li>The {@code pipeline} section is not a map/object type</li>
+   *   <li>The {@code pipeline} value is null</li>
+   * </ul>
+   *
+   * <p>Example usage within validation:
+   * <blockquote><pre>
+   *     if (pipelineObj == null) {
+   *         errorCollector.addError(pos, "Missing 'pipeline' section");
+   *         return createDummyPipeline();  // Allow validation to continue
+   *     }
+   * </pre></blockquote>
+   *
+   * @return a Pipeline object with all fields initialized to empty values
+   * @see #buildPipelineModel(Map, PositionAwareYamlParser, ValidationErrorCollector)
+   */
+  private Pipeline createDummyPipeline() {
+    return Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("").description("").build())
+        .stages(new ArrayList<>())
+        .jobs(new HashMap<>())
         .build();
   }
 
@@ -501,5 +566,39 @@ public class PipelineValidationService {
     } catch (Exception e) {
       throw new ValidationException("ERROR: Failed to list files in directory: " + directory);
     }
+  }
+
+  /**
+   * Extracts a clean error message from SnakeYAML ParserException.
+   *
+   * @param e the parser exception
+   * @param filePath the file being parsed
+   * @return formatted error message with position
+   */
+  private String extractYamlParserError(org.yaml.snakeyaml.parser.ParserException e, Path filePath) {
+    if (e.getProblemMark() != null) {
+      int line = e.getProblemMark().getLine() + 1;
+      int column = e.getProblemMark().getColumn() + 1;
+      String problem = e.getProblem() != null ? e.getProblem() : "Invalid YAML syntax";
+      return String.format("%s:%d:%d: ERROR, %s", filePath, line, column, problem);
+    }
+    return String.format("%s:0:0: ERROR, Invalid YAML syntax", filePath);
+  }
+
+  /**
+   * Extracts a clean error message from SnakeYAML ScannerException.
+   *
+   * @param e the scanner exception
+   * @param filePath the file being scanned
+   * @return formatted error message with position
+   */
+  private String extractYamlScannerError(org.yaml.snakeyaml.scanner.ScannerException e, Path filePath) {
+    if (e.getProblemMark() != null) {
+      int line = e.getProblemMark().getLine() + 1;
+      int column = e.getProblemMark().getColumn() + 1;
+      String problem = e.getProblem() != null ? e.getProblem() : "Invalid YAML format";
+      return String.format("%s:%d:%d: ERROR, %s", filePath, line, column, problem);
+    }
+    return String.format("%s:0:0: ERROR, Invalid YAML format", filePath);
   }
 }

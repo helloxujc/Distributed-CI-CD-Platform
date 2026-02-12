@@ -35,7 +35,7 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = createValidYamlData("test-pipeline", "Test description");
 
     assertThatCode(() -> {
-      validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+      validator.validateBasicStructure(yamlData, parser, errorCollector);
       errorCollector.throwIfHasErrors();
     }).doesNotThrowAnyException();
   }
@@ -49,7 +49,7 @@ class YamlValidatorTest {
     yamlData.put("pipeline", pipelineSection);
 
     assertThatCode(() -> {
-      validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+      validator.validateBasicStructure(yamlData, parser, errorCollector);
       errorCollector.throwIfHasErrors();
     }).doesNotThrowAnyException();
   }
@@ -59,7 +59,7 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("stages", List.of("build", "test"));
 
-    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+    validator.validateBasicStructure(yamlData, parser, errorCollector);
 
     assertThat(errorCollector.hasErrors()).isTrue();
     assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
@@ -72,7 +72,7 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", "not a map");
 
-    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+    validator.validateBasicStructure(yamlData, parser, errorCollector);
 
     assertThat(errorCollector.hasErrors()).isTrue();
     assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
@@ -85,7 +85,7 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", null);
 
-    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+    validator.validateBasicStructure(yamlData, parser, errorCollector);
 
     assertThat(errorCollector.hasErrors()).isTrue();
     assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
@@ -101,7 +101,7 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", pipelineSection);
 
-    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+    validator.validateBasicStructure(yamlData, parser, errorCollector);
 
     assertThat(errorCollector.hasErrors()).isTrue();
     assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
@@ -117,7 +117,7 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", pipelineSection);
 
-    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+    validator.validateBasicStructure(yamlData, parser, errorCollector);
 
     assertThat(errorCollector.hasErrors()).isTrue();
     assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
@@ -135,7 +135,7 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", pipelineSection);
 
-    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+    validator.validateBasicStructure(yamlData, parser, errorCollector);
 
     assertThat(errorCollector.hasErrors()).isTrue();
     assertThatThrownBy(() -> errorCollector.throwIfHasErrors())
@@ -153,7 +153,7 @@ class YamlValidatorTest {
     Map<String, Object> yamlData = new HashMap<>();
     yamlData.put("pipeline", pipelineSection);
 
-    validator.validateBasicStructure(testPath, yamlData, parser, errorCollector);
+    validator.validateBasicStructure(yamlData, parser, errorCollector);
 
     assertThat(errorCollector.hasErrors()).isTrue();
     assertThat(errorCollector.getErrors()).hasSizeGreaterThanOrEqualTo(2);
