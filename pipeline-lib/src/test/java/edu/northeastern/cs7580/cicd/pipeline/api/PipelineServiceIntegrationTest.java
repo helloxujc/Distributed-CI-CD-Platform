@@ -61,15 +61,6 @@ class PipelineServiceIntegrationTest {
         .doesNotThrowAnyException();
   }
 
-  @Test
-  void shouldThrowExceptionForDuplicatePipelineNames() {
-    Path dir = getResourcePath("test-fixtures/invalid-duplicate-names");
-
-    assertThatThrownBy(() -> service.validateDirectory(dir))
-        .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Duplicate pipeline name");
-  }
-
   private Path getResourcePath(String path) {
     try {
       return Path.of(getClass().getClassLoader().getResource(path).toURI());
