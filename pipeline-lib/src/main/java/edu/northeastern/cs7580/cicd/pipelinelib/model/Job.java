@@ -1,5 +1,7 @@
 package edu.northeastern.cs7580.cicd.pipelinelib.model;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import lombok.Builder;
 import lombok.Data;
@@ -184,5 +186,23 @@ public class Job {
       return (List<String>) script;
     }
     return List.of();
+  }
+
+  /**
+   * Returns an unmodifiable view of the job dependencies.
+   *
+   * @return an unmodifiable list of job names this job depends on, or {@code null}
+   */
+  public List<String> getNeeds() {
+    return needs == null ? null : Collections.unmodifiableList(needs);
+  }
+
+  /**
+   * Sets the job dependencies with a defensive copy.
+   *
+   * @param needs the list of job names this job depends on, or {@code null}
+   */
+  public void setNeeds(List<String> needs) {
+    this.needs = needs == null ? null : new ArrayList<>(needs);
   }
 }

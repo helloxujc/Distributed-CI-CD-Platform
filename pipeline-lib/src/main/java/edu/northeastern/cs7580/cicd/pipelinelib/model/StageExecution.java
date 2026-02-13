@@ -1,6 +1,7 @@
 package edu.northeastern.cs7580.cicd.pipelinelib.model;
 
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.builder.ExecutionPlanBuilder;
+import java.util.Collections;
 import java.util.List;
 import lombok.Builder;
 import lombok.Data;
@@ -75,5 +76,16 @@ public class StageExecution {
    * @see Job#getNeeds()
    */
   private final List<Job> jobs;
+
+  /**
+   * Returns an unmodifiable view of the jobs in this stage.
+   *
+   * <p>Jobs are in topological order based on dependencies.
+   *
+   * @return an unmodifiable list of jobs in dependency order
+   */
+  public List<Job> getJobs() {
+    return Collections.unmodifiableList(jobs);
+  }
 
 }

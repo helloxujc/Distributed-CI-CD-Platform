@@ -6,21 +6,23 @@
     <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2" />
   </Match>
 
-  <!-- Suppress EI warnings for exception collectors (intentionally mutable) -->
+  <!-- Suppress EI warnings for internal classes (internal use only) -->
   <Match>
-    <Class name="edu.northeastern.cs7580.cicd.pipeline.internal.services.ValidationErrorCollector" />
-    <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2" />
-  </Match>
-
-  <!-- Suppress EI warnings for internal parser (internal use only) -->
-  <Match>
-    <Class name="edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser" />
-    <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2" />
+    <Package name="~edu\.northeastern\.cs7580\.cicd\.pipelinelib\.internal\..*"/>
+    <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
   </Match>
 
   <!-- Suppress EI warnings for Lombok-generated builders -->
   <Match>
     <Class name="~.*\$.*Builder" />
-    <Bug pattern="EI_EXPOSE_REP2" />
+    <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
   </Match>
+
+  <!-- Lombok redundant null checks -->
+  <Match>
+    <Package name="edu.northeastern.cs7580.cicd.pipelinelib.model"/>
+    <Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE"/>
+  </Match>
+
+
 </FindBugsFilter>

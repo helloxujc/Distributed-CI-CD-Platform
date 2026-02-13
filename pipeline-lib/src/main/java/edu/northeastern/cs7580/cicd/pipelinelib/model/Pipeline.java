@@ -1,5 +1,8 @@
 package edu.northeastern.cs7580.cicd.pipelinelib.model;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.Builder;
@@ -165,4 +168,70 @@ public class Pipeline {
         ? stages
         : List.of("build", "test", "docs");
   }
+
+  /**
+   * Returns an unmodifiable view of the stage names.
+   *
+   * @return an unmodifiable list of stage names, or {@code null} if not defined
+   */
+  public List<String> getStages() {
+    return stages == null ? null : Collections.unmodifiableList(stages);
+  }
+
+  /**
+   * Returns an unmodifiable view of all jobs in the pipeline.
+   *
+   * @return an unmodifiable map of job name to Job object
+   */
+  public Map<String, Job> getJobs() {
+    return jobs == null ? null : Collections.unmodifiableMap(jobs);
+  }
+
+  /**
+   * Sets the pipeline stages with a defensive copy.
+   *
+   * @param stages the list of stage names, or {@code null}
+   */
+  public void setStages(List<String> stages) {
+    this.stages = stages == null ? null : new ArrayList<>(stages);
+  }
+
+  /**
+   * Sets the pipeline jobs with a defensive copy.
+   *
+   * @param jobs the map of job name to Job object
+   */
+  public void setJobs(Map<String, Job> jobs) {
+    this.jobs = jobs == null ? null : new HashMap<>(jobs);
+  }
+
+  /**
+   * Returns a copy of the pipeline metadata.
+   *
+   * @return a copy of the pipeline metadata
+   */
+  public PipelineMetadata getPipeline() {
+    if (pipeline == null) return null;
+    return PipelineMetadata.builder()
+        .name(pipeline.getName())
+        .description(pipeline.getDescription())
+        .build();
+  }
+
+  /**
+   * Sets the pipeline metadata with a defensive copy.
+   *
+   * @param pipeline the pipeline metadata
+   */
+  public void setPipeline(PipelineMetadata pipeline) {
+    if (pipeline == null) {
+      this.pipeline = null;
+      return;
+    }
+    this.pipeline = PipelineMetadata.builder()
+        .name(pipeline.getName())
+        .description(pipeline.getDescription())
+        .build();
+  }
+
 }

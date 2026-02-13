@@ -83,4 +83,5 @@ public class PipelineMetadata {
    * @see #name
    */
   private String description;
+
 }

@@ -1,5 +1,6 @@
 package edu.northeastern.cs7580.cicd.pipelinelib.model;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import lombok.Builder;
@@ -99,5 +100,23 @@ public class ExecutionPlan {
    * @see StageExecution#getJobs()
    */
   private final Map<String, List<String>> jobDependencies;
+
+  /**
+   * Returns an unmodifiable view of the stages list.
+   *
+   * @return an unmodifiable list of stages, or {@code null} if not set
+   */
+  public List<StageExecution> getStages() {
+    return stages == null ? null : Collections.unmodifiableList(stages);
+  }
+
+  /**
+   * Returns an unmodifiable view of the job dependencies map.
+   *
+   * @return an unmodifiable map of job dependencies, or {@code null} if not set
+   */
+  public Map<String, List<String>> getJobDependencies() {
+    return jobDependencies == null ? null : Collections.unmodifiableMap(jobDependencies);
+  }
 
 }
