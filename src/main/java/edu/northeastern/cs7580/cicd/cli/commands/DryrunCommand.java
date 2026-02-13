@@ -1,18 +1,15 @@
 package edu.northeastern.cs7580.cicd.cli.commands;
 
-import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
-import edu.northeastern.cs7580.cicd.pipeline.builder.ExecutionPlanBuilder;
-import edu.northeastern.cs7580.cicd.pipeline.dryrun.DefaultDryrunFormatter;
-import edu.northeastern.cs7580.cicd.pipeline.dryrun.DryrunFormatter;
-import edu.northeastern.cs7580.cicd.pipeline.entities.ExecutionPlan;
-import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
-import edu.northeastern.cs7580.cicd.pipeline.services.PipelineValidationService;
-import edu.northeastern.cs7580.cicd.pipeline.validators.JobValidator;
-import edu.northeastern.cs7580.cicd.pipeline.validators.NeedValidator;
-import edu.northeastern.cs7580.cicd.pipeline.validators.StageValidator;
-import edu.northeastern.cs7580.cicd.pipeline.validators.YamlValidator;
+import edu.northeastern.cs7580.cicd.cli.formatter.DefaultDryrunFormatter;
+import edu.northeastern.cs7580.cicd.cli.formatter.DryrunFormatter;
+import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
+import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
+import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 import java.nio.file.Path;
 import java.util.concurrent.Callable;
+import lombok.Getter;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Parameters;
 
@@ -32,10 +29,9 @@ import picocli.CommandLine.Parameters;
  *   <li>Formats the execution plan as a human-readable, YAML-style preview.</li>
  * </ul>
  *
- * <p>Pipeline semantic validation is delegated to
- * {@link PipelineValidationService}, while execution plan construction is
- * handled by {@link ExecutionPlanBuilder}. Presentation of the execution plan
- * is delegated to {@link DryrunFormatter}.
+ * <p>Pipeline semantic validation and execution plan construction are delegated
+ * to {@link PipelineService} from the pipeline validation library, while
+ * presentation of the execution plan is handled by {@link DryrunFormatter}.
  *
  * <p>Validation errors are reported directly to standard error, and the command
  * returns a non-zero exit code to indicate failure.
@@ -44,9 +40,11 @@ import picocli.CommandLine.Parameters;
  * constructor will result in a {@link NullPointerException}.
  *
  * @implNote This command is stateless aside from its parsed CLI parameters and
- *     is safe to reuse across invocations. Dependency injection is supported
- *     primarily to enable isolated unit testing of validation, planning, and
- *     formatting behavior.
+ *     is safe to reuse across invocations. The {@link PipelineService} instance
+ *     is created fresh for each command instance via {@link PipelineServiceFactory}.
+ * @see PipelineService
+ * @see PipelineServiceFactory
+ * @see DryrunFormatter
  */
 @Command(
     name = "dryrun",
@@ -55,42 +53,49 @@ import picocli.CommandLine.Parameters;
 )
 public class DryrunCommand implements Callable<Integer> {
 
+  @Getter
   @Parameters(index = "0", description = "Path to a pipeline YAML file, relative to the repo root")
   private String filePath;
 
-  private final PipelineValidationService validationService;
-  private final ExecutionPlanBuilder planBuilder;
+  private final PipelineService pipelineService;
   private final DryrunFormatter formatter;
 
   /**
    * Creates a new {@code DryrunCommand} for Picocli reflection.
+   *
+   * <p>This no-argument constructor is required by Picocli for automatic
+   * command instantiation. It initializes the command with default
+   * dependencies: a new {@link PipelineService} instance created via
+   * {@link PipelineServiceFactory} and a {@link DefaultDryrunFormatter}
+   * for output formatting.
    */
   public DryrunCommand() {
     this(
-        new PipelineValidationService(
-            new YamlValidator(),
-            new StageValidator(),
-            new JobValidator(),
-            new NeedValidator()
-        ),
-        new ExecutionPlanBuilder(),
+        PipelineServiceFactory.create(),
         new DefaultDryrunFormatter()
     );
   }
 
   /**
-   * Creates a new {@code DryrunCommand}.
+   * Creates a new {@code DryrunCommand} with injected dependencies.
    *
-   * @param validationService pipeline validation service
-   * @param planBuilder execution plan builder
-   * @param formatter dryrun output formatter
+   * <p>This constructor supports dependency injection for testing purposes,
+   * allowing mock implementations of the pipeline service and formatter to
+   * be provided.
+   *
+   * @param pipelineService the pipeline service for validation and plan generation
+   * @param formatter the formatter for execution plan output
    */
   public DryrunCommand(
-      PipelineValidationService validationService,
-      ExecutionPlanBuilder planBuilder,
+      PipelineService pipelineService,
       DryrunFormatter formatter) {
-    this.validationService = validationService;
-    this.planBuilder = planBuilder;
+    this.pipelineService = pipelineService;
+    this.formatter = formatter;
+  }
+
+  public DryrunCommand(
+      DryrunFormatter formatter) {
+    this.pipelineService = PipelineServiceFactory.create();
     this.formatter = formatter;
   }
 
@@ -101,6 +106,9 @@ public class DryrunCommand implements Callable<Integer> {
    * by the CLI argument, builds an execution plan from the validated pipeline,
    * and prints a YAML-style preview of the execution plan to standard output.
    *
+   * <p>The execution plan shows the order in which stages and jobs would execute,
+   * including dependency relationships between jobs. No actual job execution occurs.
+   *
    * <p>If pipeline validation fails, the validation error message is printed to
    * standard error and a non-zero exit code is returned.
    *
@@ -109,8 +117,8 @@ public class DryrunCommand implements Callable<Integer> {
   @Override
   public Integer call() {
     try {
-      Pipeline pipeline = validationService.validateAndParse(Path.of(filePath));
-      ExecutionPlan plan = planBuilder.build(pipeline);
+      Pipeline pipeline = pipelineService.validatePipeline(Path.of(filePath));
+      ExecutionPlan plan = pipelineService.createExecutionPlan(Path.of(filePath));
       System.out.println("OK: dryrun validation succeeded");
       System.out.print(formatter.format(pipeline, plan));
       return 0;
@@ -120,12 +128,4 @@ public class DryrunCommand implements Callable<Integer> {
     }
   }
 
-  /**
-   * Returns the file path argument.
-   *
-   * @return file path provided by the user
-   */
-  public String getFilePath() {
-    return filePath;
-  }
 }
