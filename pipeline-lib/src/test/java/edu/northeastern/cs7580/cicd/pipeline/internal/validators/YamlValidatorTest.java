@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser;
-import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationErrorCollector;
+import edu.northeastern.cs7580.cicd.pipeline.internal.services.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
 import java.nio.file.Path;
 import java.util.HashMap;

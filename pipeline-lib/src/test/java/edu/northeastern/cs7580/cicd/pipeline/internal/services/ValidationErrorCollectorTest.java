@@ -1,10 +1,13 @@
-package edu.northeastern.cs7580.cicd.pipeline.exceptions;
+package edu.northeastern.cs7580.cicd.pipeline.internal.services;
 
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser.Position;
+import edu.northeastern.cs7580.cicd.pipeline.internal.services.ValidationError;
+import edu.northeastern.cs7580.cicd.pipeline.internal.services.ValidationErrorCollector;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

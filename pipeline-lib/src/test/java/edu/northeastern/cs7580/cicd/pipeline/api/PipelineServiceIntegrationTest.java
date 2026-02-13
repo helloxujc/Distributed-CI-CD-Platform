@@ -1,0 +1,76 @@
+package edu.northeastern.cs7580.cicd.pipeline.api;
+
+import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipeline.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.*;
+
+class PipelineServiceIntegrationTest {
+
+  private PipelineService service;
+
+  @BeforeEach
+  void setUp() {
+    service = PipelineServiceFactory.create();
+  }
+
+  @Test
+  void shouldValidateValidPipeline() {
+    Path file = getResourcePath("test-fixtures/valids/valid-basic.yaml");
+
+    Pipeline pipeline = service.validatePipeline(file);
+
+    assertThat(pipeline).isNotNull();
+    assertThat(pipeline.getPipeline().getName()).isNotEmpty();
+  }
+
+  @Test
+  void shouldThrowValidationExceptionForInvalidPipeline() {
+    Path file = getResourcePath("test-fixtures/invalid-yamls/invalid-missing-name.yaml");
+
+    assertThatThrownBy(() -> service.validatePipeline(file))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("ERROR");
+  }
+
+  @Test
+  void shouldCreateExecutionPlanWithStagesAndDependencies() {
+    Path file = getResourcePath("test-fixtures/valids/valid-basic.yaml");
+
+    ExecutionPlan plan = service.createExecutionPlan(file);
+
+    assertThat(plan).isNotNull();
+    assertThat(plan.getStages()).isNotEmpty();
+    assertThat(plan.getJobDependencies()).isNotNull();
+  }
+
+  @Test
+  void shouldValidateDirectorySuccessfully() {
+    Path dir = getResourcePath("test-fixtures/valids");
+
+    assertThatCode(() -> service.validateDirectory(dir))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void shouldThrowExceptionForDuplicatePipelineNames() {
+    Path dir = getResourcePath("test-fixtures/invalid-duplicate-names");
+
+    assertThatThrownBy(() -> service.validateDirectory(dir))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("Duplicate pipeline name");
+  }
+
+  private Path getResourcePath(String path) {
+    try {
+      return Path.of(getClass().getClassLoader().getResource(path).toURI());
+    } catch (Exception e) {
+      throw new RuntimeException("Resource not found: " + path, e);
+    }
+  }
+}

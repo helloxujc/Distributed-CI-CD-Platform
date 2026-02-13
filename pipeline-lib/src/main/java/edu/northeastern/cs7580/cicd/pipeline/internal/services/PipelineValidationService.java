@@ -1,7 +1,6 @@
 package edu.northeastern.cs7580.cicd.pipeline.internal.services;
 
 import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
-import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser;
 import edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser.Position;
 import edu.northeastern.cs7580.cicd.pipeline.internal.validators.JobValidator;

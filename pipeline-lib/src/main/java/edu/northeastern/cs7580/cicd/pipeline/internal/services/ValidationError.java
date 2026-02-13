@@ -1,5 +1,6 @@
-package edu.northeastern.cs7580.cicd.pipeline.exceptions;
+package edu.northeastern.cs7580.cicd.pipeline.internal.services;
 
+import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser;
 import lombok.Builder;
 import lombok.Data;

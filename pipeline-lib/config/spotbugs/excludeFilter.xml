@@ -8,7 +8,7 @@
 
   <!-- Suppress EI warnings for exception collectors (intentionally mutable) -->
   <Match>
-    <Class name="edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationErrorCollector" />
+    <Class name="edu.northeastern.cs7580.cicd.pipeline.internal.services.ValidationErrorCollector" />
     <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2" />
   </Match>
 
