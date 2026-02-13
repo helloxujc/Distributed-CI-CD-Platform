@@ -1,5 +1,8 @@
 package edu.northeastern.cs7580.cicd.cli.commands;
 
+import edu.northeastern.cs7580.cicd.cli.cores.ExitCodes;
+import edu.northeastern.cs7580.cicd.cli.cores.PathPolicy;
+import edu.northeastern.cs7580.cicd.cli.cores.RepoRootDetector;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
 import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
@@ -7,6 +10,7 @@ import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
@@ -34,21 +38,30 @@ public class DryrunCommand implements Callable<Integer> {
   private String filePath;
 
   private final PipelineService pipelineService;
+  private final RepoRootDetector repoRootDetector;
+  private final PathPolicy pathPolicy;
 
   /**
-   * Creates a new {@code DryrunCommand} with default pipeline service.
+   * Creates a new {@code DryrunCommand} with default dependencies.
    */
   public DryrunCommand() {
-    this(PipelineServiceFactory.create());
+    this(PipelineServiceFactory.create(), new RepoRootDetector(), new PathPolicy());
   }
 
   /**
-   * Creates a new {@code DryrunCommand} with custom pipeline service.
+   * Creates a new {@code DryrunCommand} with injected dependencies.
    *
    * @param pipelineService pipeline service from library
+   * @param repoRootDetector detector used to find the Git repository root
+   * @param pathPolicy policy used to enforce path validation rules
    */
-  public DryrunCommand(PipelineService pipelineService) {
+  public DryrunCommand(
+      PipelineService pipelineService,
+      RepoRootDetector repoRootDetector,
+      PathPolicy pathPolicy) {
     this.pipelineService = pipelineService;
+    this.repoRootDetector = repoRootDetector;
+    this.pathPolicy = pathPolicy;
   }
 
   /**
@@ -58,25 +71,40 @@ public class DryrunCommand implements Callable<Integer> {
    * creates an execution plan, and prints a YAML-style preview of the
    * execution plan to standard output.
    *
-   * @return {@code 0} if validation and formatting succeed; {@code 1} if validation fails
+   * @return {@code 0} if validation and formatting succeed; non-zero on error
    */
   @Override
   public Integer call() {
+    Path cwd = Paths.get("").toAbsolutePath().normalize();
+    Path repoRoot = repoRootDetector.findRepoRoot(cwd);
+
+    if (repoRoot == null) {
+      System.err.println("Error: cicd must be run from within a Git repository");
+      return ExitCodes.GIT_REPOSITORY_ERROR;
+    }
+
+    Path resolved;
     try {
-      // Validate and create execution plan using pipeline library
-      ExecutionPlan plan = pipelineService.createExecutionPlan(Path.of(filePath));
+      Path input = pathPolicy.parseAndRejectAbsolute(filePath);
+      resolved = pathPolicy.resolveUnderRepoRoot(repoRoot, input);
+      pathPolicy.enforceUnderPipelines(repoRoot, resolved);
+      pathPolicy.enforceExistingRegularFile(resolved);
+
+      ExecutionPlan plan = pipelineService.createExecutionPlan(resolved);
 
       System.out.println("OK: dryrun validation succeeded");
 
-      // Format and print the execution plan
       String formattedPlan = formatExecutionPlan(plan);
       System.out.print(formattedPlan);
 
-      return 0;
+      return ExitCodes.OK;
 
+    } catch (IllegalArgumentException ex) {
+      System.err.println("Error: " + ex.getMessage());
+      return ExitCodes.INVALID_CLI_ARGUMENTS;
     } catch (ValidationException e) {
       System.err.println(e.getMessage());
-      return 1;
+      return ExitCodes.CONFIG_VALIDATION_ERROR;
     }
   }
 
@@ -93,19 +121,15 @@ public class DryrunCommand implements Callable<Integer> {
     StringBuilder output = new StringBuilder();
 
     for (StageExecution stage : plan.getStages()) {
-      // Stage name
       output.append(stage.getStageName()).append(":\n");
 
-      // Jobs in this stage
       for (Job job : stage.getJobs()) {
         output.append("    ").append(job.getName()).append(":\n");
 
-        // Image
         if (job.getImage() != null && !job.getImage().isBlank()) {
           output.append("        image: ").append(job.getImage()).append("\n");
         }
 
-        // Script
         List<String> scriptCommands = job.getScriptCommands();
         if (!scriptCommands.isEmpty()) {
           output.append("        script:\n");
@@ -114,7 +138,6 @@ public class DryrunCommand implements Callable<Integer> {
           }
         }
 
-        // Needs
         List<String> needs = job.getNeeds();
         if (needs != null && !needs.isEmpty()) {
           output.append("        needs:\n");
