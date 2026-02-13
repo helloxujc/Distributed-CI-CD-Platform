@@ -1,0 +1,197 @@
+import com.github.spotbugs.snom.SpotBugsTask
+
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'checkstyle'
+    id 'jacoco'
+    id 'com.github.spotbugs' version '6.4.8'
+}
+
+group = 'edu.northeastern.cs7580'
+version = '1.0.0'
+description = 'CI/CD Pipeline Validation and Execution Planning Library'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Core dependencies
+    implementation 'org.yaml:snakeyaml:2.2'
+
+    // Lombok for @Data, @Builder
+    implementation 'org.projectlombok:lombok:1.18.30'
+    annotationProcessor 'org.projectlombok:lombok:1.18.30'
+
+    // Logging (API only - consumers provide implementation)
+    implementation 'org.slf4j:slf4j-api:2.0.17'
+
+    // Testing
+    testImplementation platform('org.junit:junit-bom:5.10.0')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core:3.24.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    testCompileOnly 'org.projectlombok:lombok:1.18.30'
+    testAnnotationProcessor 'org.projectlombok:lombok:1.18.30'
+}
+
+test {
+    useJUnitPlatform()
+
+    testLogging {
+        events "passed", "skipped", "failed"
+        exceptionFormat "full"
+    }
+}
+
+// Generate Javadoc and source JARs
+java {
+    withJavadocJar()
+    withSourcesJar()
+}
+
+javadoc {
+    options {
+        tags = [
+                'apiNote:a:API Note:',
+                'implSpec:a:Implementation Requirements:',
+                'implNote:a:Implementation Note:'
+        ]
+        encoding = 'UTF-8'
+        charSet = 'UTF-8'
+        addStringOption('Xdoclint:-missing', '-quiet')
+    }
+}
+
+// Checkstyle configuration
+checkstyle {
+    toolVersion = '13.0.0'
+    configFile = rootProject.file('config/checkstyle/google_checks.xml')
+    ignoreFailures = false
+}
+
+tasks.withType(Checkstyle).configureEach {
+    group = 'verification'
+}
+
+// SpotBugs configuration
+spotbugs {
+    ignoreFailures = false
+    toolVersion = '4.9.8'
+}
+
+tasks.withType(SpotBugsTask).configureEach {
+    group = 'verification'
+}
+
+spotbugsMain {
+    reports {
+        html {
+            required = true
+            outputLocation = layout.buildDirectory.file('reports/spotbugs/main.html')
+        }
+        xml {
+            required = false
+        }
+    }
+}
+
+spotbugsTest {
+    reports {
+        html {
+            required = true
+            outputLocation = layout.buildDirectory.file('reports/spotbugs/test.html')
+        }
+        xml {
+            required = false
+        }
+    }
+}
+
+tasks.named('spotbugsTest', SpotBugsTask).configure {
+    auxClassPaths.setFrom(sourceSets.test.compileClasspath)
+}
+
+tasks.named('spotbugsMain', SpotBugsTask).configure {
+    auxClassPaths.setFrom(sourceSets.main.compileClasspath)
+}
+
+// JaCoCo configuration
+jacocoTestReport {
+    dependsOn test
+
+    executionData.setFrom(fileTree(layout.buildDirectory).include('jacoco/*.exec'))
+    classDirectories.setFrom(files(sourceSets.main.output))
+    sourceDirectories.setFrom(files(sourceSets.main.allSource.srcDirs))
+
+    reports {
+        html.required.set(true)
+        xml.required.set(true)
+        csv.required.set(false)
+    }
+}
+
+tasks.named('jacocoTestReport') {
+    group = 'verification'
+    dependsOn tasks.named('test')
+}
+
+jacocoTestCoverageVerification {
+    dependsOn jacocoTestReport
+
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+            }
+            limit {
+                counter = 'BRANCH'
+                value = 'COVEREDRATIO'
+            }
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn jacocoTestCoverageVerification
+}
+
+// Maven publishing to local repository
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+            artifactId = 'pipeline-lib'
+
+            pom {
+                name = 'CI/CD Pipeline Library'
+                description = 'Shared validation and execution planning library for CI/CD pipeline configurations'
+                url = 'https://github.com/northeastern-cs7580/cicd'
+
+                licenses {
+                    license {
+                        name = 'MIT License'
+                        url = 'https://opensource.org/licenses/MIT'
+                    }
+                }
+
+                developers {
+                    developer {
+                        id = 'cs7580-team'
+                        name = 'CS7580 Team'
+                        email = 'team@northeastern.edu'
+                    }
+                }
+            }
+        }
+    }
+}

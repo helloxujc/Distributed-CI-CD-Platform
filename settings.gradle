@@ -1,1 +1,4 @@
 rootProject.name = 'cicd'
+
+include 'pipeline-lib'
+// include 'cli'
