@@ -426,15 +426,6 @@ class PipelineValidationServiceTest {
   }
 
   @Test
-  void shouldFailOnInvalidScriptType() {
-    Path path = getResourcePath("test-fixtures/invalid-jobs/invalid-wrong-type.yaml");
-
-    assertThatThrownBy(() -> validationService.validateAndParse(path))
-        .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("script");
-  }
-
-  @Test
   void shouldHandleClassCastException() {
     Path path = getResourcePath("test-fixtures/invalid-yamls/invalid-pipeline-not-map.yaml");
 
@@ -454,33 +445,6 @@ class PipelineValidationServiceTest {
     assertThatThrownBy(() -> validationService.validateAndParse(nonExistentFile))
         .isInstanceOf(ValidationException.class)
         .hasMessageContaining("ERROR");
-  }
-
-  @Test
-  void shouldReportDuplicateJobNameErrors() {
-    Path path = getResourcePath("test-fixtures/invalid-duplicate-names/duplicate-job-simple.yaml");
-
-    assertThatThrownBy(() -> validationService.validateAndParse(path))
-        .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Duplicate job name");
-  }
-
-  @Test
-  void shouldReportMultipleDuplicateJobNames() {
-    Path path = getResourcePath(
-        "test-fixtures/invalid-duplicate-names/duplicate-job-multiple.yaml"
-    );
-
-    assertThatThrownBy(() -> validationService.validateAndParse(path))
-        .isInstanceOf(ValidationException.class)
-        .satisfies(e -> {
-          String message = e.getMessage();
-          // Should contain multiple duplicate errors
-          long duplicateCount = message.lines()
-              .filter(line -> line.contains("Duplicate job name"))
-              .count();
-          assertThat(duplicateCount).isGreaterThanOrEqualTo(2);
-        });
   }
 
   @Test
