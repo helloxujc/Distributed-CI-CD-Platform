@@ -15,11 +15,6 @@ import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.core.PathPolicy;
 import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
 import edu.northeastern.cs7580.cicd.pipeline.api.PipelineService;
-import edu.northeastern.cs7580.cicd.pipeline.services.PipelineValidationService;
-import edu.northeastern.cs7580.cicd.pipeline.validators.JobValidator;
-import edu.northeastern.cs7580.cicd.pipeline.validators.NeedValidator;
-import edu.northeastern.cs7580.cicd.pipeline.validators.StageValidator;
-import edu.northeastern.cs7580.cicd.pipeline.validators.YamlValidator;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -145,19 +140,7 @@ class VerifyCommandTest {
     assertTrue(stderr.contains(yamlFile.toAbsolutePath().normalize().toString()), stderr);
     assertTrue(stderr.contains(": ERROR,"), stderr);
   }
-
-  /**
-   * Creates a validation service with the project's validators.
-   *
-   * @return a {@link PipelineValidationService} instance
-   */
-  private static PipelineValidationService newValidationService() {
-    return new PipelineValidationService(
-        new YamlValidator(),
-        new StageValidator(),
-        new JobValidator(),
-        new NeedValidator());
-  }
+  
 
   /**
    * Returns a minimal YAML file that matches the project's current schema and passes validation.
