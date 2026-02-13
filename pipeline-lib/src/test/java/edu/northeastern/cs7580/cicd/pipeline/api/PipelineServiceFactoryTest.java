@@ -1,12 +1,12 @@
 package edu.northeastern.cs7580.cicd.pipeline.api;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class PipelineServiceFactoryTest {
 

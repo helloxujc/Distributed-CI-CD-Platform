@@ -211,7 +211,9 @@ public class Pipeline {
    * @return a copy of the pipeline metadata
    */
   public PipelineMetadata getPipeline() {
-    if (pipeline == null) return null;
+    if (pipeline == null) {
+      return null;
+    }
     return PipelineMetadata.builder()
         .name(pipeline.getName())
         .description(pipeline.getDescription())

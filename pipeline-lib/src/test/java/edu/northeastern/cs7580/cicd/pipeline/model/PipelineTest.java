@@ -1,10 +1,13 @@
 package edu.northeastern.cs7580.cicd.pipeline.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.PipelineMetadata;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -233,5 +236,141 @@ class PipelineTest {
 
     assertThat(pipeline.getJobs()).hasSize(1);
     assertThat(pipeline.getJobs().get("new-job")).isEqualTo(newJob);
+  }
+
+  @Test
+  void testStagesListIsUnmodifiable() {
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test").build())
+        .stages(List.of("build", "test"))
+        .jobs(Map.of())
+        .build();
+
+    List<String> stages = pipeline.getStages();
+
+    assertThatThrownBy(() -> stages.add("deploy"))
+        .isInstanceOf(UnsupportedOperationException.class);
+  }
+
+  @Test
+  void testJobsMapIsUnmodifiable() {
+    Job job = Job.builder().name("job1").stage("build").image("img").script("script").build();
+
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test").build())
+        .stages(List.of("build"))
+        .jobs(Map.of("job1", job))
+        .build();
+
+    Map<String, Job> jobs = pipeline.getJobs();
+
+    assertThatThrownBy(() -> jobs.put("job2", job))
+        .isInstanceOf(UnsupportedOperationException.class);
+  }
+
+  @Test
+  void testSetStagesWithNull() {
+    Pipeline pipeline = Pipeline.builder().build();
+
+    pipeline.setStages(null);
+
+    assertThat(pipeline.getStages()).isNull();
+  }
+
+  @Test
+  void testSetStagesCreatesDefensiveCopy() {
+    Pipeline pipeline = Pipeline.builder().build();
+
+    List<String> originalStages = new ArrayList<>(Arrays.asList("build", "test"));
+    pipeline.setStages(originalStages);
+
+    // Modify original list
+    originalStages.add("deploy");
+
+    // Pipeline's internal list should not be affected
+    assertThat(pipeline.getStages()).hasSize(2);
+    assertThat(pipeline.getStages()).containsExactly("build", "test");
+  }
+
+  @Test
+  void testSetJobsWithNull() {
+    Pipeline pipeline = Pipeline.builder().build();
+
+    pipeline.setJobs(null);
+
+    assertThat(pipeline.getJobs()).isNull();
+  }
+
+  @Test
+  void testSetJobsCreatesDefensiveCopy() {
+    Pipeline pipeline = Pipeline.builder().build();
+
+    Job job1 = Job.builder().name("job1").stage("build").image("img").script("script").build();
+    Map<String, Job> originalJobs = new HashMap<>();
+    originalJobs.put("job1", job1);
+
+    pipeline.setJobs(originalJobs);
+
+    // Modify original map
+    Job job2 = Job.builder().name("job2").stage("test").image("img").script("script").build();
+    originalJobs.put("job2", job2);
+
+    // Pipeline's internal map should not be affected
+    assertThat(pipeline.getJobs()).hasSize(1);
+    assertThat(pipeline.getJobs()).containsOnlyKeys("job1");
+  }
+
+  @Test
+  void testGetStagesReturnsNullWhenNotSet() {
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test").build())
+        .stages(null)
+        .jobs(Map.of())
+        .build();
+
+    assertThat(pipeline.getStages()).isNull();
+  }
+
+  @Test
+  void testGetJobsReturnsNullWhenNotSet() {
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test").build())
+        .stages(List.of("build"))
+        .jobs(null)
+        .build();
+
+    assertThat(pipeline.getJobs()).isNull();
+  }
+
+  @Test
+  void testPipelineWithMinimalFields() {
+    PipelineMetadata metadata = PipelineMetadata.builder()
+        .name("minimal")
+        .build();
+
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(metadata)
+        .build();
+
+    assertThat(pipeline.getPipeline()).isEqualTo(metadata);
+    assertThat(pipeline.getStages()).isNull();
+    assertThat(pipeline.getJobs()).isNull();
+  }
+
+  @Test
+  void testDifferentPipelinesAreNotEqual() {
+    Pipeline pipeline1 = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test1").build())
+        .stages(List.of("build"))
+        .jobs(Map.of())
+        .build();
+
+    Pipeline pipeline2 = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test2").build())
+        .stages(List.of("build"))
+        .jobs(Map.of())
+        .build();
+
+    assertThat(pipeline1).isNotEqualTo(pipeline2);
   }
 }

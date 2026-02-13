@@ -50,6 +50,7 @@ import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
  * </pre></blockquote>
  *
  * <p><b>Singleton Pattern Example (Optional):</b>
+ *
  * <p>If you want to reuse the same service instance across your application:
  * <blockquote><pre>
  *     public class PipelineManager {
@@ -63,6 +64,7 @@ import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
  * </pre></blockquote>
  *
  * <p><b>Dependency Injection Example:</b>
+ *
  * <p>For frameworks like Spring or CDI:
  * <blockquote><pre>
  *     &#64;Configuration
@@ -75,6 +77,7 @@ import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
  * </pre></blockquote>
  *
  * <p><b>Testing Example:</b>
+ *
  * <p>Create fresh instances for each test to ensure isolation:
  * <blockquote><pre>
  *     &#64;Test

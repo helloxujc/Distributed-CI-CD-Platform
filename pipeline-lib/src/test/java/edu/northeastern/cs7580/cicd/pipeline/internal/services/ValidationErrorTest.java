@@ -107,4 +107,137 @@ class ValidationErrorTest {
     assertThat(error.getFilename()).isNotNull();
     assertThat(error.getMessage()).isNotNull();
   }
+
+  @Test
+  void shouldBeEqualWhenAllFieldsMatch() {
+    ValidationError error1 = ValidationError.builder()
+        .filename("test.yaml")
+        .line(5)
+        .column(10)
+        .message("Invalid value")
+        .build();
+
+    ValidationError error2 = ValidationError.builder()
+        .filename("test.yaml")
+        .line(5)
+        .column(10)
+        .message("Invalid value")
+        .build();
+
+    assertThat(error1).isEqualTo(error2);
+    assertThat(error1.hashCode()).isEqualTo(error2.hashCode());
+  }
+
+  @Test
+  void shouldNotBeEqualWhenFilenamesDiffer() {
+    ValidationError error1 = ValidationError.builder()
+        .filename("test1.yaml")
+        .line(5)
+        .column(10)
+        .message("Invalid value")
+        .build();
+
+    ValidationError error2 = ValidationError.builder()
+        .filename("test2.yaml")
+        .line(5)
+        .column(10)
+        .message("Invalid value")
+        .build();
+
+    assertThat(error1).isNotEqualTo(error2);
+  }
+
+  @Test
+  void shouldNotBeEqualWhenLinesDiffer() {
+    ValidationError error1 = ValidationError.builder()
+        .filename("test.yaml")
+        .line(5)
+        .column(10)
+        .message("Invalid value")
+        .build();
+
+    ValidationError error2 = ValidationError.builder()
+        .filename("test.yaml")
+        .line(10)
+        .column(10)
+        .message("Invalid value")
+        .build();
+
+    assertThat(error1).isNotEqualTo(error2);
+  }
+
+  @Test
+  void shouldNotBeEqualWhenColumnsDiffer() {
+    ValidationError error1 = ValidationError.builder()
+        .filename("test.yaml")
+        .line(5)
+        .column(10)
+        .message("Invalid value")
+        .build();
+
+    ValidationError error2 = ValidationError.builder()
+        .filename("test.yaml")
+        .line(5)
+        .column(20)
+        .message("Invalid value")
+        .build();
+
+    assertThat(error1).isNotEqualTo(error2);
+  }
+
+  @Test
+  void shouldNotBeEqualWhenMessagesDiffer() {
+    ValidationError error1 = ValidationError.builder()
+        .filename("test.yaml")
+        .line(5)
+        .column(10)
+        .message("Invalid value")
+        .build();
+
+    ValidationError error2 = ValidationError.builder()
+        .filename("test.yaml")
+        .line(5)
+        .column(10)
+        .message("Different message")
+        .build();
+
+    assertThat(error1).isNotEqualTo(error2);
+  }
+
+  @Test
+  void shouldNotBeEqualToNull() {
+    ValidationError error = ValidationError.builder()
+        .filename("test.yaml")
+        .line(5)
+        .column(10)
+        .message("Invalid value")
+        .build();
+
+    assertThat(error).isNotEqualTo(null);
+  }
+
+  @Test
+  void shouldNotBeEqualToDifferentType() {
+    ValidationError error = ValidationError.builder()
+        .filename("test.yaml")
+        .line(5)
+        .column(10)
+        .message("Invalid value")
+        .build();
+
+    assertThat(error).isNotEqualTo("not a ValidationError");
+  }
+
+  @Test
+  void shouldBeEqualToItself() {
+    ValidationError error = ValidationError.builder()
+        .filename("test.yaml")
+        .line(5)
+        .column(10)
+        .message("Invalid value")
+        .build();
+
+    assertThat(error).isEqualTo(error);
+    assertThat(error.hashCode()).isEqualTo(error.hashCode());
+  }
 }

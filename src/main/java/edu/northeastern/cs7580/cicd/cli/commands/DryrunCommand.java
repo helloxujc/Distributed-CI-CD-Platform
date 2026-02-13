@@ -1,7 +1,7 @@
 package edu.northeastern.cs7580.cicd.cli.commands;
 
-import edu.northeastern.cs7580.cicd.cli.formatter.DryrunFormatter;
 import edu.northeastern.cs7580.cicd.cli.formatter.DefaultDryrunFormatter;
+import edu.northeastern.cs7580.cicd.cli.formatter.DryrunFormatter;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
 import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;

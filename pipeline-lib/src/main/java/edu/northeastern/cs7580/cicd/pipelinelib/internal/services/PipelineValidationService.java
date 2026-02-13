@@ -8,8 +8,8 @@ import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.NeedValidato
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.StageValidator;
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.YamlValidator;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
-import edu.northeastern.cs7580.cicd.pipelinelib.model.PipelineMetadata;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.PipelineMetadata;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -640,7 +640,11 @@ public class PipelineValidationService {
           if (pipelineName.equals(otherName)) {
             errorCollector.addError(
                 1, 0,
-                "Duplicate pipeline name '" + pipelineName + "' (also found in " + yamlFile.getFileName() + ")"
+                "Duplicate pipeline name '"
+                    + pipelineName
+                    + "' (also found in "
+                    + yamlFile.getFileName()
+                    + ")"
             );
             return;
           }

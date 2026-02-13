@@ -1,9 +1,9 @@
 package edu.northeastern.cs7580.cicd.pipelinelib.internal.builder;
 
+import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
-import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,7 +35,7 @@ import java.util.stream.Collectors;
  *     }
  * </pre></blockquote>
  *
- * <p>The class {@code ExecutionPlanBuilder} performs the following operations
+ * <p>The class {@link ExecutionPlanBuilder} performs the following operations
  * when building an execution plan:
  * <ol>
  *   <li>Extracts the ordered list of stages from the pipeline</li>
@@ -101,7 +101,6 @@ public class ExecutionPlanBuilder {
    * @throws NullPointerException if {@code pipeline} is null
    * @see #orderJobsByDependencies(List)
    * @see Pipeline#getStagesOrDefault()
-   * @see Job#getStage()
    */
   public ExecutionPlan build(Pipeline pipeline) {
     List<StageExecution> stageExecutions = new ArrayList<>();

@@ -1,7 +1,7 @@
 package edu.northeastern.cs7580.cicd.pipelinelib.internal.services;
 
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.builder.ExecutionPlanBuilder;
 import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.builder.ExecutionPlanBuilder;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
@@ -136,7 +136,7 @@ public class PipelineDryRunService {
    * @see ExecutionPlan
    */
   public ExecutionPlan buildExecutionPlan(Path configFile)
-       throws ValidationException{
+       throws ValidationException {
     // 1. Validate and parse (reuse validation service)
     Pipeline pipeline = validationService.validateAndParse(configFile);
 

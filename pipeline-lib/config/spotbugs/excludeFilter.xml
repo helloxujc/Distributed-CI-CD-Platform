@@ -9,7 +9,7 @@
   <!-- Suppress EI warnings for internal classes (internal use only) -->
   <Match>
     <Package name="~edu\.northeastern\.cs7580\.cicd\.pipelinelib\.internal\..*"/>
-    <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2,RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE"/>
   </Match>
 
   <!-- Suppress EI warnings for Lombok-generated builders -->

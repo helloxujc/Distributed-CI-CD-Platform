@@ -2,7 +2,6 @@ package edu.northeastern.cs7580.cicd.cli.formatter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;

@@ -9,6 +9,7 @@ import edu.northeastern.cs7580.cicd.pipelinelib.internal.parser.PositionAwareYam
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.ValidationError;
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.ValidationErrorCollector;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -187,5 +188,76 @@ class ValidationErrorCollectorTest {
 
     assertThatThrownBy(() -> complexCollector.throwIfHasErrors())
         .hasMessageContaining("some/nested/directory/pipeline.yaml:1:1");
+  }
+
+  @Test
+  void shouldHandleNullMessage() {
+    collector.addError(5, 10, null);
+
+    assertThat(collector.hasErrors()).isTrue();
+    ValidationError error = collector.getErrors().get(0);
+    assertThat(error.getMessage()).isNull();
+  }
+
+  @Test
+  void shouldHandleEmptyMessage() {
+    collector.addError(5, 10, "");
+
+    assertThat(collector.hasErrors()).isTrue();
+    ValidationError error = collector.getErrors().get(0);
+    assertThat(error.getMessage()).isEmpty();
+  }
+
+  @Test
+  void shouldHandleNegativeLineAndColumn() {
+    collector.addError(-1, -5, "Negative position");
+
+    assertThat(collector.hasErrors()).isTrue();
+    ValidationError error = collector.getErrors().get(0);
+    assertThat(error.getLine()).isEqualTo(-1);
+    assertThat(error.getColumn()).isEqualTo(-5);
+  }
+
+  @Test
+  void shouldHandleVeryLargeLineAndColumn() {
+    collector.addError(Integer.MAX_VALUE, Integer.MAX_VALUE, "Large position");
+
+    assertThat(collector.hasErrors()).isTrue();
+    ValidationError error = collector.getErrors().get(0);
+    assertThat(error.getLine()).isEqualTo(Integer.MAX_VALUE);
+    assertThat(error.getColumn()).isEqualTo(Integer.MAX_VALUE);
+  }
+
+  @Test
+  void shouldFormatErrorWithPositionZeroZero() {
+    collector.addError(0, 0, "Error at unknown position");
+
+    assertThatThrownBy(() -> collector.throwIfHasErrors())
+        .hasMessageContaining("test.yaml:0:0: ERROR, Error at unknown position");
+  }
+
+  @Test
+  void shouldHandleMultipleCallsToThrowIfHasErrors() {
+    collector.addError(1, 1, "Error");
+
+    assertThatThrownBy(() -> collector.throwIfHasErrors())
+        .isInstanceOf(ValidationException.class);
+
+    // Calling again should still throw (errors not cleared)
+    assertThatThrownBy(() -> collector.throwIfHasErrors())
+        .isInstanceOf(ValidationException.class);
+  }
+
+  @Test
+  void shouldReturnDefensiveCopyOfErrors() {
+    collector.addError(1, 1, "Error 1");
+
+    List<ValidationError> errors1 = collector.getErrors();
+    collector.addError(2, 2, "Error 2");
+    List<ValidationError> errors2 = collector.getErrors();
+
+    // If defensive copy is made, sizes should differ
+    assertThat(errors1).hasSize(1);
+    assertThat(errors2).hasSize(2);
   }
 }

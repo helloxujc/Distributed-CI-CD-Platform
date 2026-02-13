@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatCode;
 
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.parser.PositionAwareYamlParser;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.ValidationErrorCollector;
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.StageValidator;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;

@@ -6,9 +6,9 @@
  *
  * <p><b>Public API:</b>
  * <ul>
- *   <li>{@link edu.northeastern.cs7580.cicd.pipeline.api} - Main service interface</li>
- *   <li>{@link edu.northeastern.cs7580.cicd.pipeline.model} - Data models (DTOs)</li>
- *   <li>{@link edu.northeastern.cs7580.cicd.pipeline.exceptions} - Public exceptions</li>
+ *   <li>{@link edu.northeastern.cs7580.cicd.pipelinelib.api} - Main service interface</li>
+ *   <li>{@link edu.northeastern.cs7580.cicd.pipelinelib.model} - Data models (DTOs)</li>
+ *   <li>{@link edu.northeastern.cs7580.cicd.pipelinelib.exceptions} - Public exceptions</li>
  * </ul>
  *
  * <p><b>Internal packages</b> (not exported):

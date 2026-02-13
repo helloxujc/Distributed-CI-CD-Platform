@@ -1,6 +1,7 @@
 package edu.northeastern.cs7580.cicd.pipeline.model;
 
-
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -137,5 +138,84 @@ class StageExecutionTest {
 
     assertTrue(toString.contains("build"));
     assertTrue(toString.contains("stageName"));
+  }
+
+  @Test
+  void testJobsListIsUnmodifiable() {
+    Job job = Job.builder().name("job1").stage("build").image("img").script("script").build();
+
+    StageExecution stage = StageExecution.builder()
+        .stageName("build")
+        .jobs(Collections.singletonList(job))
+        .build();
+
+    List<Job> jobs = stage.getJobs();
+
+    // Should throw UnsupportedOperationException
+    assertThatThrownBy(() -> jobs.add(Job.builder().name("job2").build()))
+        .isInstanceOf(UnsupportedOperationException.class);
+  }
+
+  @Test
+  void testJobsListCannotBeClearedExternally() {
+    Job job = Job.builder().name("job1").stage("build").image("img").script("script").build();
+
+    StageExecution stage = StageExecution.builder()
+        .stageName("build")
+        .jobs(Collections.singletonList(job))
+        .build();
+
+    List<Job> jobs = stage.getJobs();
+
+    assertThatThrownBy(() -> jobs.clear())
+        .isInstanceOf(UnsupportedOperationException.class);
+
+    // Original should still have the job
+    assertThat(stage.getJobs()).hasSize(1);
+  }
+
+  @Test
+  void testStageExecutionWithNullStageName() {
+    Job job = Job.builder().name("job1").stage("build").image("img").script("script").build();
+
+    StageExecution stage = StageExecution.builder()
+        .stageName(null)
+        .jobs(Collections.singletonList(job))
+        .build();
+
+    assertThat(stage.getStageName()).isNull();
+    assertThat(stage.getJobs()).hasSize(1);
+  }
+
+  @Test
+  void testStageExecutionBuilderWithMethodChaining() {
+    Job job1 = Job.builder().name("job1").stage("build").image("img").script("script").build();
+    Job job2 = Job.builder().name("job2").stage("build").image("img").script("script").build();
+
+    StageExecution stage = StageExecution.builder()
+        .stageName("build")
+        .jobs(Arrays.asList(job1, job2))
+        .build();
+
+    assertThat(stage.getStageName()).isEqualTo("build");
+    assertThat(stage.getJobs()).hasSize(2);
+  }
+
+  @Test
+  void testDifferentStagesAreNotEqual() {
+    Job job = Job.builder().name("job1").stage("build").image("img").script("script").build();
+
+    StageExecution stage1 = StageExecution.builder()
+        .stageName("build")
+        .jobs(Collections.singletonList(job))
+        .build();
+
+    StageExecution stage2 = StageExecution.builder()
+        .stageName("test")
+        .jobs(Collections.singletonList(job))
+        .build();
+
+    assertThat(stage1).isNotEqualTo(stage2);
+    assertThat(stage1.hashCode()).isNotEqualTo(stage2.hashCode());
   }
 }

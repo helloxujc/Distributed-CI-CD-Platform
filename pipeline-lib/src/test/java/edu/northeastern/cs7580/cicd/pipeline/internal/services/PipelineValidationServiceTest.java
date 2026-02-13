@@ -5,15 +5,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.PipelineValidationService;
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.JobValidator;
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.NeedValidator;
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.StageValidator;
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.YamlValidator;
-import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -149,7 +152,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Wrong type");  // CHANGED
+        .hasMessageContaining("Wrong type");
   }
 
   @Test
@@ -158,7 +161,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Wrong type");  // CHANGED
+        .hasMessageContaining("Wrong type");
   }
 
   @Test
@@ -185,7 +188,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Duplicate stage name");  // CHANGED (removed 's')
+        .hasMessageContaining("Duplicate stage name");
   }
 
   @Test
@@ -194,7 +197,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("has no jobs");  // CHANGED (more flexible)
+        .hasMessageContaining("has no jobs");
   }
 
   @Test
@@ -203,7 +206,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("has no jobs");  // CHANGED (more flexible)
+        .hasMessageContaining("has no jobs");
   }
 
   @Test
@@ -239,7 +242,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("unknown stage");  // CHANGED
+        .hasMessageContaining("unknown stage");
   }
 
   @Test
@@ -248,7 +251,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("empty 'needs' list");  // CHANGED
+        .hasMessageContaining("empty 'needs' list");
   }
 
   @Test
@@ -257,7 +260,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("non-existent job");  // CHANGED
+        .hasMessageContaining("non-existent job");
   }
 
   @Test
@@ -266,7 +269,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("same stage");  // CHANGED
+        .hasMessageContaining("same stage");
   }
 
   @Test
@@ -275,7 +278,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Cycle detected")  // CHANGED
+        .hasMessageContaining("Cycle detected")
         .hasMessageContaining("job1")
         .hasMessageContaining("job2");
   }
@@ -286,7 +289,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Cycle detected")  // CHANGED
+        .hasMessageContaining("Cycle detected")
         .satisfies(e -> {
           String message = e.getMessage();
           assertThat(message).contains("job1");
@@ -301,7 +304,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Cycle detected")  // CHANGED
+        .hasMessageContaining("Cycle detected")
         .hasMessageContaining("job1");
   }
 
@@ -311,7 +314,7 @@ class PipelineValidationServiceTest {
 
     assertThatThrownBy(() -> validationService.validateAndParse(path))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("Cycle detected")  // CHANGED
+        .hasMessageContaining("Cycle detected")
         .hasMessageContaining("test1")
         .hasMessageContaining("test2");
   }
@@ -322,6 +325,187 @@ class PipelineValidationServiceTest {
           .getResource(resource).toURI());
     } catch (Exception e) {
       throw new RuntimeException("Resource not found: " + resource, e);
+    }
+  }
+
+  @Test
+  void shouldValidateDirectoryWithNoYamlFiles() {
+    Path emptyDir = createTempDirectory();
+
+    assertThatThrownBy(() -> validationService.validateDirectory(emptyDir))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("No YAML files found");
+  }
+
+  @Test
+  void shouldHandleExceptionDuringParsing() {
+    Path nonExistentFile = Path.of("nonexistent-directory/missing-file.yaml");
+
+    assertThatThrownBy(() -> validationService.validateAndParse(nonExistentFile))
+        .isInstanceOf(ValidationException.class);
+  }
+
+  @Test
+  void shouldHandleMalformedYamlSyntax() {
+    Path path = getResourcePath("test-fixtures/invalid-yamls/malformed-syntax.yaml");
+
+    assertThatThrownBy(() -> validationService.validateAndParse(path))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("ERROR");
+  }
+
+  @Test
+  void shouldValidateFileWithCheckUniquenessTrue() {
+    Path path = getResourcePath("test-fixtures/valids/valid-basic.yaml");
+
+    // This calls validateFile with checkUniqueness=true (via validateAndParse)
+    Pipeline pipeline = validationService.validateAndParse(path);
+
+    assertThat(pipeline).isNotNull();
+  }
+
+  @Test
+  void shouldCollectMultipleValidationErrors() {
+    Path path = getResourcePath("test-fixtures/invalid-jobs/invalid-multiple-errors.yaml");
+
+    // File should have multiple errors (missing stage, missing image, etc.)
+    assertThatThrownBy(() -> validationService.validateAndParse(path))
+        .isInstanceOf(ValidationException.class)
+        .satisfies(e -> {
+          String message = e.getMessage();
+          // Should contain multiple error lines
+          assertThat(message.split("\n").length).isGreaterThan(1);
+        });
+  }
+
+  @Test
+  void shouldHandleEmptyYamlFile() {
+    Path path = getResourcePath("test-fixtures/invalid-yamls/empty.yaml");
+
+    assertThatThrownBy(() -> validationService.validateAndParse(path))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("empty");
+  }
+
+  @Test
+  void shouldHandleYamlWithOnlyComments() {
+    Path path = getResourcePath("test-fixtures/invalid-yamls/only-comments.yaml");
+
+    assertThatThrownBy(() -> validationService.validateAndParse(path))
+        .isInstanceOf(ValidationException.class);
+  }
+
+  @Test
+  void shouldHandleNullStagesInPipeline() {
+    Path path = getResourcePath("test-fixtures/valids/valid-default-stages.yaml");
+
+    Pipeline pipeline = validationService.validateAndParse(path);
+
+    // Should use default stages when stages is null
+    assertThat(pipeline.getStagesOrDefault()).isNotEmpty();
+  }
+
+  @Test
+  void shouldValidateScriptAsString() {
+    Path path = getResourcePath("test-fixtures/valids/valid-script-string.yaml");
+
+    Pipeline pipeline = validationService.validateAndParse(path);
+    Job job = pipeline.getJobs().values().iterator().next();
+
+    assertThat(job.getScript()).isInstanceOf(String.class);
+  }
+
+  @Test
+  void shouldValidateScriptAsList() {
+    Path path = getResourcePath("test-fixtures/valids/valid-script-list.yaml");
+
+    Pipeline pipeline = validationService.validateAndParse(path);
+    Job job = pipeline.getJobs().values().iterator().next();
+
+    assertThat(job.getScript()).isInstanceOf(List.class);
+  }
+
+  @Test
+  void shouldFailOnInvalidScriptType() {
+    Path path = getResourcePath("test-fixtures/invalid-jobs/invalid-wrong-type.yaml");
+
+    assertThatThrownBy(() -> validationService.validateAndParse(path))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("script");
+  }
+
+  @Test
+  void shouldHandleClassCastException() {
+    Path path = getResourcePath("test-fixtures/invalid-yamls/invalid-pipeline-not-map.yaml");
+
+    assertThatThrownBy(() -> validationService.validateAndParse(path))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("ERROR")
+        .satisfies(e -> {
+          assertThat(e.getMessage()).doesNotContain("ClassCastException");
+          assertThat(e.getMessage()).doesNotContain("at edu.northeastern");
+        });
+  }
+
+  @Test
+  void shouldHandleGenericException() {
+    Path nonExistentFile = Path.of("completely/nonexistent/path/file.yaml");
+
+    assertThatThrownBy(() -> validationService.validateAndParse(nonExistentFile))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("ERROR");
+  }
+
+  @Test
+  void shouldReportDuplicateJobNameErrors() {
+    Path path = getResourcePath("test-fixtures/invalid-duplicate-names/duplicate-job-simple.yaml");
+
+    assertThatThrownBy(() -> validationService.validateAndParse(path))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("Duplicate job name");
+  }
+
+  @Test
+  void shouldReportMultipleDuplicateJobNames() {
+    Path path = getResourcePath(
+        "test-fixtures/invalid-duplicate-names/duplicate-job-multiple.yaml"
+    );
+
+    assertThatThrownBy(() -> validationService.validateAndParse(path))
+        .isInstanceOf(ValidationException.class)
+        .satisfies(e -> {
+          String message = e.getMessage();
+          // Should contain multiple duplicate errors
+          long duplicateCount = message.lines()
+              .filter(line -> line.contains("Duplicate job name"))
+              .count();
+          assertThat(duplicateCount).isGreaterThanOrEqualTo(2);
+        });
+  }
+
+  @Test
+  void shouldFailOnEmptyYamlFile() {
+    Path path = getResourcePath("test-fixtures/invalid-yamls/empty.yaml");
+
+    assertThatThrownBy(() -> validationService.validateAndParse(path))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("YAML file is empty or invalid");
+  }
+
+  @Test
+  void shouldValidateFileWithCheckUniquenessFalse() {
+    Path path = getResourcePath("test-fixtures/valids/valid-basic.yaml");
+
+    Pipeline pipeline = validationService.validateFile(path, false);
+
+    assertThat(pipeline).isNotNull();
+  }
+
+  private Path createTempDirectory() {
+    try {
+      return Files.createTempDirectory("test-validation");
+    } catch (Exception e) {
+      throw new RuntimeException("Failed to create temp directory", e);
     }
   }
 }

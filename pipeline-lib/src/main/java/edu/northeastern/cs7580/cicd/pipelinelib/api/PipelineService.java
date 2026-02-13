@@ -3,7 +3,6 @@ package edu.northeastern.cs7580.cicd.pipelinelib.api;
 import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
-
 import java.nio.file.Path;
 
 /**
@@ -254,6 +253,7 @@ public interface PipelineService {
    * </ul>
    *
    * <p><b>Sequential Execution Pattern:</b>
+   *
    * <p>For sequential execution where jobs run one at a time in dependency order,
    * flatten the stages to get all jobs in topological order:
    * <blockquote><pre>
@@ -279,6 +279,7 @@ public interface PipelineService {
    * </pre></blockquote>
    *
    * <p><b>Parallel Execution Pattern:</b>
+   *
    * <p>For parallel execution where independent jobs can run concurrently, use
    * the dependency map to determine when jobs are ready:
    * <blockquote><pre>

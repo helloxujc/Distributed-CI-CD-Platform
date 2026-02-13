@@ -191,7 +191,12 @@ class VerifyCommandTest {
     doNothing().when(pathPolicy).enforceUnderPipelines(any(), any());
 
     // Create command with mocked service
-    VerifyCommand command = new VerifyCommand(resolver, repoRootDetector, pathPolicy, pipelineService);
+    VerifyCommand command = new VerifyCommand(
+        resolver,
+        repoRootDetector,
+        pathPolicy,
+        pipelineService
+    );
 
     command.setRelativePathForTest("test-dir");
 

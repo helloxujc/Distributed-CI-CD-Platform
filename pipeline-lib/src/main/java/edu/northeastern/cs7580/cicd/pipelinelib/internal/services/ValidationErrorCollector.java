@@ -188,4 +188,16 @@ public class ValidationErrorCollector {
         .collect(Collectors.joining("\n"));
   }
 
+  /**
+   * Returns a defensive copy of all collected errors.
+   *
+   * <p>The returned list is a snapshot of errors at the time of this call.
+   * Subsequent additions to the collector will not affect the returned list.
+   *
+   * @return a new list containing all validation errors
+   */
+  public List<ValidationError> getErrors() {
+    return new ArrayList<>(errors);
+  }
+
 }
