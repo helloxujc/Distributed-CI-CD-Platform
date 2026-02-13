@@ -43,7 +43,7 @@ public final class PipelineServiceFactory {
     return new PipelineServiceImpl(validationService, dryRunService);
   }
 
-  private PipelineServiceFactory() {
+  public PipelineServiceFactory() {
     throw new UnsupportedOperationException("Factory class cannot be instantiated");
   }
 }

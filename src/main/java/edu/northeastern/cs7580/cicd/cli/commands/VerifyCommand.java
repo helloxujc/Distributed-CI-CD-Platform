@@ -4,12 +4,10 @@ import edu.northeastern.cs7580.cicd.cli.core.DefaultPathResolver;
 import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.core.PathPolicy;
 import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
-import edu.northeastern.cs7580.cicd.common.exceptions.ValidationException;
-import edu.northeastern.cs7580.cicd.pipeline.services.PipelineValidationService;
-import edu.northeastern.cs7580.cicd.pipeline.validators.JobValidator;
-import edu.northeastern.cs7580.cicd.pipeline.validators.NeedValidator;
-import edu.northeastern.cs7580.cicd.pipeline.validators.StageValidator;
-import edu.northeastern.cs7580.cicd.pipeline.validators.YamlValidator;
+
+import edu.northeastern.cs7580.cicd.pipeline.api.PipelineService;
+import edu.northeastern.cs7580.cicd.pipeline.api.PipelineServiceFactory;
+import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -43,21 +41,19 @@ import picocli.CommandLine.Parameters;
  * {@link DefaultPathResolver}.
  *
  * <p>YAML parsing and pipeline semantic validation are delegated to
- * {@link PipelineValidationService}.
+ * {@link PipelineService} from the pipeline validation library.
  *
  * <p>Errors are reported directly to standard error with a corresponding
  * process exit code defined in {@link ExitCodes}.
  *
- * <p>Unless otherwise noted, passing {@code null} dependencies to the
- * constructor will result in a {@link NullPointerException}.
- *
  * @implNote This command is stateless aside from its parsed CLI parameters and
- *     is safe to reuse across invocations. Dependency injection is supported
- *     primarily to enable isolated unit testing of path resolution and policy
- *     enforcement logic.
+ *     is safe to reuse across invocations. The {@link PipelineService} instance
+ *     is created fresh for each command instance via {@link PipelineServiceFactory}.
  * @see DefaultPathResolver
  * @see RepoRootDetector
  * @see PathPolicy
+ * @see PipelineService
+ * @see PipelineServiceFactory
  * @see ExitCodes
  */
 @Command(
@@ -70,7 +66,7 @@ public class VerifyCommand implements Callable<Integer> {
   private final DefaultPathResolver defaultPathResolver;
   private final RepoRootDetector repoRootDetector;
   private final PathPolicy pathPolicy;
-  private final PipelineValidationService validationService;
+  private final PipelineService pipelineService;
 
   @Parameters(
       index = "0",
@@ -86,12 +82,7 @@ public class VerifyCommand implements Callable<Integer> {
     this(
         new DefaultPathResolver(),
         new RepoRootDetector(),
-        new PathPolicy(),
-        new PipelineValidationService(
-            new YamlValidator(),
-            new StageValidator(),
-            new JobValidator(),
-            new NeedValidator()));
+        new PathPolicy());
   }
 
   /**
@@ -100,21 +91,35 @@ public class VerifyCommand implements Callable<Integer> {
    * @param defaultPathResolver resolver used when no input path is provided
    * @param repoRootDetector detector used to ensure execution from the Git repository root
    * @param pathPolicy policy used to enforce path validation rules
-   * @param validationService service used to validate the YAML configuration file
+   */
+  public VerifyCommand(
+      DefaultPathResolver defaultPathResolver,
+      RepoRootDetector repoRootDetector,
+      PathPolicy pathPolicy) {
+    this(defaultPathResolver, repoRootDetector, pathPolicy, PipelineServiceFactory.create());
+  }
+
+  /**
+   * Creates a new verify command with all dependencies injected (for testing).
+   *
+   * @param defaultPathResolver resolver used when no input path is provided
+   * @param repoRootDetector detector used to ensure execution from the Git repository root
+   * @param pathPolicy policy used to enforce path validation rules
+   * @param pipelineService pipeline service for validation
    */
   public VerifyCommand(
       DefaultPathResolver defaultPathResolver,
       RepoRootDetector repoRootDetector,
       PathPolicy pathPolicy,
-      PipelineValidationService validationService) {
+      PipelineService pipelineService) {
     this.defaultPathResolver = defaultPathResolver;
     this.repoRootDetector = repoRootDetector;
     this.pathPolicy = pathPolicy;
-    this.validationService = validationService;
+    this.pipelineService = pipelineService;
   }
 
   /**
-   * Executes the verify subcommand.
+   * Executes the Verify subcommand.
    *
    * <p>This implementation enforces execution from the Git repository root,
    * validates the input path, and supports both single-file and directory
@@ -141,10 +146,10 @@ public class VerifyCommand implements Callable<Integer> {
       pathPolicy.enforceUnderPipelines(cwd, resolved);
 
       if (Files.isDirectory(resolved)) {
-        validationService.validateDirectory(resolved);
+        pipelineService.validateDirectory(resolved);
       } else {
         pathPolicy.enforceExistingRegularFile(resolved);
-        validationService.validateAndParse(resolved);
+        pipelineService.validatePipeline(resolved);
       }
 
     } catch (IllegalArgumentException ex) {

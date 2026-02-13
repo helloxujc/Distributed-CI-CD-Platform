@@ -137,33 +137,17 @@ public class PipelineValidationService {
   private final NeedValidator needValidator;
 
   /**
-   * Validates and parses a pipeline configuration file.
+   * Validates a pipeline file with uniqueness checking enabled.
    *
-   * <p>This is a convenience method that delegates to {@link #validateFile(Path, boolean)}
-   * with {@code checkUniqueness} set to {@code true}. Use this method when
-   * validating a single pipeline file where pipeline name uniqueness should
-   * be verified.
+   * <p>This is a convenience method that calls {@link #validateFile(Path, boolean)}
+   * with checkUniqueness set to true.
    *
-   * <p>The method performs complete validation including YAML parsing, structure
-   * validation, stage validation, job validation, and dependency validation.
-   * If any validation fails, a {@link ValidationException} is thrown with a
-   * detailed error message.
-   *
-   * <p>Example usage:
-   * <blockquote><pre>
-   *     Path configFile = Path.of(".pipelines/default.yaml");
-   *     Pipeline pipeline = service.validateAndParse(configFile);
-   *     System.out.println("Validated: " + pipeline.getPipeline().getName());
-   * </pre></blockquote>
-   *
-   * @param filePath the path to the pipeline configuration file to validate
-   * @return a fully validated {@code Pipeline} object representing the
-   *     configuration
-   * @throws ValidationException if validation fails at any stage
-   * @see #validateFile(Path, boolean)
+   * @param filePath the path to the pipeline configuration file
+   * @return a validated Pipeline object
+   * @throws ValidationException if validation fails
    */
   public Pipeline validateAndParse(Path filePath) {
-    return validateFile(filePath, true);
+    return validateFile(filePath, true);  // Default to true
   }
 
   /**
@@ -198,8 +182,7 @@ public class PipelineValidationService {
    * </pre></blockquote>
    *
    * @param filePath the path to the pipeline configuration file to validate
-   * @param checkUniqueness currently unused; reserved for future implementation
-   *     of pipeline name uniqueness checking within single-file validation
+   * @param checkUniqueness check pipeline name uniqueness checking within single-file validation
    * @return a fully validated {@code Pipeline} object representing the configuration
    * @throws ValidationException if validation fails at any stage, containing all
    *     collected errors as a multi-line message. May include YAML parsing errors,
@@ -238,6 +221,13 @@ public class PipelineValidationService {
       jobValidator.validateJobs(pipeline, parser, errorCollector);
 
       needValidator.validateNeeds(pipeline, parser, errorCollector);
+
+      if (checkUniqueness) {
+        String pipelineName = pipeline.getPipeline().getName();
+        if (pipelineName != null && !pipelineName.isEmpty()) {
+          checkPipelineNameUniqueness(filePath, pipelineName, errorCollector);
+        }
+      }
 
       errorCollector.throwIfHasErrors();
 
@@ -608,5 +598,56 @@ public class PipelineValidationService {
       return String.format("%s:%d:%d: ERROR, %s", filePath, line, column, problem);
     }
     return String.format("%s:0:0: ERROR, Invalid YAML format", filePath);
+  }
+
+  /**
+   * Checks if a pipeline name is unique within a directory.
+   *
+   * <p>This method scans the directory for other YAML files and checks if any
+   * other pipeline has the same name as the given pipeline. This ensures
+   * pipeline name uniqueness within a directory without validating all files.
+   *
+   * @param filePath the current file being validated
+   * @param pipelineName the pipeline name to check for uniqueness
+   * @param errorCollector the collector for accumulating validation errors
+   */
+  private void checkPipelineNameUniqueness(
+      Path filePath,
+      String pipelineName,
+      ValidationErrorCollector errorCollector) {
+
+    Path directory = filePath.getParent();
+    if (directory == null) {
+      return; // No parent directory, skip check
+    }
+
+    List<Path> yamlFiles = getYamlFilesInDirectory(directory);
+
+    for (Path yamlFile : yamlFiles) {
+      // Skip the current file
+      if (yamlFile.equals(filePath)) {
+        continue;
+      }
+
+      try {
+        PositionAwareYamlParser parser = new PositionAwareYamlParser();
+        Map<String, Object> yamlData = parser.parse(yamlFile);
+
+        Map<String, Object> pipelineData = (Map<String, Object>) yamlData.get("pipeline");
+        if (pipelineData != null) {
+          String otherName = (String) pipelineData.get("name");
+
+          if (pipelineName.equals(otherName)) {
+            errorCollector.addError(
+                1, 0,
+                "Duplicate pipeline name '" + pipelineName + "' (also found in " + yamlFile.getFileName() + ")"
+            );
+            return;
+          }
+        }
+      } catch (Exception e) {
+        // Ignore errors in other files
+      }
+    }
   }
 }

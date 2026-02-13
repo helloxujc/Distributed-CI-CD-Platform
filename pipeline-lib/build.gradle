@@ -2,7 +2,7 @@ import com.github.spotbugs.snom.SpotBugsTask
 
 plugins {
     id 'java-library'
-    id 'maven-publish'
+//    id 'maven-publish'
     id 'checkstyle'
     id 'jacoco'
     id 'com.github.spotbugs' version '6.4.8'
@@ -168,33 +168,33 @@ tasks.named('check') {
     dependsOn jacocoTestCoverageVerification
 }
 
-// Maven publishing to local repository
-publishing {
-    publications {
-        mavenJava(MavenPublication) {
-            from components.java
-            artifactId = 'pipeline-lib'
-
-            pom {
-                name = 'CI/CD Pipeline Library'
-                description = 'Shared validation and execution planning library for CI/CD pipeline configurations'
-                url = 'https://github.com/northeastern-cs7580/cicd'
-
-                licenses {
-                    license {
-                        name = 'MIT License'
-                        url = 'https://opensource.org/licenses/MIT'
-                    }
-                }
-
-                developers {
-                    developer {
-                        id = 'cs7580-team'
-                        name = 'CS7580 Team'
-                        email = 'team@northeastern.edu'
-                    }
-                }
-            }
-        }
-    }
-}
+// Maven publishing to local repository, not used in this project yet but can be enabled if needed
+//publishing {
+//    publications {
+//        mavenJava(MavenPublication) {
+//            from components.java
+//            artifactId = 'pipeline-lib'
+//
+//            pom {
+//                name = 'CI/CD Pipeline Library'
+//                description = 'Shared validation and execution planning library for CI/CD pipeline configurations'
+//                url = 'https://github.com/northeastern-cs7580/cicd'
+//
+//                licenses {
+//                    license {
+//                        name = 'MIT License'
+//                        url = 'https://opensource.org/licenses/MIT'
+//                    }
+//                }
+//
+//                developers {
+//                    developer {
+//                        id = 'cs7580-team'
+//                        name = 'CS7580 Team'
+//                        email = 'team@northeastern.edu'
+//                    }
+//                }
+//            }
+//        }
+//    }
+//}

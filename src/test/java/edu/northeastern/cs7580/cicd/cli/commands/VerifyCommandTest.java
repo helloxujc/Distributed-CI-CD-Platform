@@ -14,6 +14,7 @@ import edu.northeastern.cs7580.cicd.cli.core.DefaultPathResolver;
 import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.core.PathPolicy;
 import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
+import edu.northeastern.cs7580.cicd.pipeline.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipeline.services.PipelineValidationService;
 import edu.northeastern.cs7580.cicd.pipeline.validators.JobValidator;
 import edu.northeastern.cs7580.cicd.pipeline.validators.NeedValidator;
@@ -48,8 +49,7 @@ class VerifyCommandTest {
         new VerifyCommand(
             new DefaultPathResolver(),
             new FakeRepoRootDetector(false),
-            new NoOpPathPolicy(),
-            newValidationService());
+            new NoOpPathPolicy());
 
     int exitCode = cmd.call();
 
@@ -74,8 +74,7 @@ class VerifyCommandTest {
         new VerifyCommand(
             new DefaultPathResolver(),
             new FakeRepoRootDetector(true),
-            policy,
-            newValidationService());
+            policy);
 
     int exitCode = cmd.call();
 
@@ -96,8 +95,7 @@ class VerifyCommandTest {
         new VerifyCommand(
             new DefaultPathResolver(),
             new FakeRepoRootDetector(true),
-            new ThrowingPathPolicy("configuration file not found: X"),
-            newValidationService());
+            new ThrowingPathPolicy("configuration file not found: X"));
 
     int exitCode = cmd.call();
 
@@ -115,8 +113,7 @@ class VerifyCommandTest {
         new VerifyCommand(
             new DefaultPathResolver(),
             new FakeRepoRootDetector(true),
-            new RejectAbsolutePathPolicy(),
-            newValidationService());
+            new RejectAbsolutePathPolicy());
 
     cmd.setRelativePathForTest("/tmp/abs.yaml");
     int exitCode = cmd.call();
@@ -138,8 +135,7 @@ class VerifyCommandTest {
         new VerifyCommand(
             new DefaultPathResolver(),
             new FakeRepoRootDetector(true),
-            new CapturingPathPolicy(yamlFile),
-            newValidationService());
+            new CapturingPathPolicy(yamlFile));
 
     cmd.setRelativePathForTest(".pipelines/bad.yaml");
     int exitCode = cmd.call();
@@ -198,12 +194,12 @@ class VerifyCommandTest {
   }
 
   @Test
-  void shouldCallValidateDirectoryWhenInputIsDirectory(@TempDir Path tempDir) {
+  void shouldCallValidateDirectoryWhenInputIsDirectory(@TempDir Path tempDir) throws Exception {
     // Arrange
     DefaultPathResolver resolver = mock(DefaultPathResolver.class);
     RepoRootDetector repoRootDetector = mock(RepoRootDetector.class);
     PathPolicy pathPolicy = mock(PathPolicy.class);
-    PipelineValidationService validationService = mock(PipelineValidationService.class);
+    PipelineService pipelineService = mock(PipelineService.class);  // Mock the interface
 
     when(repoRootDetector.isRepoRoot(any())).thenReturn(true);
     when(resolver.resolve(any())).thenReturn("test-dir");
@@ -211,8 +207,8 @@ class VerifyCommandTest {
     when(pathPolicy.resolveUnderRepoRoot(any(), any())).thenReturn(tempDir);
     doNothing().when(pathPolicy).enforceUnderPipelines(any(), any());
 
-    VerifyCommand command =
-        new VerifyCommand(resolver, repoRootDetector, pathPolicy, validationService);
+    // Create command with mocked service
+    VerifyCommand command = new VerifyCommand(resolver, repoRootDetector, pathPolicy, pipelineService);
 
     command.setRelativePathForTest("test-dir");
 
@@ -220,8 +216,8 @@ class VerifyCommandTest {
     command.call();
 
     // Assert
-    verify(validationService, times(1)).validateDirectory(tempDir);
-    verify(validationService, never()).validateAndParse(any());
+    verify(pipelineService, times(1)).validateDirectory(tempDir);
+    verify(pipelineService, never()).validatePipeline(any());
   }
 
   /**
