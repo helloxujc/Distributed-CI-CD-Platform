@@ -1,5 +1,6 @@
 plugins {
     id 'java'
+    id 'application'
 }
 
 group = 'edu.northeastern.cs7580'
@@ -9,18 +10,30 @@ repositories {
     mavenCentral()
 }
 
+application {
+    mainClass = 'edu.northeastern.cs7580.cicd.cli.CicdCli'
+    applicationName = 'cicd'
+}
+
 dependencies {
+    implementation project(':pipeline-lib')
+    testImplementation project(':pipeline-lib')
+
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.21.0'
+    implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.0'
+
+    compileOnly 'org.projectlombok:lombok:1.18.30'
+    annotationProcessor 'org.projectlombok:lombok:1.18.30'
+
     implementation 'org.slf4j:slf4j-api:2.0.17'
     implementation 'ch.qos.logback:logback-classic:1.5.25'
+
     implementation 'info.picocli:picocli:4.7.6'
-    implementation project(':pipelinelib')
-
-    compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'info.picocli:picocli-codegen:4.7.6'
-    annotationProcessor 'org.projectlombok:lombok'
 
-    testCompileOnly 'org.projectlombok:lombok'
-    testAnnotationProcessor 'org.projectlombok:lombok'
+    testCompileOnly 'org.projectlombok:lombok:1.18.30'
+    testAnnotationProcessor 'org.projectlombok:lombok:1.18.30'
+
     testImplementation platform('org.junit:junit-bom:5.10.0')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
