@@ -6,6 +6,7 @@ import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.internal.builder.ExecutionPlanBuilder;
 import edu.northeastern.cs7580.cicd.pipeline.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
+import java.io.IOException;
 import lombok.RequiredArgsConstructor;
 
 import java.nio.file.Path;
@@ -28,7 +29,7 @@ import java.nio.file.Path;
 public class PipelineServiceImpl implements PipelineService {
 
   private final PipelineValidationService validationService;
-  private final ExecutionPlanBuilder executionPlanBuilder;
+  private final PipelineDryRunService dryRunService;
 
   @Override
   public Pipeline validatePipeline(Path configFile) throws ValidationException {
@@ -42,7 +43,7 @@ public class PipelineServiceImpl implements PipelineService {
 
   @Override
   public ExecutionPlan createExecutionPlan(Path configFile) throws ValidationException {
-    Pipeline pipeline = validationService.validateAndParse(configFile);
-    return executionPlanBuilder.build(pipeline);
+    return dryRunService.buildExecutionPlan(configFile);
   }
+
 }

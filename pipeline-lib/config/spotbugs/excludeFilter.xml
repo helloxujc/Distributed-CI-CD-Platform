@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+  <!-- Suppress EI warnings for DTO model classes -->
+  <Match>
+    <Package name="edu.northeastern.cs7580.cicd.pipeline.model" />
+    <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2" />
+  </Match>
+
+  <!-- Suppress EI warnings for exception collectors (intentionally mutable) -->
+  <Match>
+    <Class name="edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationErrorCollector" />
+    <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2" />
+  </Match>
+
+  <!-- Suppress EI warnings for internal parser (internal use only) -->
+  <Match>
+    <Class name="edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser" />
+    <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2" />
+  </Match>
+
+  <!-- Suppress EI warnings for Lombok-generated builders -->
+  <Match>
+    <Class name="~.*\$.*Builder" />
+    <Bug pattern="EI_EXPOSE_REP2" />
+  </Match>
+</FindBugsFilter>

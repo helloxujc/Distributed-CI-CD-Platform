@@ -4,6 +4,7 @@ import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipeline.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
 
+import java.io.IOException;
 import java.nio.file.Path;
 
 /**
@@ -37,5 +38,6 @@ public interface PipelineService {
    * @throws ValidationException if the pipeline configuration is invalid
    */
   ExecutionPlan createExecutionPlan(Path configFile) throws ValidationException;
+
 }
 

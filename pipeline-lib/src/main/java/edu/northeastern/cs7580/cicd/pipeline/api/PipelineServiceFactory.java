@@ -1,6 +1,7 @@
 package edu.northeastern.cs7580.cicd.pipeline.api;
 
 import edu.northeastern.cs7580.cicd.pipeline.internal.builder.ExecutionPlanBuilder;
+import edu.northeastern.cs7580.cicd.pipeline.internal.services.PipelineDryRunService;
 import edu.northeastern.cs7580.cicd.pipeline.internal.services.PipelineServiceImpl;
 import edu.northeastern.cs7580.cicd.pipeline.internal.services.PipelineValidationService;
 import edu.northeastern.cs7580.cicd.pipeline.internal.validators.JobValidator;
@@ -25,6 +26,8 @@ public final class PipelineServiceFactory {
     JobValidator jobValidator = new JobValidator();
     NeedValidator needValidator = new NeedValidator();
 
+    ExecutionPlanBuilder executionPlanBuilder = new ExecutionPlanBuilder();
+
     PipelineValidationService validationService = new PipelineValidationService(
         yamlValidator,
         stageValidator,
@@ -32,9 +35,12 @@ public final class PipelineServiceFactory {
         needValidator
     );
 
-    ExecutionPlanBuilder executionPlanBuilder = new ExecutionPlanBuilder();
+    PipelineDryRunService dryRunService = new PipelineDryRunService(
+        validationService,
+        executionPlanBuilder
+    );
 
-    return new PipelineServiceImpl(validationService, executionPlanBuilder);
+    return new PipelineServiceImpl(validationService, dryRunService);
   }
 
   private PipelineServiceFactory() {

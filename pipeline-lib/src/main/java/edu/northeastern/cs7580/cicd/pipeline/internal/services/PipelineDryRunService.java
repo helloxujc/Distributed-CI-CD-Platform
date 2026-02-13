@@ -6,7 +6,6 @@ import edu.northeastern.cs7580.cicd.pipeline.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipeline.model.Job;
 import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
 import edu.northeastern.cs7580.cicd.pipeline.model.StageExecution;
-import java.io.IOException;
 import java.nio.file.Path;
 import lombok.RequiredArgsConstructor;
 
@@ -132,17 +131,17 @@ public class PipelineDryRunService {
    * @throws ValidationException if the pipeline configuration is invalid, containing
    *     all collected validation errors with file path, line number, column number,
    *     and descriptive messages
-   * @throws IOException if an I/O error occurs reading the configuration file
    * @see PipelineValidationService#validateAndParse(Path)
    * @see ExecutionPlanBuilder#build(Pipeline)
    * @see ExecutionPlan
    */
   public ExecutionPlan buildExecutionPlan(Path configFile)
-       throws ValidationException, IOException {
+       throws ValidationException{
     // 1. Validate and parse (reuse validation service)
     Pipeline pipeline = validationService.validateAndParse(configFile);
 
     // 2. Build execution plan
     return executionPlanBuilder.build(pipeline);
   }
+
 }

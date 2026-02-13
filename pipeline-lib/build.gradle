@@ -27,7 +27,7 @@ dependencies {
     implementation 'org.yaml:snakeyaml:2.2'
 
     // Lombok for @Data, @Builder
-    implementation 'org.projectlombok:lombok:1.18.30'
+    compileOnly 'org.projectlombok:lombok:1.18.30'
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
 
     // Logging (API only - consumers provide implementation)
@@ -38,6 +38,8 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'org.assertj:assertj-core:3.24.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'org.mockito:mockito-core:5.8.0'
+    testImplementation 'org.mockito:mockito-junit-jupiter:5.8.0'
 
     testCompileOnly 'org.projectlombok:lombok:1.18.30'
     testAnnotationProcessor 'org.projectlombok:lombok:1.18.30'
@@ -86,6 +88,7 @@ tasks.withType(Checkstyle).configureEach {
 spotbugs {
     ignoreFailures = false
     toolVersion = '4.9.8'
+    excludeFilter = file('config/spotbugs/excludeFilter.xml')  // suppress warning for DTO classes
 }
 
 tasks.withType(SpotBugsTask).configureEach {
