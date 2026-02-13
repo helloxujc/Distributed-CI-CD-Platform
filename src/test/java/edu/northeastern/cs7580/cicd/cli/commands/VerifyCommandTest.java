@@ -14,7 +14,7 @@ import edu.northeastern.cs7580.cicd.cli.core.DefaultPathResolver;
 import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.core.PathPolicy;
 import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
-import edu.northeastern.cs7580.cicd.pipeline.api.PipelineService;
+import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -140,7 +140,7 @@ class VerifyCommandTest {
     assertTrue(stderr.contains(yamlFile.toAbsolutePath().normalize().toString()), stderr);
     assertTrue(stderr.contains(": ERROR,"), stderr);
   }
-  
+
 
   /**
    * Returns a minimal YAML file that matches the project's current schema and passes validation.

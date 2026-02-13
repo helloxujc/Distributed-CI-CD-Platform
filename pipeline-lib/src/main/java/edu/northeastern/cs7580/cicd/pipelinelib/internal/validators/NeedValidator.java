@@ -1,11 +1,11 @@
-package edu.northeastern.cs7580.cicd.pipeline.internal.validators;
+package edu.northeastern.cs7580.cicd.pipelinelib.internal.validators;
 
-import edu.northeastern.cs7580.cicd.pipeline.internal.services.ValidationErrorCollector;
-import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
-import edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser;
-import edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser.Position;
-import edu.northeastern.cs7580.cicd.pipeline.model.Job;
-import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.ValidationErrorCollector;
+import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.parser.PositionAwareYamlParser;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.parser.PositionAwareYamlParser.Position;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

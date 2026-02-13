@@ -1,4 +1,4 @@
-package edu.northeastern.cs7580.cicd.pipeline.model;
+package edu.northeastern.cs7580.cicd.pipelinelib.model;
 
 import java.util.List;
 import java.util.Map;

@@ -3,6 +3,7 @@ package edu.northeastern.cs7580.cicd.pipeline.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

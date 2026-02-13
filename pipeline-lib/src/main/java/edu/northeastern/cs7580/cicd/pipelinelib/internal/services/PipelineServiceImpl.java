@@ -1,12 +1,10 @@
-package edu.northeastern.cs7580.cicd.pipeline.internal.services;
+package edu.northeastern.cs7580.cicd.pipelinelib.internal.services;
 
-import edu.northeastern.cs7580.cicd.pipeline.api.PipelineService;
-import edu.northeastern.cs7580.cicd.pipeline.api.PipelineServiceFactory;
-import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
-import edu.northeastern.cs7580.cicd.pipeline.internal.builder.ExecutionPlanBuilder;
-import edu.northeastern.cs7580.cicd.pipeline.model.ExecutionPlan;
-import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
-import java.io.IOException;
+import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
+import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
+import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 import lombok.RequiredArgsConstructor;
 
 import java.nio.file.Path;

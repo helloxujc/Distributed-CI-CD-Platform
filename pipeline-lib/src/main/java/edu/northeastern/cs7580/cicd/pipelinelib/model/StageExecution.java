@@ -1,6 +1,6 @@
-package edu.northeastern.cs7580.cicd.pipeline.model;
+package edu.northeastern.cs7580.cicd.pipelinelib.model;
 
-import edu.northeastern.cs7580.cicd.pipeline.internal.builder.ExecutionPlanBuilder;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.builder.ExecutionPlanBuilder;
 import java.util.List;
 import lombok.Builder;
 import lombok.Data;

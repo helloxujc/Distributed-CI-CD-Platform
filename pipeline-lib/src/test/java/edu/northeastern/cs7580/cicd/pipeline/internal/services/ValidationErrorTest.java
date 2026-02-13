@@ -3,7 +3,7 @@ package edu.northeastern.cs7580.cicd.pipeline.internal.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import edu.northeastern.cs7580.cicd.pipeline.internal.services.ValidationError;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.ValidationError;
 import org.junit.jupiter.api.Test;
 
 

@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;

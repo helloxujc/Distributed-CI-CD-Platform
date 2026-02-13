@@ -16,6 +16,7 @@ java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(21)
     }
+    modularity.inferModulePath = true
 }
 
 repositories {
@@ -166,6 +167,27 @@ jacocoTestCoverageVerification {
 
 tasks.named('check') {
     dependsOn jacocoTestCoverageVerification
+}
+
+tasks.register('verifyModule') {
+    group = 'verification'
+    description = 'Verifies the module-info.java structure'
+
+    doLast {
+        def jarFile = tasks.jar.archiveFile.get().asFile
+        if (jarFile.exists()) {
+            exec {
+                commandLine 'jar', '--describe-module', '--file', jarFile.absolutePath
+            }
+        } else {
+            println "JAR file not found. Run 'gradle build' first."
+        }
+    }
+}
+
+tasks.named('compileJava') {
+    // module-info.java must be compiled
+    options.compilerArgs += ['--enable-preview']
 }
 
 // Maven publishing to local repository, not used in this project yet but can be enabled if needed

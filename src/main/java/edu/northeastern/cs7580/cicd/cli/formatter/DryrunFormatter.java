@@ -1,7 +1,7 @@
 package edu.northeastern.cs7580.cicd.cli.formatter;
 
-import edu.northeastern.cs7580.cicd.pipeline.model.ExecutionPlan;
-import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 
 /**
  * Formats a dry-run execution plan into a readable YAML-style string.

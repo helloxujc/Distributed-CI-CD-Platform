@@ -4,6 +4,7 @@ package edu.northeastern.cs7580.cicd.pipeline.exceptions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
 import org.junit.jupiter.api.Test;
 
 class ValidationExceptionTest {

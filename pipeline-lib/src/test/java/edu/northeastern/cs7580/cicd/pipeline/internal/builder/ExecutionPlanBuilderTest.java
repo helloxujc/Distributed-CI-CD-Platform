@@ -5,11 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import edu.northeastern.cs7580.cicd.pipeline.model.ExecutionPlan;
-import edu.northeastern.cs7580.cicd.pipeline.model.Job;
-import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
-import edu.northeastern.cs7580.cicd.pipeline.model.PipelineMetadata;
-import edu.northeastern.cs7580.cicd.pipeline.model.StageExecution;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.builder.ExecutionPlanBuilder;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.PipelineMetadata;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;

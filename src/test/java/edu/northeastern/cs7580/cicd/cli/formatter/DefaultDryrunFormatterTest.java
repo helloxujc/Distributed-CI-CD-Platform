@@ -3,10 +3,10 @@ package edu.northeastern.cs7580.cicd.cli.formatter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 
-import edu.northeastern.cs7580.cicd.pipeline.model.ExecutionPlan;
-import edu.northeastern.cs7580.cicd.pipeline.model.Job;
-import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
-import edu.northeastern.cs7580.cicd.pipeline.model.StageExecution;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

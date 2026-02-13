@@ -3,7 +3,8 @@ package edu.northeastern.cs7580.cicd.pipeline.internal.parser;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser.Position;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.parser.PositionAwareYamlParser;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.parser.PositionAwareYamlParser.Position;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Path;

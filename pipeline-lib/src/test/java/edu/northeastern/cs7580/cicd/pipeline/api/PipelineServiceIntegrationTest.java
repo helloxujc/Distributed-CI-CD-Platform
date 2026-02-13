@@ -1,8 +1,10 @@
 package edu.northeastern.cs7580.cicd.pipeline.api;
 
-import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
-import edu.northeastern.cs7580.cicd.pipeline.model.ExecutionPlan;
-import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
+import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
+import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
+import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

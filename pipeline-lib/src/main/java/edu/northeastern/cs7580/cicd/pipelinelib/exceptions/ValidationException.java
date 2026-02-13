@@ -1,4 +1,4 @@
-package edu.northeastern.cs7580.cicd.pipeline.exceptions;
+package edu.northeastern.cs7580.cicd.pipelinelib.exceptions;
 
 /**
  * The {@code ValidationException} class represents errors that occur during

@@ -5,9 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser;
-import edu.northeastern.cs7580.cicd.pipeline.internal.services.ValidationErrorCollector;
-import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.parser.PositionAwareYamlParser;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.ValidationErrorCollector;
+import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.YamlValidator;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;

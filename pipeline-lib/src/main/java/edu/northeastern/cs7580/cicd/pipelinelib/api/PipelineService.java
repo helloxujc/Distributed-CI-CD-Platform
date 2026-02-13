@@ -1,10 +1,9 @@
-package edu.northeastern.cs7580.cicd.pipeline.api;
+package edu.northeastern.cs7580.cicd.pipelinelib.api;
 
-import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
-import edu.northeastern.cs7580.cicd.pipeline.model.ExecutionPlan;
-import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
+import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 
-import java.io.IOException;
 import java.nio.file.Path;
 
 /**

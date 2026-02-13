@@ -2,6 +2,9 @@ package edu.northeastern.cs7580.cicd.pipeline.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.PipelineMetadata;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

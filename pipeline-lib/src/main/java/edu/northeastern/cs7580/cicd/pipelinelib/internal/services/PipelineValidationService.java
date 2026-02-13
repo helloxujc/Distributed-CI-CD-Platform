@@ -1,15 +1,15 @@
-package edu.northeastern.cs7580.cicd.pipeline.internal.services;
+package edu.northeastern.cs7580.cicd.pipelinelib.internal.services;
 
-import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
-import edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser;
-import edu.northeastern.cs7580.cicd.pipeline.internal.parser.PositionAwareYamlParser.Position;
-import edu.northeastern.cs7580.cicd.pipeline.internal.validators.JobValidator;
-import edu.northeastern.cs7580.cicd.pipeline.internal.validators.NeedValidator;
-import edu.northeastern.cs7580.cicd.pipeline.internal.validators.StageValidator;
-import edu.northeastern.cs7580.cicd.pipeline.internal.validators.YamlValidator;
-import edu.northeastern.cs7580.cicd.pipeline.model.Job;
-import edu.northeastern.cs7580.cicd.pipeline.model.PipelineMetadata;
-import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
+import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.parser.PositionAwareYamlParser;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.parser.PositionAwareYamlParser.Position;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.JobValidator;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.NeedValidator;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.StageValidator;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.YamlValidator;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.PipelineMetadata;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;

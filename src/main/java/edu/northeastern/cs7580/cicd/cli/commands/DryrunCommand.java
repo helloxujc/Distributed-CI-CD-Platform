@@ -2,12 +2,11 @@ package edu.northeastern.cs7580.cicd.cli.commands;
 
 import edu.northeastern.cs7580.cicd.cli.formatter.DryrunFormatter;
 import edu.northeastern.cs7580.cicd.cli.formatter.DefaultDryrunFormatter;
-import edu.northeastern.cs7580.cicd.pipeline.api.PipelineService;
-import edu.northeastern.cs7580.cicd.pipeline.api.PipelineServiceFactory;
-import edu.northeastern.cs7580.cicd.pipeline.exceptions.ValidationException;
-import edu.northeastern.cs7580.cicd.pipeline.internal.services.PipelineValidationService;
-import edu.northeastern.cs7580.cicd.pipeline.model.ExecutionPlan;
-import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
+import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
+import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
+import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 import java.nio.file.Path;
 import java.util.concurrent.Callable;
 import lombok.Getter;
