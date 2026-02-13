@@ -39,7 +39,7 @@ public class DryrunCommand implements Callable<Integer> {
    * Creates a new {@code DryrunCommand} with default pipeline service.
    */
   public DryrunCommand() {
-    this(PipelineServiceFactory.create());  // ← 使用 library 的 factory
+    this(PipelineServiceFactory.create());
   }
 
   /**
