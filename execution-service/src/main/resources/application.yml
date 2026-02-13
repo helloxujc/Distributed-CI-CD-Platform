@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: execution-service
+  data:
+    redis:
+      host: localhost
+  task:
+    execution:
+      pool:
+        core-size: 5
+
+server:
+  port: 8082
