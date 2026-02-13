@@ -1,9 +1,9 @@
 package edu.northeastern.cs7580.cicd.cli.formatter;
 
-import edu.northeastern.cs7580.cicd.pipeline.entities.ExecutionPlan;
-import edu.northeastern.cs7580.cicd.pipeline.entities.Job;
-import edu.northeastern.cs7580.cicd.pipeline.entities.Pipeline;
-import edu.northeastern.cs7580.cicd.pipeline.entities.StageExecution;
+import edu.northeastern.cs7580.cicd.pipeline.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipeline.model.Job;
+import edu.northeastern.cs7580.cicd.pipeline.model.Pipeline;
+import edu.northeastern.cs7580.cicd.pipeline.model.StageExecution;
 import java.util.List;
 import java.util.Objects;
 
