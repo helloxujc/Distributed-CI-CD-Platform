@@ -24,6 +24,17 @@ subprojects {
         modularity.inferModulePath = true
     }
 
+    tasks.withType(JavaCompile).configureEach {
+        options.compilerArgs += [
+                "-Xlint:-module",
+                "-Xlint:-unchecked"
+        ]
+    }
+
+    tasks.withType(Test).configureEach {
+        jvmArgs += "-Xshare:off"
+    }
+
     // ===== Checkstyle Configuration =====
     apply plugin: 'checkstyle'
 
@@ -74,14 +85,12 @@ subprojects {
     }
 
     // Configure auxClassPaths after tasks are created
-    afterEvaluate {
-        tasks.named('spotbugsMain', SpotBugsTask).configure {
-            auxClassPaths.setFrom(sourceSets.main.compileClasspath)
-        }
+    tasks.named('spotbugsMain', SpotBugsTask).configure {
+        auxClassPaths.setFrom(sourceSets.main.compileClasspath)
+    }
 
-        tasks.named('spotbugsTest', SpotBugsTask).configure {
-            auxClassPaths.setFrom(sourceSets.test.compileClasspath)
-        }
+    tasks.named('spotbugsTest', SpotBugsTask).configure {
+        auxClassPaths.setFrom(sourceSets.test.compileClasspath)
     }
 
     // ===== JaCoCo Configuration =====
