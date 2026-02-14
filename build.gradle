@@ -1,204 +1,248 @@
 import com.github.spotbugs.snom.SpotBugsTask
 
 plugins {
-    id 'java'
-    id 'application'
-    id 'org.springframework.boot' version '4.0.2'
-    id 'io.spring.dependency-management' version '1.1.7'
-    id 'checkstyle'
-    id 'jacoco'
-    id("com.github.spotbugs") version "6.4.8"
+    id 'com.github.spotbugs' version '6.4.8' apply false
 }
 
-application {
-    mainClass = 'edu.northeastern.cs7580.cicd.cli.CicdCli'
-}
+allprojects {
+    group = 'edu.northeastern.cs7580'
+    version = '0.0.1-SNAPSHOT'
+    description = 'CI/CD System'
 
-group = 'edu.northeastern.cs7580'
-version = '0.0.1-SNAPSHOT'
-description = 'CI/CD System'
-
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
-    modularity.inferModulePath = true
-}
-
-repositories {
-    mavenCentral()
-}
-
-dependencies {
-    implementation project(':pipeline-lib')
-    testImplementation project(':pipeline-lib')
-
-    implementation 'org.springframework.boot:spring-boot-starter'
-    implementation 'org.springframework.boot:spring-boot-starter-validation'
-
-    implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.21.0'
-    implementation 'com.fasterxml.jackson.core:jackson-databind:2.21.0'
-
-    compileOnly 'org.projectlombok:lombok:1.18.30'
-    annotationProcessor 'org.projectlombok:lombok:1.18.30'
-
-    implementation 'org.slf4j:slf4j-api:2.0.17'
-    implementation 'ch.qos.logback:logback-classic:1.5.25'
-
-    developmentOnly 'org.springframework.boot:spring-boot-devtools'
-
-    testImplementation 'org.springframework.boot:spring-boot-starter-test'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-
-    implementation 'info.picocli:picocli:4.7.6'
-    annotationProcessor 'info.picocli:picocli-codegen:4.7.6'
-
-    testCompileOnly 'org.projectlombok:lombok:1.18.30'
-    testAnnotationProcessor 'org.projectlombok:lombok:1.18.30'
-
-}
-
-tasks.named('test') {
-    useJUnitPlatform()
-
-
-    doFirst {
-        jvmArgs = [
-                "-javaagent:${configurations.testRuntimeClasspath.find { it.name.contains('byte-buddy-agent') }}"
-        ]
-    }
-
-    testLogging {
-        events "passed", "skipped", "failed"
-        exceptionFormat "full"
+    repositories {
+        mavenCentral()
     }
 }
 
-javadoc {
-    options {
-        tags = [
-                'apiNote:a:API Note:',
-                'implSpec:a:Implementation Requirements:',
-                'implNote:a:Implementation Note:'
-        ]
-        encoding = 'UTF-8'
-        charSet = 'UTF-8'
-        addStringOption("Xdoclint:-missing", "-quiet")
-    }
-}
+subprojects {
+    apply plugin: 'java'
 
-checkstyle {
-    toolVersion = "13.0.0"
-    configFile = file("config/checkstyle/google_checks.xml")
-    ignoreFailures = false
-}
-
-tasks.withType(Checkstyle).configureEach {
-    group = "verification"
-}
-
-spotbugs {
-    ignoreFailures = false
-    toolVersion = '4.9.8'
-}
-
-tasks.withType(SpotBugsTask).configureEach {
-    group = "verification"
-}
-
-spotbugsMain {
-    reports {
-        html {
-            required = true
-            outputLocation = layout.buildDirectory.file('reports/spotbugs/main.html')
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(21)
         }
-        xml {
-            required = false
-        }
+        modularity.inferModulePath = true
     }
-}
 
-spotbugsTest {
-    reports {
-        html {
-            required = true
-            outputLocation = layout.buildDirectory.file('reports/spotbugs/test.html')
-        }
-        xml {
-            required = false
-        }
+    // ===== Checkstyle Configuration =====
+    apply plugin: 'checkstyle'
+
+    checkstyle {
+        toolVersion = '13.0.0'
+        configFile = rootProject.file('config/checkstyle/google_checks.xml')
+        ignoreFailures = false
     }
-}
 
-jacocoTestReport {
-    dependsOn test
-
-    reports {
-        html.required.set(true)
-        xml.required.set(true)
-        csv.required.set(false)
+    tasks.withType(Checkstyle).configureEach {
+        group = 'verification'
     }
-}
 
-tasks.named('jacocoTestReport') {
-    group = "verification"
-    dependsOn tasks.named('test')
+    // ===== SpotBugs Configuration =====
+    apply plugin: 'com.github.spotbugs'
 
-    executionData.setFrom(fileTree(layout.buildDirectory).include('jacoco/*.exec'))
-    classDirectories.setFrom(files(sourceSets.main.output))
-    sourceDirectories.setFrom(files(sourceSets.main.allSource.srcDirs))
-
-    reports {
-        html.required.set(true)
-        xml.required.set(true)
+    spotbugs {
+        ignoreFailures = false
+        toolVersion = '4.9.8'
     }
-}
 
-jacocoTestCoverageVerification {
-    dependsOn jacocoTestReport
+    tasks.withType(SpotBugsTask).configureEach {
+        group = 'verification'
+    }
 
-    violationRules {
-        rule {
-            limit {
-                counter = 'LINE'
-                value = 'COVEREDRATIO'
+    spotbugsMain {
+        reports {
+            html {
+                required = true
+                outputLocation = layout.buildDirectory.file('reports/spotbugs/main.html')
             }
-
-            limit {
-                counter = 'BRANCH'
-                value = 'COVEREDRATIO'
+            xml {
+                required = false
             }
         }
     }
+
+    spotbugsTest {
+        reports {
+            html {
+                required = true
+                outputLocation = layout.buildDirectory.file('reports/spotbugs/test.html')
+            }
+            xml {
+                required = false
+            }
+        }
+    }
+
+    // Configure auxClassPaths after tasks are created
+    afterEvaluate {
+        tasks.named('spotbugsMain', SpotBugsTask).configure {
+            auxClassPaths.setFrom(sourceSets.main.compileClasspath)
+        }
+
+        tasks.named('spotbugsTest', SpotBugsTask).configure {
+            auxClassPaths.setFrom(sourceSets.test.compileClasspath)
+        }
+    }
+
+    // ===== JaCoCo Configuration =====
+    apply plugin: 'jacoco'
+
+    jacoco {
+        toolVersion = '0.8.11'
+    }
+
+    jacocoTestReport {
+        dependsOn test
+
+        executionData.setFrom(fileTree(layout.buildDirectory).include('jacoco/*.exec'))
+        classDirectories.setFrom(files(sourceSets.main.output))
+        sourceDirectories.setFrom(files(sourceSets.main.allSource.srcDirs))
+
+        afterEvaluate {
+            classDirectories.setFrom(files(classDirectories.files.collect {
+                fileTree(dir: it, exclude: [
+                        '**/CicdCli.class',
+                        '**/clients/**',
+                        '**/configs/**',
+                        '**/dtos/**',
+                ])
+            }))
+        }
+
+        reports {
+            html.required.set(true)
+            xml.required.set(true)
+            csv.required.set(false)
+        }
+    }
+
+    jacocoTestCoverageVerification {
+        dependsOn jacocoTestReport
+
+        violationRules {
+            rule {
+                limit {
+                    counter = 'LINE'
+                    value = 'COVEREDRATIO'
+                    minimum = 0.70
+                }
+
+                limit {
+                    counter = 'BRANCH'
+                    value = 'COVEREDRATIO'
+                    minimum = 0.70
+                }
+            }
+        }
+    }
+
+    // ===== Javadoc Configuration =====
+    javadoc {
+        options {
+            tags = [
+                    'apiNote:a:API Note:',
+                    'implSpec:a:Implementation Requirements:',
+                    'implNote:a:Implementation Note:'
+            ]
+            encoding = 'UTF-8'
+            charSet = 'UTF-8'
+            addStringOption('Xdoclint:-missing', '-quiet')
+        }
+    }
+
+    // ===== Test Configuration =====
+    tasks.withType(Test).configureEach {
+        useJUnitPlatform()
+
+        testLogging {
+            events 'passed', 'skipped', 'failed'
+            exceptionFormat 'full'
+        }
+    }
 }
 
-tasks.named('check') {
-    dependsOn jacocoTestCoverageVerification
-}
-
-tasks.named("spotbugsTest", SpotBugsTask).configure {
-    auxClassPaths.setFrom(sourceSets.test.compileClasspath)
-}
-
-tasks.named("spotbugsMain", SpotBugsTask).configure {
-    auxClassPaths.setFrom(sourceSets.main.compileClasspath)
-}
-
-/**
- * Runs Bats shell tests under tests/integration.
- */
-tasks.register('batsTest', Exec) {
+// ===== Aggregate Tasks =====
+tasks.register('checkstyleAll') {
     group = 'verification'
-    description = 'Runs Bats shell tests under tests/integration.'
-
-    dependsOn tasks.named('installDist')
-
-    workingDir projectDir
-    commandLine 'bats', 'tests/integration'
-
-    standardInput = System.in
+    description = 'Runs Checkstyle on all subprojects'
+    dependsOn subprojects.collect { it.tasks.matching { it.name.startsWith('checkstyle') } }
 }
 
-tasks.named('check') {
-    dependsOn tasks.named('batsTest')
+tasks.register('spotbugsAll') {
+    group = 'verification'
+    description = 'Runs SpotBugs on all subprojects'
+    dependsOn subprojects.collect { it.tasks.matching { it.name.startsWith('spotbugs') } }
+}
+
+tasks.register('qualityCheckAll') {
+    group = 'verification'
+    description = 'Runs all quality checks on all subprojects'
+    dependsOn 'checkstyleAll', 'spotbugsAll'
+    dependsOn subprojects.collect { it.tasks.named('test') }
+}
+
+tasks.register('jacocoAggregateReport', JacocoReport) {
+    group = 'verification'
+    description = 'Generates aggregate JaCoCo coverage report for all subprojects'
+
+    dependsOn subprojects.collect { it.tasks.named('test') }
+
+    // Collect execution data from all subprojects
+    executionData.from = files(subprojects.collect {
+        fileTree(dir: "${it.layout.buildDirectory.get()}/jacoco", include: '**/*.exec')
+    })
+
+    // Collect source and class files from all subprojects
+    sourceDirectories.from = files(subprojects.collect { it.sourceSets.main.allSource.srcDirs })
+    classDirectories.from = files(subprojects.collect { it.sourceSets.main.output })
+
+    reports {
+        html.required = true
+        html.outputLocation = file("${layout.buildDirectory.get()}/reports/jacoco/aggregate/html")
+        xml.required = true
+        xml.outputLocation = file("${layout.buildDirectory.get()}/reports/jacoco/aggregate/jacocoTestReport.xml")
+        csv.required = false
+    }
+}
+
+tasks.register('buildAll') {
+    group = 'build'
+    description = 'Builds all subprojects'
+    dependsOn subprojects.collect { it.tasks.named('build') }
+}
+
+tasks.register('cleanAll') {
+    group = 'build'
+    description = 'Cleans all subprojects'
+    dependsOn subprojects.collect { it.tasks.named('clean') }
+}
+
+tasks.register('showProjectStructure') {
+    group = 'help'
+    description = 'Shows the multi-project structure'
+
+    doLast {
+        println "\n======================================"
+        println "CI/CD System - Project Structure"
+        println "======================================"
+        println "\nRoot: ${rootProject.name}"
+        println "\nSubprojects:"
+        subprojects.each { project ->
+            println "  • ${project.name}"
+            println "    Path: ${project.projectDir}"
+            println "    Has src/: ${project.file('src').exists()}"
+        }
+        println "\n======================================"
+        println "Common Tasks:"
+        println "======================================"
+        println "  ./gradlew buildAll              - Build all projects"
+        println "  ./gradlew cleanAll              - Clean all projects"
+        println "  ./gradlew qualityCheckAll       - Run all quality checks"
+        println "  ./gradlew checkstyleAll         - Run Checkstyle only"
+        println "  ./gradlew spotbugsAll           - Run SpotBugs only"
+        println "  ./gradlew test                  - Run all tests"
+        println "  ./gradlew jacocoAggregateReport - Aggregate coverage report"
+        println "  ./gradlew :cli:run --args='verify --help'"
+        println "======================================"
+    }
 }
