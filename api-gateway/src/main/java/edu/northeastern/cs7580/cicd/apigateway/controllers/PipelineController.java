@@ -86,9 +86,6 @@ public class PipelineController {
         });
   }
 
-  /**
-   * Health check endpoint.
-   */
   @GetMapping("/health")
   public Mono<ResponseEntity<String>> health() {
     return Mono.just(ResponseEntity.ok("API Gateway is healthy"));
