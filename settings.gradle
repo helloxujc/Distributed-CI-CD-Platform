@@ -2,6 +2,6 @@ rootProject.name = 'cicd'
 
 include 'cli'
 include 'pipeline-lib'
-//include 'api-gateway'
+include 'api-gateway'
 include 'execution-service'
 //include 'report-service'
