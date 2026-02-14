@@ -1,5 +1,14 @@
 package edu.northeastern.cs7580.cicd.cli.clients;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.northeastern.cs7580.cicd.cli.clients.dtos.RunRequestDto;
+import edu.northeastern.cs7580.cicd.cli.clients.dtos.RunResponseDto;
+import edu.northeastern.cs7580.cicd.cli.configs.CliConfig;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 
 /**
  * HTTP client for communicating with the remote API Gateway service.
@@ -19,5 +28,67 @@ package edu.northeastern.cs7580.cicd.cli.clients;
  * @see edu.northeastern.cs7580.cicd.cli.commands.VerifyCommand
  * @see edu.northeastern.cs7580.cicd.cli.commands.ReportCommand
  */
-public class ApiGatewayClient {
+public final class ApiGatewayClient implements PipelineExecutionClient {
+
+  private static final String EXECUTE_PATH = "/api/v1/pipelines/execute";
+
+  private final String baseUrl;
+  private final HttpClient httpClient;
+  private final ObjectMapper objectMapper;
+
+  /** Creates a client using the base URL from {@link CliConfig}. */
+  public ApiGatewayClient() {
+    this(CliConfig.apiGatewayBaseUrl());
+  }
+
+  /**
+   * Creates a client using the provided base URL.
+   *
+   * @param baseUrl API Gateway base URL
+   */
+  public ApiGatewayClient(String baseUrl) {
+    if (baseUrl == null || baseUrl.isBlank()) {
+      throw new IllegalArgumentException("baseUrl must not be null/blank");
+    }
+    this.baseUrl = trimTrailingSlash(baseUrl);
+    this.httpClient = HttpClient.newHttpClient();
+    this.objectMapper = new ObjectMapper();
+  }
+
+  /**
+   * Starts a pipeline execution via the API Gateway.
+   *
+   * @param request request payload
+   * @return response payload
+   * @throws IOException if a network or serialization error occurs
+   * @throws InterruptedException if the request is interrupted
+   */
+  @Override
+  public RunResponseDto executePipeline(RunRequestDto request)
+      throws IOException, InterruptedException {
+    String json = objectMapper.writeValueAsString(request);
+
+    HttpRequest httpRequest =
+        HttpRequest.newBuilder()
+            .uri(URI.create(baseUrl + EXECUTE_PATH))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(json))
+            .build();
+
+    HttpResponse<String> response =
+        httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+
+    if (response.statusCode() >= 200 && response.statusCode() < 300) {
+      return objectMapper.readValue(response.body(), RunResponseDto.class);
+    }
+
+    throw new RuntimeException(
+        "Execution request failed: HTTP " + response.statusCode() + " - " + response.body());
+  }
+
+  private static String trimTrailingSlash(String url) {
+    return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+  }
 }
+
+
