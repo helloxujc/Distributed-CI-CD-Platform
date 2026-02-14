@@ -10,7 +10,6 @@
 6. [Configuration Validation](#configuration-validation)
 7. [Error Handling](#error-handling)
 8. [Deployment Models](#deployment-models)
-9. [Java Implementation Guide](#java-implementation-guide)
 
 ---
 
@@ -54,13 +53,24 @@ This system uses a **microservices architecture** where:
 
 ## Architecture Overview
 
+### Port Allocation
+
+| Service | Port | Purpose |
+|---------|------|---------|
+| API Gateway | 8080 | Main entry point for CLI |
+| Execution Service | 8081 | Pipeline execution and Docker orchestration |
+| Report Service | 8082 | Query and report generation |
+| PostgreSQL | 5432 | Persistent data storage |
+| Redis | 6379 | Task queue |
+| RabbitMQ | 5672 | Alternative task queue |
+
 ### Phase 1: Local Microservices
 
 ```mermaid
 graph TB
     subgraph UserMachine ["User Machine - localhost"]
         subgraph CLI[CLI<br/>cicd command]
-            VerificationLibInCLI["Verification Library<br/> (Verify / Dryrun)"]
+            PipelineLibInCLI["pipeline-lib<br/>(Verify / Dryrun)"]
         end
         Gateway[API Gateway<br/>:8080]
 
@@ -69,27 +79,27 @@ graph TB
             Git[Git Repository<br/>Committed versions]
         end
 
-        subgraph Exec ["Execution Service :8082"]
+        subgraph Exec ["Execution Service :8081"]
             subgraph Worker ["Worker Components"]
-                ExecWorker[Pipeline Executor<br/>Thread Pool<br/>]
+                ExecWorker[Pipeline Executor<br/>Thread Pool]
             end
 
-            subgraph VerificationLibInExec["Verification Library<br/> (Verify / Dryrun)"]
+            subgraph PipelineLibInExec["pipeline-lib<br/>(Verify / Dryrun)"]
             end
         end
 
-        subgraph Report ["Report Service :8083"]
+        subgraph Report ["Report Service :8082"]
         end
 
         subgraph Infrastructure ["Infrastructure"]
-            Queue[Task Queue<br/>:6379]
+            Queue[Task Queue<br/>Redis :6379]
             Docker[Docker Engine]
             DB[(PostgreSQL<br/>:5432)]
         end
 
         CLI -->|run/report<br/>HTTP API| Gateway
-        VerificationLibInCLI -->|Validate branch/commit<br/>for run command| Git
-        VerificationLibInCLI -->|verify/dryrun<br/>Read local files| FS
+        PipelineLibInCLI -->|Validate branch/commit<br/>for run command| Git
+        PipelineLibInCLI -->|verify/dryrun<br/>Read local files| FS
 
         Gateway -->|Route /run| Exec
         Gateway -->|Route /report| Report
@@ -97,11 +107,11 @@ graph TB
         Exec -->|Publish task| Queue
 
         Queue -->|Subscribe & consume| ExecWorker
-        VerificationLibInExec -->|<br/><br/>verify/dryrun<br/>Read committed configs<br/><br/><br/><br/>| Git
-        Exec -->|<br/><br/>Pull & run containers<br/>| Docker
-        Exec -->|<br/>INSERT/UPDATE<br/>Database operations| DB
+        PipelineLibInExec -->|verify/dryrun<br/>Read committed configs| Git
+        Exec -->|Pull & run containers| Docker
+        Exec -->|INSERT/UPDATE<br/>Database operations| DB
 
-        Report -->|<br/><br/>Read report data| DB
+        Report -->|Read report data| DB
     end
 
     style CLI fill:#E1F5FF, color: #666
@@ -116,18 +126,18 @@ graph TB
 
 **Key Characteristics:**
 
-- ✅ 2 core microservices (Execution + Report)
-- ✅ CLI performs local validation (verify/dryrun)
-- ✅ **Asynchronous execution**: API returns immediately, execution happens in background
-- ✅ **Shared database**: Both services access PostgreSQL
-- ✅ **Clear data ownership**: Execution writes, Report reads
-- ✅ **External Task Queue**: Redis or RabbitMQ for reliable task distribution
-- ✅ **Worker is internal component**: Part of Execution Service, shares all service beans
-- ✅ **Decoupled via Queue**: API publishes, Worker consumes from external queue
-- ✅ All services on localhost (different ports)
-- ✅ Easy debugging (attach to any service)
-- ✅ Fast development cycle
-- ✅ Message queue provides persistence and scalability
+- 2 core microservices (Execution + Report)
+- CLI performs local validation (verify/dryrun)
+- **Asynchronous execution**: API returns immediately, execution happens in background
+- **Shared database**: Both services access PostgreSQL
+- **Clear data ownership**: Execution writes, Report reads
+- **External Task Queue**: Redis or RabbitMQ for reliable task distribution
+- **Worker is internal component**: Part of Execution Service, shares all service beans
+- **Decoupled via Queue**: API publishes, Worker consumes from external queue
+- All services on localhost (different ports)
+- Easy debugging (attach to any service)
+- Fast development cycle
+- Message queue provides persistence and scalability
 
 ### Phase 2: Remote Microservices
 
@@ -136,10 +146,10 @@ Same architecture, deployed to remote infrastructure.
 ```mermaid
 graph TB
     subgraph UserMachine ["User Machine"]
-        subgraph CLI[CLI<br/>cicd command<br/>]
-            VerificationLibInCLI["Verification Library<br/> (Verify / Dryrun)"]
+        subgraph CLI[CLI<br/>cicd command]
+            PipelineLibInCLI["pipeline-lib<br/>(Verify / Dryrun)"]
         end
-        LocalGit[Local Files<br/>.pipelines/*.yaml<br/>]
+        LocalGit[Local Files<br/>.pipelines/*.yaml]
     end
 
     subgraph GitHost ["Git Hosting GitHub/GitLab"]
@@ -154,32 +164,32 @@ graph TB
                 ExecWorker[Pipeline Executor<br/>Thread Pool]
             end
 
-            VerificationLibInExec["Verification Library<br/> (Verify / Dryrun)"]
+            PipelineLibInExec["pipeline-lib<br/>(Verify / Dryrun)"]
         end
 
         subgraph Report ["Report Service<br/>(Generate reports)"]
         end
 
         subgraph Infrastructure ["Infrastructure"]
-            DB[(PostgreSQL<br/>)]
-            Queue[Task Queue<br/>]
+            DB[(PostgreSQL)]
+            Queue[Task Queue]
             Docker[Docker/K8s]
         end
 
-        Gateway -->|Route /run<br/><br/>| Exec
-        Gateway -->|<br/><br/>Route /report| Report
+        Gateway -->|Route /run| Exec
+        Gateway -->|Route /report| Report
 
-        Queue <-->|Subscribe & Consume<br/><br/>| ExecWorker
+        Queue <-->|Subscribe & Consume| ExecWorker
 
         Exec -->|INSERT/UPDATE<br/>execution result<br/><br/>| DB
-        Exec -->|<br/><br/>Execute containers| Docker
-        VerificationLibInExec -->|<br/><br/>verify/dryrun<br/>Read committed configs<br/>| RemoteGit
+        Exec -->|<br/><br/><br/>Execute containers| Docker
+        PipelineLibInExec -->|verify/dryrun<br/>Read committed configs| RemoteGit
 
-        Report -->|<br/><br/>Read report data| DB
+        Report -->|Read report data| DB
     end
 
-    CLI -->|<br/><br/>HTTPS run/report| Gateway
-    VerificationLibInCLI -->|verify/dryrun<br/>Read local files<br/><br/>| LocalGit
+    CLI -->|HTTPS run/report| Gateway
+    PipelineLibInCLI -->|verify/dryrun<br/>Read local files| LocalGit
 
     style CLI fill:#E1F5FF
     style LocalGit fill:#e1ffe8
@@ -193,14 +203,14 @@ graph TB
 
 **Key Characteristics:**
 
-- ✅ Same architecture as Phase 1
-- ✅ CLI still performs local validation
-- ✅ Deployed to cloud/remote servers
-- ✅ **Horizontally scalable workers**: Can run multiple worker threads/instances
-- ✅ **Shared database**: Both services access same PostgreSQL instance
-- ✅ Scalable infrastructure
-- ✅ Production-ready monitoring
-- ✅ Managed database
+- Same architecture as Phase 1
+- CLI still performs local validation
+- Deployed to cloud/remote servers
+- **Horizontally scalable workers**: Can run multiple worker threads/instances
+- **Shared database**: Both services access same PostgreSQL instance
+- Scalable infrastructure
+- Production-ready monitoring
+- Managed database
 
 **Important:** The architecture doesn't change between Phase 1 and Phase 2. Only the deployment location changes.
 
@@ -225,7 +235,7 @@ graph TB
 
 The CLI performs `verify` and `dryrun` operations locally:
 - Reads files directly from the local filesystem
-- Uses the **config-validator shared library** for parsing and validation
+- Uses the **pipeline-lib shared library** for parsing and validation
 - Provides immediate feedback without network calls
 - Works offline (no network dependencies)
 - Same validation logic as Execution Service (guaranteed consistency)
@@ -278,7 +288,7 @@ This separation ensures developers can validate configurations quickly while gua
 
 **Responsibility:** Single entry point for all client requests, routes to appropriate services
 
-**Technology:** Spring Cloud Gateway
+**Technology:** Spring Boot WebFlux with WebClient routing
 
 **Port:** 8080 (local), 443/80 (remote)
 
@@ -292,11 +302,27 @@ This separation ensures developers can validate configurations quickly while gua
 
 **Routing Table:**
 
-| Endpoint                  | Routes To         | Purpose                  |
-|---------------------------|-------------------|--------------------------|
-| `POST /api/run`           | Execution Service | Start pipeline execution |
-| `GET /api/status/{runId}` | Execution Service | Check execution status   |
-| `GET /api/report/**`      | Report Service    | Query execution history  |
+| Endpoint | Routes To | Target URL | Purpose |
+|----------|-----------|------------|---------|
+| `POST /api/v1/pipelines/execute` | Execution Service | `http://localhost:8081/api/v1/executions` | Start pipeline execution |
+| `GET /api/v1/pipelines/reports` | Report Service | `http://localhost:8082/api/v1/reports` | Query execution history |
+
+**Configuration (application.yml):**
+
+```yaml
+spring:
+  application:
+    name: cicd-api-gateway
+
+server:
+  port: 8080
+
+services:
+  execution:
+    url: ${EXECUTION_SERVICE_URL:http://localhost:8081}
+  report:
+    url: ${REPORT_SERVICE_URL:http://localhost:8082}
+```
 
 ---
 
@@ -306,7 +332,7 @@ This separation ensures developers can validate configurations quickly while gua
 
 **Technology:** Spring Boot + Docker Java Client + JGit + Spring Data JPA
 
-**Port:** 8082
+**Port:** 8081
 
 **Database:** **PostgreSQL** - Direct access for writing execution data
 
@@ -351,7 +377,7 @@ Execution Service (Single Spring Boot Application)
 │       ├── Subscribes to external Task Queue
 │       ├── Thread pool (ExecutorService)
 │       ├── Consumes and executes tasks
-│       └── Uses Service Layer and Config Validator
+│       └── Uses Service Layer and pipeline-lib
 │
 ├── Service Layer (Business Logic)
 │   ├── PipelineExecutionService (Task publishing & orchestration)
@@ -365,8 +391,8 @@ Execution Service (Single Spring Boot Application)
     └── JobRunRepository (Manages job_runs table)
 
 External Dependencies:
-└── config-validator (Shared Library JAR)
-    ├── ConfigValidator (Used by CLI and Execution Service)
+└── pipeline-lib (Shared Library JAR)
+    ├── PipelineService (Used by CLI and Execution Service)
     ├── YamlParser
     ├── CycleDetector
     └── ExecutionPlanGenerator
@@ -379,7 +405,7 @@ Components within Execution Service communicate via dependency injection:
 - PipelineExecutionService publishes ExecutionTask to external Queue
 - Worker subscribes to external Queue and consumes tasks
 - Worker uses Service Layer components (PipelineExecutionService, GitService, DockerExecutor) that are injected via @Autowired
-- Worker also uses **config-validator library** (ConfigValidator, YamlParser) for validation
+- Worker also uses **pipeline-lib library** (PipelineService, YamlParser) for validation
 - Service Layer uses Repository Layer (PipelineRunRepository, StageRunRepository, JobRunRepository) for all database operations
 - Repository Layer is the only component that directly interacts with the database
 - No network calls within Execution Service (except to Queue and external systems)
@@ -413,10 +439,10 @@ The Task Queue is an independent infrastructure component:
     - GitService: Read configurations from Git repository (used by Worker)
     - DockerExecutor: Manage Docker container lifecycle (used by Worker)
     - Uses Repository Layer for all data persistence operations
-- **Config Validator (External Shared Library)**: Validation and dry run logic
-    - Packaged as standalone JAR (config-validator module)
+- **pipeline-lib (External Shared Library)**: Validation and dry run logic
+    - Packaged as standalone JAR (pipeline-lib module)
     - Used by both CLI and Execution Service
-    - Components: ConfigValidator, YamlParser, CycleDetector, ExecutionPlanGenerator
+    - Components: PipelineService, YamlParser, CycleDetector, ExecutionPlanGenerator
     - No dependencies on other services or infrastructure
 - **Repository Layer (Data Access)**: Exclusive database access layer
     - PipelineRunRepository: CRUD operations on pipeline_runs table
@@ -435,8 +461,8 @@ The Task Queue is an independent infrastructure component:
 
 **Async Execution Flow:**
 
-1. API receives request → delegates to Service Layer
-2. Service Layer validates → generates run ID → returns immediately
+1. API receives request, delegates to Service Layer
+2. Service Layer validates, generates run ID, returns immediately
 3. Service Layer publishes ExecutionTask to external Queue
 4. Worker subscribes to Queue and receives task
 5. Worker executes pipeline:
@@ -477,21 +503,20 @@ External Task Queue provides:
 
 **Scaling Characteristics:**
 
-- ✅ **Stateless**: No local state, can run multiple instances
-- ✅ **Non-blocking API**: Returns immediately
-- ✅ **Background workers**: Dedicated thread pool for execution
-- ✅ **Thread pool configurable**: Adjust based on load
-- ✅ I/O-bound (Docker operations)
-- ✅ High resource usage per pipeline
-- ✅ Can scale horizontally by adding more service instances
-- ✅ Each instance has its own thread pool
+- **Stateless**: No local state, can run multiple instances
+- **Non-blocking API**: Returns immediately
+- **Background workers**: Dedicated thread pool for execution
+- **Thread pool configurable**: Adjust based on load
+- I/O-bound (Docker operations)
+- High resource usage per pipeline
+- Can scale horizontally by adding more service instances
+- Each instance has its own thread pool
 
 **Repository Layer Design:**
 
 The Repository Layer provides a clean abstraction for all database operations:
 
 ```java
-// Service Layer uses Repository Layer
 @Service
 public class PipelineOrchestrationService {
   private final PipelineRunRepository pipelineRunRepository;
@@ -502,29 +527,29 @@ public class PipelineOrchestrationService {
         .orElseThrow(() -> new NotFoundException("Pipeline run not found"));
     run.setStatus(status);
     run.setEndTime(Instant.now());
-    pipelineRunRepository.save(run);  // Repository handles DB interaction
+    pipelineRunRepository.save(run);
   }
 }
 ```
 
 **Benefits of Separate Repository Layer:**
-- ✅ **Single Responsibility**: Service Layer focuses on business logic, Repository focuses on data access
-- ✅ **Testability**: Easy to mock repositories in service tests
-- ✅ **Maintainability**: Database changes isolated to repository layer
-- ✅ **Reusability**: Repositories can be shared across services
-- ✅ **Clean Architecture**: Clear separation between business logic and data access
+- **Single Responsibility**: Service Layer focuses on business logic, Repository focuses on data access
+- **Testability**: Easy to mock repositories in service tests
+- **Maintainability**: Database changes isolated to repository layer
+- **Reusability**: Repositories can be shared across services
+- **Clean Architecture**: Clear separation between business logic and data access
 
-**Benefits of config-validator as External Shared Library:**
-- ✅ **Consistency**: Same validation logic in CLI and Execution Service (guaranteed by shared code)
-- ✅ **DRY Principle**: Zero code duplication - single source of truth
-- ✅ **Independence**: No dependencies on Spring, databases, or other infrastructure
-- ✅ **Portability**: Pure Java library, works anywhere
-- ✅ **Reusability**: Can be imported as a JAR dependency by any Java application
-- ✅ **Independent Testing**: Test validation logic in complete isolation without mocking infrastructure
-- ✅ **Independent Versioning**: Update validation rules independently from services
-- ✅ **Easy Updates**: Bump library version in both CLI and Execution Service to apply changes
-- ✅ **Offline Capability**: CLI can validate without network access (no server required)
-- ✅ **Zero Runtime Overhead**: In-process code, no network calls, no serialization
+**Benefits of pipeline-lib as External Shared Library:**
+- **Consistency**: Same validation logic in CLI and Execution Service (guaranteed by shared code)
+- **DRY Principle**: Zero code duplication - single source of truth
+- **Independence**: No dependencies on Spring, databases, or other infrastructure
+- **Portability**: Pure Java library, works anywhere
+- **Reusability**: Can be imported as a JAR dependency by any Java application
+- **Independent Testing**: Test validation logic in complete isolation without mocking infrastructure
+- **Independent Versioning**: Update validation rules independently from services
+- **Easy Updates**: Bump library version in both CLI and Execution Service to apply changes
+- **Offline Capability**: CLI can validate without network access (no server required)
+- **Zero Runtime Overhead**: In-process code, no network calls, no serialization
 
 ---
 
@@ -534,7 +559,7 @@ public class PipelineOrchestrationService {
 
 **Technology:** Spring Boot + Spring Data JPA
 
-**Port:** 8083
+**Port:** 8082
 
 **Database:** PostgreSQL - **Read-only access** to shared database
 
@@ -591,10 +616,10 @@ Report Service
 
 | Method | Endpoint | Purpose | Caller |
 |--------|----------|---------|--------|
-| GET | `/api/report/pipeline/{name}` | Get all runs for pipeline | CLI |
-| GET | `/api/report/pipeline/{name}/run/{runNo}` | Get specific run details | CLI |
-| GET | `/api/report/pipeline/{name}/run/{runNo}/stage/{stageName}` | Get stage details | CLI |
-| GET | `/api/report/pipeline/{name}/run/{runNo}/stage/{stageName}/job/{jobName}` | Get job details | CLI |
+| GET | `/api/v1/reports?pipeline={name}` | Get all runs for pipeline | CLI |
+| GET | `/api/v1/reports?pipeline={name}&run={runNo}` | Get specific run details | CLI |
+| GET | `/api/v1/reports?pipeline={name}&run={runNo}&stage={stageName}` | Get stage details | CLI |
+| GET | `/api/v1/reports?pipeline={name}&run={runNo}&stage={stageName}&job={jobName}` | Get job details | CLI |
 
 **Why Read-Only Access:**
 
@@ -606,12 +631,12 @@ Report Service
 
 **Scaling Characteristics:**
 
-- ✅ Stateless (read-only queries)
-- ✅ Read-heavy workload
-- ✅ Can use database read replicas
-- ✅ Can implement aggressive caching
-- ✅ Horizontal scaling for high query load
-- ✅ No write concerns or transaction conflicts
+- Stateless (read-only queries)
+- Read-heavy workload
+- Can use database read replicas
+- Can implement aggressive caching
+- Horizontal scaling for high query load
+- No write concerns or transaction conflicts
 
 ---
 
@@ -681,46 +706,46 @@ erDiagram
 
 ```sql
 CREATE TABLE pipelines (
-                           name VARCHAR(255) PRIMARY KEY,
-                           description TEXT,
-                           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    name VARCHAR(255) PRIMARY KEY,
+    description TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE pipeline_runs (
-                               id SERIAL PRIMARY KEY,
-                               pipeline_name VARCHAR(255) REFERENCES pipelines(name),
-                               run_no INTEGER NOT NULL,
-                               status VARCHAR(50) NOT NULL,
-                               git_repo VARCHAR(512) NOT NULL,
-                               git_branch VARCHAR(255) NOT NULL,
-                               git_hash VARCHAR(64) NOT NULL,
-                               start_time TIMESTAMP NOT NULL,
-                               end_time TIMESTAMP,
-                               UNIQUE(pipeline_name, run_no)
+    id SERIAL PRIMARY KEY,
+    pipeline_name VARCHAR(255) REFERENCES pipelines(name),
+    run_no INTEGER NOT NULL,
+    status VARCHAR(50) NOT NULL,
+    git_repo VARCHAR(512) NOT NULL,
+    git_branch VARCHAR(255) NOT NULL,
+    git_hash VARCHAR(64) NOT NULL,
+    start_time TIMESTAMP NOT NULL,
+    end_time TIMESTAMP,
+    UNIQUE(pipeline_name, run_no)
 );
 
 CREATE TABLE stage_runs (
-                            id SERIAL PRIMARY KEY,
-                            pipeline_run_id INTEGER REFERENCES pipeline_runs(id),
-                            name VARCHAR(255) NOT NULL,
-                            stage_order INTEGER NOT NULL,
-                            status VARCHAR(50) NOT NULL,
-                            start_time TIMESTAMP,
-                            end_time TIMESTAMP
+    id SERIAL PRIMARY KEY,
+    pipeline_run_id INTEGER REFERENCES pipeline_runs(id),
+    name VARCHAR(255) NOT NULL,
+    stage_order INTEGER NOT NULL,
+    status VARCHAR(50) NOT NULL,
+    start_time TIMESTAMP,
+    end_time TIMESTAMP
 );
 
 CREATE TABLE job_runs (
-                          id SERIAL PRIMARY KEY,
-                          stage_run_id INTEGER REFERENCES stage_runs(id),
-                          name VARCHAR(255) NOT NULL,
-                          image VARCHAR(512) NOT NULL,
-                          script TEXT NOT NULL,
-                          status VARCHAR(50) NOT NULL,
-                          logs TEXT,
-                          exit_code INTEGER,
-                          start_time TIMESTAMP,
-                          end_time TIMESTAMP
+    id SERIAL PRIMARY KEY,
+    stage_run_id INTEGER REFERENCES stage_runs(id),
+    name VARCHAR(255) NOT NULL,
+    image VARCHAR(512) NOT NULL,
+    script TEXT NOT NULL,
+    status VARCHAR(50) NOT NULL,
+    logs TEXT,
+    exit_code INTEGER,
+    start_time TIMESTAMP,
+    end_time TIMESTAMP
 );
 
 CREATE INDEX idx_pipeline_runs_name ON pipeline_runs(pipeline_name);
@@ -758,7 +783,7 @@ The system uses three distinct file access patterns:
 sequenceDiagram
     actor User
     participant CLI
-    participant Validator as Verification/Dryrun Library
+    participant PipelineLib as pipeline-lib
     participant FS as Local Filesystem
 
     User->>CLI: cicd verify .pipelines/
@@ -770,8 +795,8 @@ sequenceDiagram
     loop For each file
         CLI->>FS: Read file content
         FS-->>CLI: YAML content
-        CLI->>Validator: Parse and validate
-        Validator-->>CLI: ValidationResult
+        CLI->>PipelineLib: Parse and validate
+        PipelineLib-->>CLI: ValidationResult
     end
 
     CLI->>CLI: Check uniqueness across files
@@ -798,7 +823,7 @@ sequenceDiagram
 sequenceDiagram
     actor User
     participant CLI
-    participant Validator as Verification/Dryrun Library
+    participant PipelineLib as pipeline-lib
     participant FS as Local Filesystem
 
     User->>CLI: cicd dryrun .pipelines/default.yaml
@@ -807,11 +832,11 @@ sequenceDiagram
     CLI->>FS: Read file
     FS-->>CLI: YAML content
 
-    CLI->>Validator: Parse and validate
-    Validator-->>CLI: PipelineConfig
+    CLI->>PipelineLib: Parse and validate
+    PipelineLib-->>CLI: PipelineConfig
 
-    CLI->>Validator: Generate execution plan
-    Validator-->>CLI: ExecutionPlan
+    CLI->>PipelineLib: Generate execution plan
+    PipelineLib-->>CLI: ExecutionPlan
 
     CLI->>CLI: Format as YAML
 
@@ -832,28 +857,29 @@ sequenceDiagram
 sequenceDiagram
     actor User
     participant CLI
-    participant ConfigVal as config-validator<br/>(Shared Library)
-    participant Gateway
-    participant ExecService as Execution Service
-    participant Queue as Task Queue<br/>(Redis/RabbitMQ)
+    participant PipelineLib as pipeline-lib<br/>(Shared Library)
+    participant Gateway as API Gateway<br/>:8080
+    participant ExecService as Execution Service<br/>:8081
+    participant Queue as Task Queue<br/>(Redis :6379)
     participant Worker as Worker<br/>(Inside Exec Service)
-    participant DB as PostgreSQL
+    participant DB as PostgreSQL<br/>:5432
 
     User->>CLI: cicd run --name default
 
-    Note over CLI,ConfigVal: CLI validates locally (optional)
-    CLI->>ConfigVal: validate (if needed)
-    ConfigVal-->>CLI: validation result
+    Note over CLI,PipelineLib: CLI validates locally (optional)
+    CLI->>PipelineLib: validate (if needed)
+    PipelineLib-->>CLI: validation result
 
-    CLI->>Gateway: POST /api/run
-    Gateway->>ExecService: POST /execution/run
+    CLI->>Gateway: POST /api/v1/pipelines/execute
+    Gateway->>ExecService: POST /api/v1/executions
 
     Note over ExecService: Generate run ID
-    ExecService->>ConfigVal: Parse & validate config
-    ConfigVal-->>ExecService: PipelineConfig
+    ExecService->>PipelineLib: Parse & validate config
+    PipelineLib-->>ExecService: PipelineConfig
     ExecService->>Queue: Publish ExecutionTask
-    ExecService->>DB: INSERT pipeline_run, stage_run, job_run
-    DB-->>ExecService: Created {run_id for all pipeline, stage, job, PENDING}
+    ExecService->>DB: INSERT pipeline_run, stage_run, job_run (PENDING)
+    DB-->>ExecService: Created records
+    ExecService-->>Gateway: Execution response
     Gateway-->>CLI: Pipeline submitted
     CLI-->>User: Run started: runId=123
 
@@ -861,7 +887,7 @@ sequenceDiagram
     Queue-->>Worker: Consume ExecutionTask
 
     loop For each stage
-        Worker->>DB: UPDATE stage status
+        Worker->>DB: UPDATE stage status = RUNNING
 
         par For each job
             Worker->>DB: UPDATE job status = RUNNING
@@ -869,10 +895,11 @@ sequenceDiagram
             Worker->>DB: UPDATE job status = SUCCESS/FAILED
         end
 
-        Worker->>DB: UPDATE stage status
+        Worker->>DB: UPDATE stage status = SUCCESS/FAILED
     end
 
     Worker->>DB: UPDATE pipeline status = SUCCESS/FAILED
+    Worker->>Queue: Acknowledge task
 ```
 
 **Key Points:**
@@ -882,7 +909,7 @@ sequenceDiagram
 - **External Queue**: Redis/RabbitMQ decouples API from execution
 - **Worker inside Exec Service**: Worker uses Service Layer which uses Repository Layer
 - **Repository Layer**: Exclusive access to database via Spring Data JPA
-- **Fast updates**: Each database write takes <1ms
+- **Fast updates**: Each database write takes less than 1ms
 - **Parallel jobs**: Jobs within same stage run concurrently
 - **Sequential stages**: Stages execute in order
 - **Live updates**: Database updated immediately via JPA
@@ -911,19 +938,19 @@ Use 'cicd report --pipeline default --run 123' to check status
 
 ---
 
-### 5. Check Execution Status
+### 4. Check Execution Status
 
 ```mermaid
 sequenceDiagram
     actor User
     participant CLI
-    participant Gateway
-    participant Report
-    participant DB
+    participant Gateway as API Gateway<br/>:8080
+    participant Report as Report Service<br/>:8082
+    participant DB as PostgreSQL<br/>:5432
 
     User->>CLI: cicd report --pipeline default --run 123
-    CLI->>Gateway: GET /api/report?pipeline=default&run=123
-    Gateway->>Report: GET /report/pipeline/default/run/123
+    CLI->>Gateway: GET /api/v1/pipelines/reports?pipeline=default&run=123
+    Gateway->>Report: GET /api/v1/reports?pipeline=default&run=123
 
     Report->>DB: SELECT pipeline_run<br/>JOIN stage_runs<br/>JOIN job_runs
     DB-->>Report: Execution data
@@ -942,19 +969,19 @@ sequenceDiagram
 
 ---
 
-### 6. Generate Report
+### 5. Generate Report
 
 ```mermaid
 sequenceDiagram
     actor User
     participant CLI
-    participant Gateway
-    participant Report
-    participant DB
+    participant Gateway as API Gateway<br/>:8080
+    participant Report as Report Service<br/>:8082
+    participant DB as PostgreSQL<br/>:5432
 
     User->>CLI: cicd report --pipeline default
-    CLI->>Gateway: GET /api/report?pipeline=default
-    Gateway->>Report: GET /report/pipeline/default
+    CLI->>Gateway: GET /api/v1/pipelines/reports?pipeline=default
+    Gateway->>Report: GET /api/v1/reports?pipeline=default
 
     Report->>DB: SELECT FROM pipeline_runs<br/>WHERE pipeline_name='default'
     DB-->>Report: List of runs
@@ -971,14 +998,14 @@ sequenceDiagram
 
 ### Validation Architecture
 
-Configuration validation is handled by the **config-validator** module - an **external shared library** that is used by both CLI and Execution Service.
+Configuration validation is handled by the **pipeline-lib** module - an **external shared library** that is used by both CLI and Execution Service.
 
-**Important:** The `config-validator` is a **standalone shared library** developed as part of this project, packaged as an independent JAR module with no dependencies on other system components.
+**Important:** The `pipeline-lib` is a **standalone shared library** developed as part of this project, packaged as an independent JAR module with no dependencies on other system components.
 
 ```
-config-validator (External Shared Library JAR)
+pipeline-lib (External Shared Library JAR)
+├── PipelineService: Main validation service interface
 ├── YamlParser: Parse YAML files into domain objects
-├── ConfigValidator: Validate pipeline rules and constraints
 ├── CycleDetector: Detect dependency cycles in job dependencies
 └── ExecutionPlanGenerator: Generate execution plans for dry runs
 ```
@@ -993,10 +1020,10 @@ config-validator (External Shared Library JAR)
 
 ```
 ┌─────────────────┐         ┌─────────────────────────┐
-│      CLI        │────────>│  config-validator JAR   │
+│      CLI        │────────>│  pipeline-lib JAR       │
 └─────────────────┘         │  (Shared Library)       │
                             │                         │
-┌─────────────────┐         │  - ConfigValidator      │
+┌─────────────────┐         │  - PipelineService      │
 │ Execution       │────────>│  - YamlParser           │
 │ Service         │         │  - CycleDetector        │
 └─────────────────┘         │  - ExecutionPlanGen     │
@@ -1009,7 +1036,7 @@ config-validator (External Shared Library JAR)
 - Both components use the exact same validation logic, ensuring consistency
 
 **Packaging:**
-- Built as a separate Gradle subproject
+- Built as a separate Gradle subproject (`pipeline-lib`)
 - Compiled into a standalone JAR (no Spring Boot, no external dependencies)
 - Published to local Maven repository or included as project dependency
 - Versioned independently (can update validation rules without redeploying services)
@@ -1052,146 +1079,6 @@ Example: `.pipelines/default.yaml:3:10: ERROR, wrong type of value given for pip
 
 ---
 
-## Java Implementation Guide
-
-### Project Structure
-
-```
-cicd-system/
-├── settings.gradle
-├── build.gradle
-├── gradlew
-├── gradlew.bat
-│
-├── domain/
-│   ├── src/main/java/com/company/cicd/domain/
-│   │   ├── config/
-│   │   │   ├── PipelineConfig.java
-│   │   │   ├── Stage.java
-│   │   │   └── Job.java
-│   │   └── dto/
-│   │       ├── RunRequest.java
-│   │       ├── RunResponse.java
-│   │       └── StatusUpdateRequest.java
-│   └── build.gradle
-│
-├── config-validator/
-│   ├── src/main/java/com/company/cicd/validator/
-│   │   ├── YamlParser.java
-│   │   ├── ConfigValidator.java
-│   │   ├── CycleDetector.java
-│   │   └── ExecutionPlanGenerator.java
-│   └── build.gradle
-│       # External shared library (standalone JAR)
-│       # Used by: CLI and Execution Service
-│       # No dependencies on Spring or other project modules
-│       # Pure Java library for validation and dry run logic
-│       dependencies {
-│           implementation 'org.yaml:snakeyaml:2.0'  # Only YAML parsing
-│       }
-│
-├── api-gateway/
-│   ├── src/main/java/com/company/cicd/gateway/
-│   │   ├── ApiGatewayApplication.java
-│   │   └── config/
-│   │       └── GatewayConfig.java
-│   ├── src/main/resources/
-│   │   └── application.yml
-│   └── build.gradle
-│
-├── execution-service/
-│   ├── src/main/java/com/company/cicd/execution/
-│   │   ├── ExecutionServiceApplication.java
-│   │   │
-│   │   ├── controller/
-│   │   │   └── ExecutionController.java
-│   │   │
-│   │   ├── worker/
-│   │   │   ├── PipelineExecutorWorker.java
-│   │   │   └── ExecutionTask.java
-│   │   │
-│   │   ├── service/
-│   │   │   ├── PipelineExecutionService.java
-│   │   │   ├── GitService.java
-│   │   │   └── DockerExecutor.java
-│   │   │
-│   │   ├── repository/
-│   │   │   ├── PipelineRunRepository.java
-│   │   │   ├── StageRunRepository.java
-│   │   │   └── JobRunRepository.java
-│   │   │
-│   │   ├── entity/
-│   │   │   ├── PipelineRun.java
-│   │   │   ├── StageRun.java
-│   │   │   └── JobRun.java
-│   │   │
-│   │   └── config/
-│   │       ├── AsyncConfig.java
-│   │       ├── RedisConfig.java
-│   │       └── DatabaseConfig.java
-│   │
-│   ├── src/main/resources/
-│   │   └── application.yml
-│   └── build.gradle
-│       dependencies {
-│           implementation 'org.springframework.boot:spring-boot-starter-web'
-│           implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-│           implementation 'org.postgresql:postgresql'
-│           implementation 'org.springframework.boot:spring-boot-starter-data-redis'
-│           implementation 'com.github.docker-java:docker-java:3.3.0'
-│           implementation 'org.eclipse.jgit:org.eclipse.jgit:6.5.0.202303070854-r'
-│           implementation project(':config-validator')  # Shared library
-│       }
-│
-├── report-service/
-│   ├── src/main/java/com/company/cicd/report/
-│   │   ├── ReportServiceApplication.java
-│   │   │
-│   │   ├── controller/
-│   │   │   └── ReportController.java
-│   │   │
-│   │   ├── service/
-│   │   │   └── ReportService.java
-│   │   │
-│   │   ├── repository/
-│   │   │   ├── PipelineRunRepository.java
-│   │   │   ├── StageRunRepository.java
-│   │   │   └── JobRunRepository.java
-│   │   │
-│   │   └── entity/
-│   │       ├── PipelineRun.java
-│   │       ├── StageRun.java
-│   │       └── JobRun.java
-│   │
-│   ├── src/main/resources/
-│   │   ├── application.yml
-│   │   └── schema.sql
-│   └── build.gradle
-│       dependencies {
-│           implementation 'org.springframework.boot:spring-boot-starter-web'
-│           implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-│           implementation 'org.postgresql:postgresql'
-│       }
-│
-└── cli/
-    ├── src/main/java/com/company/cicd/cli/
-    │   ├── CicdCli.java
-    │   └── commands/
-    │       ├── VerifyCommand.java
-    │       ├── DryRunCommand.java
-    │       ├── RunCommand.java
-    │       └── ReportCommand.java
-    ├── src/main/resources/
-    │   └── application.properties
-    └── build.gradle
-        dependencies {
-            implementation 'info.picocli:picocli:4.7.5'
-            implementation project(':config-validator')  # Shared library
-        }
-```
-
----
-
 ## Deployment Models
 
 ### Phase 1: Local Development
@@ -1201,9 +1088,9 @@ cicd-system/
 docker-compose up -d
 
 # Start services
-./gradlew :api-gateway:bootRun &
-./gradlew :execution-service:bootRun &
-./gradlew :report-service:bootRun &
+./gradlew :api-gateway:bootRun &        # Port 8080
+./gradlew :execution-service:bootRun &  # Port 8081
+./gradlew :report-service:bootRun &     # Port 8082
 
 # Use CLI
 ./gradlew :cli:run --args="verify .pipelines/"
@@ -1211,23 +1098,103 @@ docker-compose up -d
 ./gradlew :cli:run --args="report --pipeline default --run 1"
 ```
 
+**Service URLs (Phase 1):**
+- API Gateway: `http://localhost:8080`
+- Execution Service: `http://localhost:8081`
+- Report Service: `http://localhost:8082`
+
 **docker-compose.yml:**
 ```yaml
 version: '3.8'
+
 services:
   postgres:
-    image: postgres:15
+    image: postgres:15-alpine
     ports:
       - "5432:5432"
     environment:
       POSTGRES_DB: cicd
       POSTGRES_USER: cicd
-      POSTGRES_PASSWORD: cicd123
+      POSTGRES_PASSWORD: cicd
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cicd"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    ports:
+      - "5672:5672"   # AMQP
+      - "15672:15672" # Management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  api-gateway:
+    build: ./api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      - EXECUTION_SERVICE_URL=http://execution-service:8081
+      - REPORT_SERVICE_URL=http://report-service:8082
+    depends_on:
+      - execution-service
+      - report-service
+
+  execution-service:
+    build: ./execution-service
+    ports:
+      - "8081:8081"
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=cicd
+      - DB_USER=cicd
+      - DB_PASSWORD=cicd
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - postgres
+      - redis
+
+  report-service:
+    build: ./report-service
+    ports:
+      - "8082:8082"
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=cicd
+      - DB_USER=cicd_report
+      - DB_PASSWORD=cicd_report
+    depends_on:
+      - postgres
+
+volumes:
+  postgres-data:
+  redis-data:
 ```
 
 ### Phase 2: Remote Deployment
@@ -1246,15 +1213,15 @@ Services deployed to cloud infrastructure:
 
 **Scaling Example:**
 ```
-Load Balancer (API Gateway)
+Load Balancer (API Gateway :443)
     ↓
-Execution Service Instance 1  ─┐
-Execution Service Instance 2  ─┼─→ Redis Queue (Shared)
-Execution Service Instance 3  ─┘
+Execution Service Instance 1 :8081  ─┐
+Execution Service Instance 2 :8081  ─┼─→ Redis Queue (Shared)
+Execution Service Instance 3 :8081  ─┘
     ↓
 PostgreSQL (Shared)
     ↓
-Report Service (Read Replicas)
+Report Service :8082 (Read Replicas)
 ```
 
 Each Execution Service instance:
@@ -1287,13 +1254,13 @@ Data Access Pattern:
 ```
 
 **Advantages:**
-- ✅ **Better performance**: No HTTP overhead for database operations
-- ✅ **Simpler code**: Direct JPA instead of HTTP clients
-- ✅ **ACID guarantees**: Database transactions ensure consistency
-- ✅ **Immediate consistency**: No eventual consistency concerns
-- ✅ **Easier to implement**: Standard Spring Data JPA patterns
-- ✅ **Better debugging**: Database logs show all operations
-- ✅ **Appropriate for project scale**: Handles hundreds of concurrent pipelines
+- **Better performance**: No HTTP overhead for database operations
+- **Simpler code**: Direct JPA instead of HTTP clients
+- **ACID guarantees**: Database transactions ensure consistency
+- **Immediate consistency**: No eventual consistency concerns
+- **Easier to implement**: Standard Spring Data JPA patterns
+- **Better debugging**: Database logs show all operations
+- **Appropriate for project scale**: Handles hundreds of concurrent pipelines
 
 **What this means:**
 ```
@@ -1304,22 +1271,22 @@ Worker Thread → JPA Repository → PostgreSQL
 ```
 
 **Trade-offs:**
-- ⚠️ **Coupled schema**: Both services must agree on database structure
-- ⚠️ **Coordinated deployment**: Schema changes need careful migration
-- ⚠️ **Shared connection pool**: Services compete for database connections
+- **Coupled schema**: Both services must agree on database structure
+- **Coordinated deployment**: Schema changes need careful migration
+- **Shared connection pool**: Services compete for database connections
 
 **When this is appropriate:**
-- ✅ Services are tightly coupled (execution and reporting)
-- ✅ Data model is stable
-- ✅ Scale is moderate (not millions of transactions/second)
-- ✅ Team owns both services
-- ✅ Simplicity is valued over pure microservice isolation
+- Services are tightly coupled (execution and reporting)
+- Data model is stable
+- Scale is moderate (not millions of transactions/second)
+- Team owns both services
+- Simplicity is valued over pure microservice isolation
 
 **When to reconsider:**
-- ❌ Need independent schema evolution
-- ❌ Services owned by different teams
-- ❌ Extreme scale requirements
-- ❌ Need event sourcing or audit trail
+- Need independent schema evolution
+- Services owned by different teams
+- Extreme scale requirements
+- Need event sourcing or audit trail
 
 ---
 
@@ -1350,45 +1317,45 @@ External Infrastructure:
 - **Monitoring**: Queue depth, consumer lag metrics
 
 **Advantages:**
-- ✅ **Clear layering**: Controller → Service → Repository (standard pattern)
-- ✅ **Dependency injection**: All components injected via @Autowired
-- ✅ **Zero latency**: Direct method calls within same JVM (no serialization, no network)
-- ✅ **Single deployment**: One JAR file contains everything
-- ✅ **Simpler testing**: Test each layer independently with mocks
-- ✅ **No duplication**: All service logic in one place
-- ✅ **Easy debugging**: Single application to attach debugger
-- ✅ **Scalability**: Multiple instances can consume from same queue
-- ✅ **Reliability**: Persistent queue survives restarts
+- **Clear layering**: Controller → Service → Repository (standard pattern)
+- **Dependency injection**: All components injected via @Autowired
+- **Zero latency**: Direct method calls within same JVM (no serialization, no network)
+- **Single deployment**: One JAR file contains everything
+- **Simpler testing**: Test each layer independently with mocks
+- **No duplication**: All service logic in one place
+- **Easy debugging**: Single application to attach debugger
+- **Scalability**: Multiple instances can consume from same queue
+- **Reliability**: Persistent queue survives restarts
 
 ---
 
 ### Summary of Design Choices
 
 **What We Keep:**
-- ✅ Async pipeline execution (necessary, pipelines take minutes to hours)
-- ✅ Background worker threads (necessary for non-blocking API)
-- ✅ Microservices architecture (good for learning and scalability)
-- ✅ REST API communication (simple, well-understood)
-- ✅ **Layered architecture** (Controller → Service → Repository → Database)
-- ✅ **Repository Layer** (exclusive database access, clean separation)
-- ✅ **Shared validation library** (config-validator used by CLI and Execution Service)
-- ✅ Worker as internal component (code sharing, simplicity)
-- ✅ **External Task Queue** (persistence, reliability, distribution)
-- ✅ **Shared database** (performance, simplicity, ACID guarantees)
+- Async pipeline execution (necessary, pipelines take minutes to hours)
+- Background worker threads (necessary for non-blocking API)
+- Microservices architecture (good for learning and scalability)
+- REST API communication (simple, well-understood)
+- **Layered architecture** (Controller → Service → Repository → Database)
+- **Repository Layer** (exclusive database access, clean separation)
+- **Shared validation library** (pipeline-lib used by CLI and Execution Service)
+- Worker as internal component (code sharing, simplicity)
+- **External Task Queue** (persistence, reliability, distribution)
+- **Shared database** (performance, simplicity, ACID guarantees)
 
 **What We Avoid:**
-- ❌ Separate Worker service - code duplication, deployment complexity
-- ❌ HTTP calls for database writes - unnecessary overhead
-- ❌ Event-driven database updates - adds complexity without clear benefit
-- ❌ Service-owned databases - inappropriate for tightly coupled services
+- Separate Worker service (code duplication, deployment complexity)
+- HTTP calls for database writes (unnecessary overhead)
+- Event-driven database updates (adds complexity without clear benefit)
+- Service-owned databases (inappropriate for tightly coupled services)
 
 **Critical Architecture Rules:**
 
 1. **Database Access**:
-    - ✅ Execution Service: Write access (INSERT/UPDATE)
-    - ✅ Report Service: Read-only access (SELECT)
-    - ✅ Both services share same PostgreSQL instance
-    - ✅ Use database users with appropriate permissions
+    - Execution Service: Write access (INSERT/UPDATE)
+    - Report Service: Read-only access (SELECT)
+    - Both services share same PostgreSQL instance
+    - Use database users with appropriate permissions
 
 2. **Service Communication**:
     - CLI → Services: HTTP REST API via Gateway
@@ -1413,7 +1380,7 @@ External Infrastructure:
 1. **PostgreSQL**: Persistent storage for execution history (shared by both services)
 2. **Redis/RabbitMQ**: Task queue for decoupling and distribution
 3. **Docker**: Container execution
-4. **config-validator**: Shared library for validation logic (used by CLI and Execution Service)
+4. **pipeline-lib**: Shared library for validation logic (used by CLI and Execution Service)
 
 **When You'd Need More Complex Architecture:**
 - Thousands of pipelines per second
@@ -1428,7 +1395,7 @@ For this project and learning purposes, this design provides the right balance o
 ## References
 
 - [Spring Boot Documentation](https://spring.io/projects/spring-boot)
-- [Spring Cloud Gateway](https://spring.io/projects/spring-cloud-gateway)
+- [Spring Boot WebFlux](https://docs.spring.io/spring-framework/reference/web/webflux.html)
 - [Spring Data JPA](https://spring.io/projects/spring-data-jpa)
 - [Spring Data Redis](https://spring.io/projects/spring-data-redis)
 - [Gradle Multi-Project Builds](https://docs.gradle.org/current/userguide/multi_project_builds.html)
