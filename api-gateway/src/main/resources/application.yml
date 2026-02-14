@@ -1,96 +1,29 @@
-# API Gateway Configuration
 spring:
   application:
-    name: api-gateway
+    name: cicd-api-gateway
 
-  # Cloud Gateway Configuration
-  cloud:
-    gateway:
-      # Global CORS configuration
-      globalcors:
-        cors-configurations:
-          '[/**]':
-            allowedOrigins: "*"
-            allowedMethods:
-              - GET
-              - POST
-              - PUT
-              - DELETE
-              - OPTIONS
-            allowedHeaders: "*"
-
-      # Discovery configuration (disabled for Phase 1)
-      discovery:
-        locator:
-          enabled: false
-
-      # HTTP client configuration
-      httpclient:
-        connect-timeout: 5000
-        response-timeout: 30s
-        pool:
-          max-connections: 100
-          acquire-timeout: 45s
-
-# Server configuration
 server:
   port: 8080
 
-# Service URLs
-# Phase 1: All services run on localhost
 services:
   execution:
-    url: http://localhost:8082
+    url: ${EXECUTION_SERVICE_URL:http://localhost:8081}
   report:
-    url: http://localhost:8083
+    url: ${REPORT_SERVICE_URL:http://localhost:8082}
 
-# Logging configuration
-logging:
-  level:
-    root: INFO
-    edu.northeastern.cs7580: DEBUG
-    org.springframework.cloud.gateway: DEBUG
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
-
-# Actuator endpoints configuration
+# Actuator endpoints
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,gateway,metrics
-      base-path: /actuator
+        include: health,info,metrics,gateway
   endpoint:
     health:
       show-details: always
-      enabled: true
-    info:
-      enabled: true
     gateway:
       enabled: true
 
-# Application info
-info:
-  app:
-    name: CI/CD API Gateway
-    description: Single entry point for all CI/CD system requests
-    version: 1.0.0
-    phase: Phase 1 - Local Development
-
----
-# Phase 2: Remote deployment profile
-spring:
-  config:
-    activate:
-      on-profile: remote
-
-services:
-  execution:
-    url: ${EXECUTION_SERVICE_URL:http://execution-service:8082}
-  report:
-    url: ${REPORT_SERVICE_URL:http://report-service:8083}
-
 logging:
   level:
-    root: WARN
-    edu.northeastern.cs7580: INFO
+    org.springframework.cloud.gateway: DEBUG
+    reactor.netty: INFO
