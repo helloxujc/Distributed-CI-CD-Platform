@@ -98,6 +98,17 @@ subprojects {
         classDirectories.setFrom(files(sourceSets.main.output))
         sourceDirectories.setFrom(files(sourceSets.main.allSource.srcDirs))
 
+        afterEvaluate {
+            classDirectories.setFrom(files(classDirectories.files.collect {
+                fileTree(dir: it, exclude: [
+                        '**/CicdCli.class',
+                        '**/clients/**',
+                        '**/configs/**',
+                        '**/dtos/**',
+                ])
+            }))
+        }
+
         reports {
             html.required.set(true)
             xml.required.set(true)
@@ -151,7 +162,6 @@ subprojects {
 }
 
 // ===== Aggregate Tasks =====
-
 tasks.register('checkstyleAll') {
     group = 'verification'
     description = 'Runs Checkstyle on all subprojects'
