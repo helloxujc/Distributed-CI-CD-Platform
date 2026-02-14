@@ -1,4 +1,4 @@
-package edu.northeaster.cs7580.apigateway;
+package edu.northeastern.cs7580.cicd.apigateway;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
