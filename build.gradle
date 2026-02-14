@@ -101,10 +101,12 @@ subprojects {
         afterEvaluate {
             classDirectories.setFrom(files(classDirectories.files.collect {
                 fileTree(dir: it, exclude: [
-                        '**/CicdCli.class',
+                        '**/**Application.class',
+                        '**/controllers/**',
                         '**/clients/**',
                         '**/configs/**',
                         '**/dtos/**',
+                        '**/CicdCli.class',
                 ])
             }))
         }
