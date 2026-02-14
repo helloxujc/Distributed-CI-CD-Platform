@@ -3,15 +3,15 @@ package edu.northeastern.cs7580.cicd.cli.commands;
 import edu.northeastern.cs7580.cicd.cli.cores.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.cores.PathPolicy;
 import edu.northeastern.cs7580.cicd.cli.cores.RepoRootDetector;
+import edu.northeastern.cs7580.cicd.cli.formatters.DefaultDryrunFormatter;
+import edu.northeastern.cs7580.cicd.cli.formatters.DryrunFormatter;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
 import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
-import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
-import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.List;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Parameters;
@@ -25,7 +25,8 @@ import picocli.CommandLine.Parameters;
  * The output shows the execution order in YAML format.
  *
  * <p>Pipeline validation and execution plan generation are delegated to
- * {@link PipelineService} from the pipeline library.
+ * {@link PipelineService} from the pipeline library. Output formatting is
+ * delegated to {@link DryrunFormatter}.
  */
 @Command(
     name = "dryrun",
@@ -40,12 +41,18 @@ public class DryrunCommand implements Callable<Integer> {
   private final PipelineService pipelineService;
   private final RepoRootDetector repoRootDetector;
   private final PathPolicy pathPolicy;
+  private final DryrunFormatter formatter;
 
   /**
    * Creates a new {@code DryrunCommand} with default dependencies.
    */
   public DryrunCommand() {
-    this(PipelineServiceFactory.create(), new RepoRootDetector(), new PathPolicy());
+    this(
+        PipelineServiceFactory.create(),
+        new RepoRootDetector(),
+        new PathPolicy(),
+        new DefaultDryrunFormatter()
+    );
   }
 
   /**
@@ -54,14 +61,17 @@ public class DryrunCommand implements Callable<Integer> {
    * @param pipelineService pipeline service from library
    * @param repoRootDetector detector used to find the Git repository root
    * @param pathPolicy policy used to enforce path validation rules
+   * @param formatter formatter for rendering execution plans
    */
   public DryrunCommand(
       PipelineService pipelineService,
       RepoRootDetector repoRootDetector,
-      PathPolicy pathPolicy) {
+      PathPolicy pathPolicy,
+      DryrunFormatter formatter) {
     this.pipelineService = pipelineService;
     this.repoRootDetector = repoRootDetector;
     this.pathPolicy = pathPolicy;
+    this.formatter = formatter;
   }
 
   /**
@@ -90,11 +100,12 @@ public class DryrunCommand implements Callable<Integer> {
       pathPolicy.enforceUnderPipelines(repoRoot, resolved);
       pathPolicy.enforceExistingRegularFile(resolved);
 
+      Pipeline pipeline = pipelineService.validatePipeline(resolved);
       ExecutionPlan plan = pipelineService.createExecutionPlan(resolved);
 
       System.out.println("OK: dryrun validation succeeded");
 
-      String formattedPlan = formatExecutionPlan(plan);
+      String formattedPlan = formatter.format(pipeline, plan);
       System.out.print(formattedPlan);
 
       return ExitCodes.OK;
@@ -106,49 +117,6 @@ public class DryrunCommand implements Callable<Integer> {
       System.err.println(e.getMessage());
       return ExitCodes.CONFIG_VALIDATION_ERROR;
     }
-  }
-
-  /**
-   * Formats the execution plan as YAML.
-   *
-   * <p>This formats the plan in a simple YAML-style format showing
-   * stages and their jobs in execution order.
-   *
-   * @param plan the execution plan to format
-   * @return YAML-formatted string
-   */
-  private String formatExecutionPlan(ExecutionPlan plan) {
-    StringBuilder output = new StringBuilder();
-
-    for (StageExecution stage : plan.getStages()) {
-      output.append(stage.getStageName()).append(":\n");
-
-      for (Job job : stage.getJobs()) {
-        output.append("    ").append(job.getName()).append(":\n");
-
-        if (job.getImage() != null && !job.getImage().isBlank()) {
-          output.append("        image: ").append(job.getImage()).append("\n");
-        }
-
-        List<String> scriptCommands = job.getScriptCommands();
-        if (!scriptCommands.isEmpty()) {
-          output.append("        script:\n");
-          for (String command : scriptCommands) {
-            output.append("            - ").append(command).append("\n");
-          }
-        }
-
-        List<String> needs = job.getNeeds();
-        if (needs != null && !needs.isEmpty()) {
-          output.append("        needs:\n");
-          for (String need : needs) {
-            output.append("            - ").append(need).append("\n");
-          }
-        }
-      }
-    }
-
-    return output.toString();
   }
 
   /**
