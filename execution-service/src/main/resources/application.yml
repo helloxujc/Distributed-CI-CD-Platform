@@ -1,13 +1,20 @@
 spring:
   application:
-    name: execution-service
-  data:
-    redis:
-      host: localhost
-  task:
-    execution:
-      pool:
-        core-size: 5
+    name: cicd-execution-service
 
 server:
-  port: 8082
+  port: 8081
+
+logging:
+  level:
+    edu.northeastern.cs7580: INFO
+    com.github.dockerjava: WARN
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
