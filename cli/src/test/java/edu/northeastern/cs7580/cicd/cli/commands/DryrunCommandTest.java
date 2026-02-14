@@ -1,6 +1,7 @@
 package edu.northeastern.cs7580.cicd.cli.commands;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.when;
 import edu.northeastern.cs7580.cicd.cli.cores.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.cores.PathPolicy;
 import edu.northeastern.cs7580.cicd.cli.cores.RepoRootDetector;
+import edu.northeastern.cs7580.cicd.cli.formatters.DefaultDryrunFormatter;
 import edu.northeastern.cs7580.cicd.cli.formatters.DryrunFormatter;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
@@ -21,6 +23,7 @@ import edu.northeastern.cs7580.cicd.pipelinelib.model.PipelineMetadata;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -154,5 +157,78 @@ class DryrunCommandTest {
 
   private Path createTestRepoRoot() {
     return Path.of("fake-repo");
+  }
+
+
+  @Test
+  void defaultConstructor_initializesDependencies() throws Exception {
+    DryrunCommand cmd = new DryrunCommand();
+
+    Object pipelineService = getField(cmd, "pipelineService");
+    Object repoRootDetector = getField(cmd, "repoRootDetector");
+    final Object pathPolicy = getField(cmd, "pathPolicy");
+    final Object formatter = getField(cmd, "formatter");
+
+    assertNotNull(pipelineService);
+    assertTrue(pipelineService instanceof PipelineService);
+
+    assertNotNull(repoRootDetector);
+    assertTrue(repoRootDetector instanceof RepoRootDetector);
+
+    assertNotNull(pathPolicy);
+    assertTrue(pathPolicy instanceof PathPolicy);
+
+    assertNotNull(formatter);
+    assertTrue(formatter instanceof DefaultDryrunFormatter);
+    assertTrue(formatter instanceof DryrunFormatter);
+  }
+
+  private static Object getField(Object target, String fieldName) throws Exception {
+    Field f = target.getClass().getDeclaredField(fieldName);
+    f.setAccessible(true);
+    return f.get(target);
+  }
+
+  @Test
+  void call_whenNotInGitRepo_returnsGitRepositoryError() throws Exception {
+    final RepoRootDetector fakeDetector = new NullRepoRootDetector();
+    final PathPolicy pathPolicy = new PathPolicy();
+    final DefaultDryrunFormatter formatter = new DefaultDryrunFormatter();
+
+    DryrunCommand cmd =
+        new DryrunCommand(null, fakeDetector, pathPolicy, formatter);
+
+    ByteArrayOutputStream errContent = new ByteArrayOutputStream();
+    PrintStream originalErr = System.err;
+    System.setErr(new PrintStream(errContent, true, StandardCharsets.UTF_8));
+
+    int exitCode = cmd.call();
+
+    System.setErr(originalErr);
+
+    assertEquals(ExitCodes.GIT_REPOSITORY_ERROR, exitCode);
+    assertTrue(
+        errContent.toString(StandardCharsets.UTF_8)
+            .contains("cicd must be run from within a Git repository"));
+  }
+
+  /**
+   * Fake RepoRootDetector that simulates not being inside a Git repository.
+   */
+  private static final class NullRepoRootDetector extends RepoRootDetector {
+    @Override
+    public Path findRepoRoot(Path start) {
+      return null;
+    }
+  }
+
+  @Test
+  void getFilePath_returnsParsedArgument() {
+    DryrunCommand cmd = new DryrunCommand();
+    CommandLine line = new CommandLine(cmd);
+
+    line.parseArgs(".pipelines/test.yaml");
+
+    assertEquals(".pipelines/test.yaml", cmd.getFilePath());
   }
 }
