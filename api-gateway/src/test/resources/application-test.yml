@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: cicd-api-gateway-test
+
+server:
+  port: 0  # Random port for tests
+
+logging:
+  level:
+    edu.northeastern.cs7580: DEBUG

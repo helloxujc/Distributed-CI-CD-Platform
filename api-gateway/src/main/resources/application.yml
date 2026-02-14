@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: cicd-api-gateway
+
+server:
+  port: 8080
+
+services:
+  execution:
+    url: ${EXECUTION_SERVICE_URL:http://localhost:8081}
+  report:
+    url: ${REPORT_SERVICE_URL:http://localhost:8082}
+
+# Actuator endpoints
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,gateway
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      enabled: true
+
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    reactor.netty: INFO
