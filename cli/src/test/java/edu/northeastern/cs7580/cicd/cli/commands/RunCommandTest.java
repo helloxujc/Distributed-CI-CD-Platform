@@ -4,18 +4,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import edu.northeastern.cs7580.cicd.cli.clients.PipelineExecutionClient;
 import edu.northeastern.cs7580.cicd.cli.clients.dtos.RunRequestDto;
 import edu.northeastern.cs7580.cicd.cli.clients.dtos.RunResponseDto;
+import edu.northeastern.cs7580.cicd.cli.cores.DefaultGitStateValidator;
 import edu.northeastern.cs7580.cicd.cli.cores.ExitCodes;
+import edu.northeastern.cs7580.cicd.cli.cores.GitStateException;
+import edu.northeastern.cs7580.cicd.cli.cores.GitStateValidator;
+import edu.northeastern.cs7580.cicd.cli.cores.RepoRootDetector;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import picocli.CommandLine;
 
 class RunCommandTest {
@@ -28,9 +28,9 @@ class RunCommandTest {
 
   @Test
   void constructor_shouldThrow_whenExecutionClientIsNull() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new RunCommand(null));
+    NullPointerException ex =
+        assertThrows(NullPointerException.class, () -> new RunCommand(null));
+    assertEquals("executionClient", ex.getMessage());
   }
 
   @Test
@@ -74,6 +74,74 @@ class RunCommandTest {
     public edu.northeastern.cs7580.cicd.cli.clients.dtos.RunResponseDto executePipeline(
         edu.northeastern.cs7580.cicd.cli.clients.dtos.RunRequestDto request) {
       throw new UnsupportedOperationException("Not used by parsing tests");
+    }
+  }
+
+  @Test
+  void call_returnsGitRepoErrorWhenGitValidationFails() {
+    PipelineExecutionClient executionClient = new ThrowingExecutionClient();
+    RepoRootDetector repoRootDetector = new FixedRepoRootDetector(Path.of("."));
+    GitStateValidator gitStateValidator = new ThrowingGitStateValidator("Branch mismatch");
+
+    RunCommand cmd = new RunCommand(executionClient, repoRootDetector, gitStateValidator);
+    new CommandLine(cmd).parseArgs("--name", "default");
+
+    int exitCode = cmd.call();
+    assertEquals(ExitCodes.GIT_REPOSITORY_ERROR, exitCode);
+  }
+
+  /**
+   * Implements a {@link GitStateValidator} that always fails validation.
+   */
+  private static final class ThrowingGitStateValidator implements GitStateValidator {
+
+    private final String message;
+
+    /**
+     * Creates a validator that always throws {@link GitStateException}.
+     *
+     * @param message exception message
+     */
+    private ThrowingGitStateValidator(String message) {
+      this.message = message;
+    }
+
+    @Override
+    public void validate(Path repoRoot, String requestedBranch, String requestedCommit) {
+      throw new GitStateException(message);
+    }
+  }
+
+  /**
+   * Implements a {@link RepoRootDetector} that always returns a fixed repo root.
+   */
+  private static final class FixedRepoRootDetector extends RepoRootDetector {
+
+    private final Path repoRoot;
+
+    /**
+     * Creates a detector that always returns the given repository root.
+     *
+     * @param repoRoot repository root
+     */
+    private FixedRepoRootDetector(Path repoRoot) {
+      this.repoRoot = repoRoot;
+    }
+
+    @Override
+    public Path findRepoRoot(Path start) {
+      return repoRoot;
+    }
+  }
+
+  /**
+   * Implements an execution client that must not be called in this test.
+   */
+  private static final class ThrowingExecutionClient implements PipelineExecutionClient {
+
+    @Override
+    public RunResponseDto executePipeline(RunRequestDto request) {
+      throw new AssertionError("executePipeline must not be called when Git validation fails.");
     }
   }
 }

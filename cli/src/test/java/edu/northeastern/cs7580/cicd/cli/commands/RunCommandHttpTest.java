@@ -7,7 +7,10 @@ import edu.northeastern.cs7580.cicd.cli.clients.PipelineExecutionClient;
 import edu.northeastern.cs7580.cicd.cli.clients.dtos.RunRequestDto;
 import edu.northeastern.cs7580.cicd.cli.clients.dtos.RunResponseDto;
 import edu.northeastern.cs7580.cicd.cli.cores.ExitCodes;
+import edu.northeastern.cs7580.cicd.cli.cores.GitStateValidator;
+import edu.northeastern.cs7580.cicd.cli.cores.RepoRootDetector;
 import java.lang.reflect.Field;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import picocli.CommandLine;
 
@@ -18,7 +21,7 @@ class RunCommandHttpTest {
     FakeExecutionClient fakeClient = new FakeExecutionClient();
     fakeClient.nextResponse = createResponse(7L, "RUNNING", "ok");
 
-    RunCommand cmd = new RunCommand(fakeClient);
+    RunCommand cmd = createCommand(fakeClient);
     CommandLine line = new CommandLine(cmd);
 
     int exitCode = line.execute("--name", "default");
@@ -36,7 +39,7 @@ class RunCommandHttpTest {
     FakeExecutionClient fakeClient = new FakeExecutionClient();
     fakeClient.throwOnExecute = new RuntimeException("boom");
 
-    RunCommand cmd = new RunCommand(fakeClient);
+    RunCommand cmd = createCommand(fakeClient);
     CommandLine line = new CommandLine(cmd);
 
     int exitCode = line.execute("--name", "default");
@@ -46,7 +49,7 @@ class RunCommandHttpTest {
   @Test
   void run_missingNameAndFile_returnsInvalidCliArguments() {
     FakeExecutionClient fakeClient = new FakeExecutionClient();
-    RunCommand cmd = new RunCommand(fakeClient);
+    RunCommand cmd = createCommand(fakeClient);
     CommandLine line = new CommandLine(cmd);
 
     int exitCode = line.execute();
@@ -58,24 +61,31 @@ class RunCommandHttpTest {
     FakeExecutionClient fakeClient = new FakeExecutionClient();
     fakeClient.nextResponse = createResponse(10L, "RUNNING", "ok");
 
-    RunCommand cmd = new RunCommand(fakeClient);
+    RunCommand cmd = createCommand(fakeClient);
     CommandLine line = new CommandLine(cmd);
 
     int exitCode = line.execute("--file", ".pipelines/release.yaml");
-
     assertEquals(ExitCodes.OK, exitCode);
 
     RunRequestDto sent = fakeClient.lastRequest;
     assertNotNull(sent);
 
-    assertEquals(".pipelines/release.yaml",
-        getField(sent, "file", String.class));
-    assertEquals("main",
-        getField(sent, "gitBranch", String.class));
-    assertEquals("latest",
-        getField(sent, "gitCommit", String.class));
+    assertEquals(".pipelines/release.yaml", getField(sent, "file", String.class));
+    assertEquals("main", getField(sent, "gitBranch", String.class));
+    assertEquals("latest", getField(sent, "gitCommit", String.class));
   }
 
+  /**
+   * Creates a {@link RunCommand} with Git validation bypassed.
+   *
+   * @param client execution client to inject
+   * @return configured run command
+   */
+  private static RunCommand createCommand(PipelineExecutionClient client) {
+    RepoRootDetector fixedRepoRootDetector = new FixedRepoRootDetector(Path.of("."));
+    GitStateValidator noOpValidator = new NoOpGitStateValidator();
+    return new RunCommand(client, fixedRepoRootDetector, noOpValidator);
+  }
 
   private static RunResponseDto createResponse(long runId, String status, String message)
       throws Exception {
@@ -98,6 +108,39 @@ class RunCommandHttpTest {
         throw throwOnExecute;
       }
       return nextResponse;
+    }
+  }
+
+  /**
+   * Implements a repository root detector that always returns a fixed path.
+   */
+  private static final class FixedRepoRootDetector extends RepoRootDetector {
+
+    private final Path repoRoot;
+
+    /**
+     * Creates a detector that always returns the given repository root.
+     *
+     * @param repoRoot repository root
+     */
+    private FixedRepoRootDetector(Path repoRoot) {
+      this.repoRoot = repoRoot;
+    }
+
+    @Override
+    public Path findRepoRoot(Path start) {
+      return repoRoot;
+    }
+  }
+
+  /**
+   * Implements a Git state validator that always passes.
+   */
+  private static final class NoOpGitStateValidator implements GitStateValidator {
+
+    @Override
+    public void validate(Path repoRoot, String requestedBranch, String requestedCommit) {
+      // No-op for HTTP path tests.
     }
   }
 

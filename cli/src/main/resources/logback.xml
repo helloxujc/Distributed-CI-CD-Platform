@@ -1,0 +1,4 @@
+<configuration>
+    <root level="INFO"/>
+    <logger name="org.eclipse.jgit" level="WARN"/>
+</configuration>

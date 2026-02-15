@@ -4,25 +4,38 @@ import edu.northeastern.cs7580.cicd.cli.clients.ApiGatewayClient;
 import edu.northeastern.cs7580.cicd.cli.clients.PipelineExecutionClient;
 import edu.northeastern.cs7580.cicd.cli.clients.dtos.RunRequestDto;
 import edu.northeastern.cs7580.cicd.cli.clients.dtos.RunResponseDto;
+import edu.northeastern.cs7580.cicd.cli.cores.DefaultGitStateValidator;
 import edu.northeastern.cs7580.cicd.cli.cores.ExitCodes;
+import edu.northeastern.cs7580.cicd.cli.cores.GitStateException;
+import edu.northeastern.cs7580.cicd.cli.cores.GitStateValidator;
 import edu.northeastern.cs7580.cicd.cli.cores.OptionValidator;
+import edu.northeastern.cs7580.cicd.cli.cores.RepoRootDetector;
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.concurrent.Callable;
 import picocli.CommandLine;
 
 /**
  * Implements the {@code run} CLI subcommand for executing CI/CD pipelines.
  *
- * <p>This command executes a pipeline identified either by its name or by
- * specifying a configuration file path. Exactly one of {@code --name} or
- * {@code --file} must be provided.
+ * <p>This command is responsible for validating the invocation context and
+ * input options before delegating execution to the controller via HTTP. It
+ * ensures that the CLI is executed from within a Git repository and that the
+ * requested branch/commit matches the current repository state to avoid
+ * confusion about which code version is being executed.
  *
- * <p>Optional Git options allow specifying the branch and commit to use for
- * execution. If not provided, the default branch {@code main} and the latest
- * commit are assumed.
+ * <p>The {@code RunCommand} enforces the following rules:
+ * <ul>
+ *   <li>Exactly one of {@code --name} or {@code --file} must be provided.</li>
+ *   <li>The CLI must be executed from within a Git repository
+ *       (a {@code .git/} directory must be found by traversing upward).</li>
+ *   <li>If {@code --branch} is specified, it must match the current branch
+ *       (detached HEAD is rejected when a branch is required).</li>
+ *   <li>If {@code --commit} is specified and not {@code latest}, it must match
+ *       the current {@code HEAD} commit (full SHA or prefix).</li>
+ * </ul>
  *
- * <p>This class currently defines only the CLI interface layer. Validation,
- * Git state checks, and HTTP delegation will be added incrementally.
+ * <p>Remote execution is delegated to {@link PipelineExecutionClient}.
  */
 @CommandLine.Command(
     name = "run",
@@ -75,22 +88,37 @@ public final class RunCommand implements Callable<Integer> {
   private String commit;
 
   private final PipelineExecutionClient executionClient;
+  private final RepoRootDetector repoRootDetector;
+  private final GitStateValidator gitStateValidator;
 
   /** Creates a run command using the default {@link ApiGatewayClient}. */
   public RunCommand() {
-    this(new ApiGatewayClient());
+    this(new ApiGatewayClient(), new RepoRootDetector(), new DefaultGitStateValidator());
   }
 
   /**
-   * Creates a run command with an injected API gateway client.
+   * Creates a run command with an injected execution client.
    *
    * @param executionClient gateway client to use
    */
   public RunCommand(PipelineExecutionClient executionClient) {
-    if (executionClient == null) {
-      throw new IllegalArgumentException("executionClient must not be null");
-    }
-    this.executionClient = executionClient;
+    this(executionClient, new RepoRootDetector(), new DefaultGitStateValidator());
+  }
+
+  /**
+   * Creates a run command with injected dependencies.
+   *
+   * @param executionClient gateway client to use
+   * @param repoRootDetector repository root detector
+   * @param gitStateValidator git state validator
+   */
+  public RunCommand(
+      PipelineExecutionClient executionClient,
+      RepoRootDetector repoRootDetector,
+      GitStateValidator gitStateValidator) {
+    this.executionClient = Objects.requireNonNull(executionClient, "executionClient");
+    this.repoRootDetector = Objects.requireNonNull(repoRootDetector, "repoRootDetector");
+    this.gitStateValidator = Objects.requireNonNull(gitStateValidator, "gitStateValidator");
   }
 
   /**
@@ -105,6 +133,19 @@ public final class RunCommand implements Callable<Integer> {
     } catch (CommandLine.ParameterException e) {
       System.err.println(e.getMessage());
       return ExitCodes.INVALID_CLI_ARGUMENTS;
+    }
+
+    try {
+      Path currentDir = Path.of("").toAbsolutePath();
+      Path repoRoot = repoRootDetector.findRepoRoot(currentDir);
+      if (repoRoot == null) {
+        System.err.println("Not inside a Git repository.");
+        return ExitCodes.GIT_REPOSITORY_ERROR;
+      }
+      gitStateValidator.validate(repoRoot, branch, commit);
+    } catch (GitStateException e) {
+      System.err.println(e.getMessage());
+      return ExitCodes.GIT_REPOSITORY_ERROR;
     }
 
     String filePath = file == null ? null : file.toString();
@@ -128,4 +169,3 @@ public final class RunCommand implements Callable<Integer> {
     }
   }
 }
-
