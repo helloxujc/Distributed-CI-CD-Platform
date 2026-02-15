@@ -78,6 +78,14 @@ public class ExecutionController {
   }
 
   /**
+   * Constructor for testing - allows injection of PipelineService.
+   */
+  protected ExecutionController(ExecutionService executionService, PipelineService pipelineService) {
+    this.executionService = executionService;
+    this.pipelineService = pipelineService;
+  }
+
+  /**
    * Executes a pipeline based on the provided configuration.
    *
    * <p>This endpoint receives a pipeline execution request from the API Gateway
