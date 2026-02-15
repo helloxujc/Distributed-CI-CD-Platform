@@ -15,10 +15,17 @@ public class DockerExecutor {
     // Execute steps
     // Capture output
     // Cleanup
+    return null;
   }
 
-  private String createContainer(String image) { }
-  private int executeStep(String containerId, String command) { }
-  private String captureOutput(String containerId) { }
+  private String createContainer(String image) {
+    return null;
+  }
+  private int executeStep(String containerId, String command) {
+    return 0;
+  }
+  private String captureOutput(String containerId) {
+    return null;
+  }
   private void removeContainer(String containerId) { }
 }
