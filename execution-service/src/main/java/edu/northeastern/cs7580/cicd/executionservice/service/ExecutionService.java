@@ -17,9 +17,73 @@ import org.springframework.stereotype.Service;
 /**
  * Service responsible for orchestrating sequential pipeline execution.
  *
- * <p>This service executes jobs one at a time in topological order as determined
- * by the ExecutionPlan. If any job fails, execution stops immediately and all
- * remaining jobs are marked as SKIPPED.
+ * <p>This service is the core orchestration component of the Execution Service.
+ * It receives validated execution plans from the controller, extracts jobs in
+ * topological order, and executes them sequentially one at a time. The service
+ * implements fail-fast behavior: if any job fails, execution stops immediately
+ * and all remaining jobs are marked as SKIPPED.
+ *
+ * <p><b>Execution Flow:</b>
+ * <ol>
+ *   <li>Receive an {@link ExecutionPlan} containing stages and jobs</li>
+ *   <li>Flatten all jobs from all stages into a single list (preserving topological order)</li>
+ *   <li>Execute each job sequentially using {@link DockerExecutor}</li>
+ *   <li>Track the status of each job (COMPLETED or FAILED)</li>
+ *   <li>On failure, mark all remaining jobs as SKIPPED and return failure result</li>
+ *   <li>On success, return result with all completed jobs</li>
+ * </ol>
+ *
+ * <p><b>Job Ordering:</b>
+ * Jobs are executed in topological order as determined by the {@link ExecutionPlan}.
+ * The execution plan contains stages in sequence, with jobs within each stage already
+ * sorted to respect dependencies (jobs that depend on other jobs run after their
+ * dependencies). Flattening all jobs from all stages preserves this ordering because:
+ * <ul>
+ *   <li>Stages execute sequentially (Stage 1 before Stage 2)</li>
+ *   <li>Jobs within each stage are already dependency-ordered</li>
+ *   <li>Jobs can only depend on other jobs in the same stage</li>
+ * </ul>
+ *
+ * <p><b>Failure Handling:</b>
+ * When a job fails (returns {@link JobStatus#FAILED}):
+ * <ul>
+ *   <li>Execution stops immediately - no further jobs are executed</li>
+ *   <li>All remaining jobs in the queue are marked as {@link JobStatus#SKIPPED}</li>
+ *   <li>The {@link ExecutionResult} captures which job failed and includes all job results</li>
+ *   <li>The failed job's exit code and output are preserved for debugging</li>
+ * </ul>
+ *
+ * <p><b>Thread Safety:</b>
+ * This service is thread-safe and stateless. Each execution creates its own local
+ * state (job results list) and does not share mutable state between invocations.
+ * Multiple concurrent pipeline executions are supported.
+ *
+ * <p><b>Future Enhancements:</b>
+ * In future sprints, this service will be extended to support:
+ * <ul>
+ *   <li>Parallel job execution (jobs without dependencies run concurrently)</li>
+ *   <li>Asynchronous execution (return immediately and track status separately)</li>
+ *   <li>Persistent execution tracking (store results in database)</li>
+ *   <li>Retry logic for transient failures</li>
+ * </ul>
+ *
+ * <p><b>Example Usage:</b>
+ * <blockquote><pre>
+ * ExecutionService service = new ExecutionService(dockerExecutor);
+ * ExecutionPlan plan = pipelineService.createExecutionPlan(configFile);
+ * ExecutionResult result = service.executeSequential(plan);
+ *
+ * if (result.isSuccess()) {
+ *     System.out.println("Pipeline succeeded!");
+ * } else {
+ *     System.err.println("Pipeline failed at: " + result.getFailedJobName());
+ * }
+ * </pre></blockquote>
+ *
+ * @see ExecutionPlan
+ * @see ExecutionResult
+ * @see DockerExecutor
+ * @see JobStatus
  */
 @Service
 public class ExecutionService {

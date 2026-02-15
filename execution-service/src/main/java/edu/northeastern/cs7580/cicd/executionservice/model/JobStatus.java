@@ -42,9 +42,18 @@ import edu.northeastern.cs7580.cicd.executionservice.service.ExecutionService;
  * @see DockerExecutor
  */
 public enum JobStatus {
-  PENDING,    // Job hasn't started yet
-  RUNNING,    // Job is currently executing
-  COMPLETED,  // Job finished successfully
-  FAILED,     // Job failed (non-zero exit code)
-  SKIPPED     // Job skipped due to dependency failure
+  /** Job is queued and waiting to be executed. */
+  PENDING,
+
+  /** Job is currently executing in a Docker container. */
+  RUNNING,
+
+  /** Job executed successfully with exit code 0. */
+  COMPLETED,
+
+  /** Job execution failed with a non-zero exit code. */
+  FAILED,
+
+  /** Job was not executed due to a previous job failure. */
+  SKIPPED
 }
