@@ -1,7 +1,7 @@
 package edu.northeastern.cs7580.cicd.executionservice.executor;
 
-import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
 import edu.northeastern.cs7580.cicd.executionservice.exception.DockerException;
+import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import org.springframework.stereotype.Component;
 

@@ -9,6 +9,7 @@ import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.apache.logging.log4j.internal.annotation.SuppressFBWarnings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -89,6 +90,8 @@ import org.springframework.stereotype.Service;
 public class ExecutionService {
 
   private static final Logger logger = LoggerFactory.getLogger(ExecutionService.class);
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP2",
+      justification = "DockerExecutor is a Spring-managed bean with controlled lifecycle")
   private final DockerExecutor dockerExecutor;
 
   /**
@@ -115,7 +118,7 @@ public class ExecutionService {
     List<JobResult> jobResults = new ArrayList<>();
 
     // Flatten all jobs from all stages into a single list in topological order
-    List<Job> jobs= plan.getStages().stream()
+    List<Job> jobs = plan.getStages().stream()
         .flatMap(stage -> stage.getJobs().stream())
         .collect(Collectors.toList());
 

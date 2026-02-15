@@ -2,8 +2,8 @@ package edu.northeastern.cs7580.cicd.executionservice.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -79,8 +79,9 @@ class ExecutionControllerTest {
         .jsonPath("$.pipelineName").isEqualTo("test-pipeline")
         .jsonPath("$.runNumber").isNumber()
         .jsonPath("$.status").isEqualTo("SUCCESS")
-        .jsonPath("$.message").value(msg ->
-            ((String) msg).contains("Pipeline completed successfully"));
+        .jsonPath("$.message").value(msg -> {
+          assert ((String) msg).contains("Pipeline completed successfully");
+        });
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1)).executeSequential(any(ExecutionPlan.class));
@@ -111,8 +112,9 @@ class ExecutionControllerTest {
         .expectStatus().isCreated()
         .expectBody()
         .jsonPath("$.status").isEqualTo("FAILED")
-        .jsonPath("$.message").value(msg ->
-            ((String) msg).contains("Pipeline failed at job 'test'"));
+        .jsonPath("$.message").value(msg -> {
+          assert ((String) msg).contains("Pipeline failed at job 'test'");
+        });
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1)).executeSequential(any(ExecutionPlan.class));
@@ -238,8 +240,9 @@ class ExecutionControllerTest {
         .expectStatus().isCreated()
         .expectBody()
         .jsonPath("$.status").isEqualTo("SUCCESS")
-        .jsonPath("$.message").value(msg ->
-            ((String) msg).contains("All 1 jobs passed"));
+        .jsonPath("$.message").value(msg -> {
+          assert ((String) msg).contains("All 1 jobs passed");
+        });
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1)).executeSequential(any(ExecutionPlan.class));
@@ -281,8 +284,9 @@ class ExecutionControllerTest {
         .expectStatus().isCreated()
         .expectBody()
         .jsonPath("$.status").isEqualTo("SUCCESS")
-        .jsonPath("$.message").value(msg ->
-            ((String) msg).contains("All 5 jobs passed"));
+        .jsonPath("$.message").value(msg -> {
+          assert ((String) msg).contains("All 5 jobs passed");
+        });
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1)).executeSequential(any(ExecutionPlan.class));

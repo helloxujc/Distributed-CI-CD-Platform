@@ -1,9 +1,9 @@
 package edu.northeastern.cs7580.cicd.executionservice.controller;
 
-import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
-import edu.northeastern.cs7580.cicd.executionservice.service.ExecutionService;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionRequest;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionResponse;
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
+import edu.northeastern.cs7580.cicd.executionservice.service.ExecutionService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
 import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
@@ -80,7 +80,10 @@ public class ExecutionController {
   /**
    * Constructor for testing - allows injection of PipelineService.
    */
-  protected ExecutionController(ExecutionService executionService, PipelineService pipelineService) {
+  protected ExecutionController(
+      ExecutionService executionService,
+      PipelineService pipelineService
+  ) {
     this.executionService = executionService;
     this.pipelineService = pipelineService;
   }

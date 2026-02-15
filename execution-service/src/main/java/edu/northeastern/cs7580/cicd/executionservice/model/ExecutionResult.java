@@ -1,8 +1,8 @@
 package edu.northeastern.cs7580.cicd.executionservice.model;
 
 import edu.northeastern.cs7580.cicd.executionservice.controller.ExecutionController;
-import edu.northeastern.cs7580.cicd.executionservice.service.ExecutionService;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionResponse;
+import edu.northeastern.cs7580.cicd.executionservice.service.ExecutionService;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
