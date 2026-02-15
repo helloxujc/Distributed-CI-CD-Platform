@@ -1,6 +1,7 @@
 package edu.northeastern.cs7580.cicd.cli;
 
 import edu.northeastern.cs7580.cicd.cli.commands.DryrunCommand;
+import edu.northeastern.cs7580.cicd.cli.commands.RunCommand;
 import edu.northeastern.cs7580.cicd.cli.commands.VerifyCommand;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -40,7 +41,8 @@ import picocli.CommandLine.Command;
     mixinStandardHelpOptions = true,
     subcommands = {
         VerifyCommand.class,
-        DryrunCommand.class
+        DryrunCommand.class,
+        RunCommand.class
     }
 )
 public class CicdCli {
