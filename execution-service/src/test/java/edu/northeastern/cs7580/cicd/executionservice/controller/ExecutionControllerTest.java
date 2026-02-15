@@ -1,7 +1,7 @@
 package edu.northeastern.cs7580.cicd.executionservice.controller;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -42,32 +42,23 @@ class ExecutionControllerTest {
   private ExecutionController executionController;
 
   @BeforeEach
-  void setUp() throws Exception {
-    // Use test constructor
+  void setUp() {
     executionController = new ExecutionController(executionService, pipelineService);
-
-    webTestClient = WebTestClient
-        .bindToController(executionController)
-        .build();
+    webTestClient = WebTestClient.bindToController(executionController).build();
   }
 
   @Test
   void testExecutePipeline_success() throws Exception {
-    // Arrange
     PipelineExecutionRequest request = createValidRequest();
     ExecutionResult executionResult = createSuccessExecutionResult();
 
-    // Mock the pipeline service
-    ExecutionPlan mockPlan = mock(ExecutionPlan.class);
-    StageExecution mockStage = mock(StageExecution.class);
-    when(mockStage.getJobs()).thenReturn(Collections.emptyList());
-    when(mockPlan.getStages()).thenReturn(Collections.singletonList(mockStage));
+    ExecutionPlan mockPlan = mockExecutionPlan();
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
 
-    when(executionService.executeSequential(any(ExecutionPlan.class)))
+    // MINIMAL CHANGE: new signature
+    when(executionService.executeSequential(any(ExecutionPlan.class), any(GitMetadata.class)))
         .thenReturn(executionResult);
 
-    // Act & Assert
     webTestClient.post()
         .uri("/api/v1/execution/execute")
         .contentType(MediaType.APPLICATION_JSON)
@@ -84,26 +75,22 @@ class ExecutionControllerTest {
         });
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
-    verify(executionService, times(1)).executeSequential(any(ExecutionPlan.class));
+    verify(executionService, times(1))
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
   }
 
   @Test
   void testExecutePipeline_failure() throws Exception {
-    // Arrange
     PipelineExecutionRequest request = createValidRequest();
     ExecutionResult executionResult = createFailedExecutionResult();
 
-    // Mock the pipeline service
-    ExecutionPlan mockPlan = mock(ExecutionPlan.class);
-    StageExecution mockStage = mock(StageExecution.class);
-    when(mockStage.getJobs()).thenReturn(Collections.emptyList());
-    when(mockPlan.getStages()).thenReturn(Collections.singletonList(mockStage));
+    ExecutionPlan mockPlan = mockExecutionPlan();
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
 
-    when(executionService.executeSequential(any(ExecutionPlan.class)))
+    // MINIMAL CHANGE: new signature
+    when(executionService.executeSequential(any(ExecutionPlan.class), any(GitMetadata.class)))
         .thenReturn(executionResult);
 
-    // Act & Assert
     webTestClient.post()
         .uri("/api/v1/execution/execute")
         .contentType(MediaType.APPLICATION_JSON)
@@ -117,19 +104,18 @@ class ExecutionControllerTest {
         });
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
-    verify(executionService, times(1)).executeSequential(any(ExecutionPlan.class));
+    verify(executionService, times(1))
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
   }
 
   @Test
   void testExecutePipeline_missingPipelineName() {
-    // Arrange
     PipelineExecutionRequest request = PipelineExecutionRequest.builder()
         .pipelineName(null)
         .pipelineConfig("pipeline:\n  name: test")
         .gitMetadata(createValidGitMetadata())
         .build();
 
-    // Act & Assert
     webTestClient.post()
         .uri("/api/v1/execution/execute")
         .contentType(MediaType.APPLICATION_JSON)
@@ -138,19 +124,18 @@ class ExecutionControllerTest {
         .expectStatus().isBadRequest();
 
     verify(pipelineService, never()).createExecutionPlan(any(Path.class));
-    verify(executionService, never()).executeSequential(any(ExecutionPlan.class));
+    verify(executionService, never())
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
   }
 
   @Test
   void testExecutePipeline_missingGitMetadata() {
-    // Arrange
     PipelineExecutionRequest request = PipelineExecutionRequest.builder()
         .pipelineName("test-pipeline")
         .pipelineConfig("pipeline:\n  name: test")
         .gitMetadata(null)
         .build();
 
-    // Act & Assert
     webTestClient.post()
         .uri("/api/v1/execution/execute")
         .contentType(MediaType.APPLICATION_JSON)
@@ -159,26 +144,22 @@ class ExecutionControllerTest {
         .expectStatus().isBadRequest();
 
     verify(pipelineService, never()).createExecutionPlan(any(Path.class));
-    verify(executionService, never()).executeSequential(any(ExecutionPlan.class));
+    verify(executionService, never())
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
   }
 
   @Test
   void testExecutePipeline_incrementsRunNumber() throws Exception {
-    // Arrange
     PipelineExecutionRequest request = createValidRequest();
     ExecutionResult successResult = createSuccessExecutionResult();
 
-    // Mock the pipeline service
-    ExecutionPlan mockPlan = mock(ExecutionPlan.class);
-    StageExecution mockStage = mock(StageExecution.class);
-    when(mockStage.getJobs()).thenReturn(Collections.emptyList());
-    when(mockPlan.getStages()).thenReturn(Collections.singletonList(mockStage));
+    ExecutionPlan mockPlan = mockExecutionPlan();
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
 
-    when(executionService.executeSequential(any(ExecutionPlan.class)))
+    // MINIMAL CHANGE: new signature
+    when(executionService.executeSequential(any(ExecutionPlan.class), any(GitMetadata.class)))
         .thenReturn(successResult);
 
-    // Act & Assert - First request
     webTestClient.post()
         .uri("/api/v1/execution/execute")
         .contentType(MediaType.APPLICATION_JSON)
@@ -188,7 +169,6 @@ class ExecutionControllerTest {
         .expectBody()
         .jsonPath("$.runNumber").isEqualTo(1);
 
-    // Second request
     webTestClient.post()
         .uri("/api/v1/execution/execute")
         .contentType(MediaType.APPLICATION_JSON)
@@ -199,12 +179,12 @@ class ExecutionControllerTest {
         .jsonPath("$.runNumber").isEqualTo(2);
 
     verify(pipelineService, times(2)).createExecutionPlan(any(Path.class));
-    verify(executionService, times(2)).executeSequential(any(ExecutionPlan.class));
+    verify(executionService, times(2))
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
   }
 
   @Test
   void testExecutePipeline_singleJobSuccess() throws Exception {
-    // Arrange
     PipelineExecutionRequest request = createValidRequest();
 
     JobResult job = JobResult.builder()
@@ -221,17 +201,13 @@ class ExecutionControllerTest {
         .failedJobName(null)
         .build();
 
-    // Mock the pipeline service
-    ExecutionPlan mockPlan = mock(ExecutionPlan.class);
-    StageExecution mockStage = mock(StageExecution.class);
-    when(mockStage.getJobs()).thenReturn(Collections.emptyList());
-    when(mockPlan.getStages()).thenReturn(Collections.singletonList(mockStage));
+    ExecutionPlan mockPlan = mockExecutionPlan();
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
 
-    when(executionService.executeSequential(any(ExecutionPlan.class)))
+    // MINIMAL CHANGE: new signature
+    when(executionService.executeSequential(any(ExecutionPlan.class), any(GitMetadata.class)))
         .thenReturn(result);
 
-    // Act & Assert
     webTestClient.post()
         .uri("/api/v1/execution/execute")
         .contentType(MediaType.APPLICATION_JSON)
@@ -245,12 +221,12 @@ class ExecutionControllerTest {
         });
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
-    verify(executionService, times(1)).executeSequential(any(ExecutionPlan.class));
+    verify(executionService, times(1))
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
   }
 
   @Test
   void testExecutePipeline_multipleJobsSuccess() throws Exception {
-    // Arrange
     PipelineExecutionRequest request = createValidRequest();
 
     ExecutionResult result = ExecutionResult.builder()
@@ -265,17 +241,13 @@ class ExecutionControllerTest {
         .failedJobName(null)
         .build();
 
-    // Mock the pipeline service
-    ExecutionPlan mockPlan = mock(ExecutionPlan.class);
-    StageExecution mockStage = mock(StageExecution.class);
-    when(mockStage.getJobs()).thenReturn(Collections.emptyList());
-    when(mockPlan.getStages()).thenReturn(Collections.singletonList(mockStage));
+    ExecutionPlan mockPlan = mockExecutionPlan();
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
 
-    when(executionService.executeSequential(any(ExecutionPlan.class)))
+    // MINIMAL CHANGE: new signature
+    when(executionService.executeSequential(any(ExecutionPlan.class), any(GitMetadata.class)))
         .thenReturn(result);
 
-    // Act & Assert
     webTestClient.post()
         .uri("/api/v1/execution/execute")
         .contentType(MediaType.APPLICATION_JSON)
@@ -289,12 +261,12 @@ class ExecutionControllerTest {
         });
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
-    verify(executionService, times(1)).executeSequential(any(ExecutionPlan.class));
+    verify(executionService, times(1))
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
   }
 
   @Test
   void testExecutePipeline_failureWithSkippedJobs() throws Exception {
-    // Arrange
     PipelineExecutionRequest request = createValidRequest();
 
     ExecutionResult result = ExecutionResult.builder()
@@ -319,17 +291,13 @@ class ExecutionControllerTest {
         .failedJobName("test")
         .build();
 
-    // Mock the pipeline service
-    ExecutionPlan mockPlan = mock(ExecutionPlan.class);
-    StageExecution mockStage = mock(StageExecution.class);
-    when(mockStage.getJobs()).thenReturn(Collections.emptyList());
-    when(mockPlan.getStages()).thenReturn(Collections.singletonList(mockStage));
+    ExecutionPlan mockPlan = mockExecutionPlan();
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
 
-    when(executionService.executeSequential(any(ExecutionPlan.class)))
+    // MINIMAL CHANGE: new signature
+    when(executionService.executeSequential(any(ExecutionPlan.class), any(GitMetadata.class)))
         .thenReturn(result);
 
-    // Act & Assert
     webTestClient.post()
         .uri("/api/v1/execution/execute")
         .contentType(MediaType.APPLICATION_JSON)
@@ -341,10 +309,18 @@ class ExecutionControllerTest {
         .jsonPath("$.message").isEqualTo("Pipeline failed at job 'test'");
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
-    verify(executionService, times(1)).executeSequential(any(ExecutionPlan.class));
+    verify(executionService, times(1))
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
   }
 
-  // Helper methods
+  private ExecutionPlan mockExecutionPlan() {
+    ExecutionPlan mockPlan = org.mockito.Mockito.mock(ExecutionPlan.class);
+    StageExecution mockStage = org.mockito.Mockito.mock(StageExecution.class);
+    when(mockStage.getJobs()).thenReturn(Collections.emptyList());
+    when(mockPlan.getStages()).thenReturn(Collections.singletonList(mockStage));
+    return mockPlan;
+  }
+
   private PipelineExecutionRequest createValidRequest() {
     return PipelineExecutionRequest.builder()
         .pipelineName("test-pipeline")

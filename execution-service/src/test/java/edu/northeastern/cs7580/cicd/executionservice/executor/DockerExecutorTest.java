@@ -1,0 +1,214 @@
+package edu.northeastern.cs7580.cicd.executionservice.executor;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.api.command.CreateContainerCmd;
+import com.github.dockerjava.api.command.CreateContainerResponse;
+import com.github.dockerjava.api.command.ExecCreateCmd;
+import com.github.dockerjava.api.command.ExecCreateCmdResponse;
+import com.github.dockerjava.api.command.ExecStartCmd;
+import com.github.dockerjava.api.command.InspectExecCmd;
+import com.github.dockerjava.api.command.InspectExecResponse;
+import com.github.dockerjava.api.command.InspectImageCmd;
+import com.github.dockerjava.api.command.InspectImageResponse;
+import com.github.dockerjava.api.command.RemoveContainerCmd;
+import com.github.dockerjava.api.command.StartContainerCmd;
+import com.github.dockerjava.api.command.StopContainerCmd;
+import com.github.dockerjava.api.exception.NotFoundException;
+import com.github.dockerjava.api.model.Frame;
+import com.github.dockerjava.api.model.HostConfig;
+import com.github.dockerjava.api.model.StreamType;
+import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
+import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class DockerExecutorTest {
+
+  private static final Path WORKSPACE = Path.of("tmp-workspace");
+
+  private DockerClient dockerClient;
+  private DockerExecutor executor;
+
+  @BeforeEach
+  void setUp() {
+    dockerClient = mock(DockerClient.class);
+    executor = new DockerExecutor();
+    executorTestInit(executor, dockerClient);
+  }
+
+  @Test
+  void executeJob_success_singleStep_completesAndCleansUp() {
+    Job job = mock(Job.class);
+    when(job.getName()).thenReturn("build");
+    when(job.getImage()).thenReturn("alpine:latest");
+    when(job.getScriptCommands()).thenReturn(List.of("echo hello"));
+
+    stubImageExists("alpine:latest");
+    stubContainerLifecycle("container-1");
+    stubExecForOneCommand("container-1", "exec-1", 0, "hello\n");
+
+    JobResult result = executor.executeJob(job, WORKSPACE);
+
+    assertEquals("build", result.getJobName());
+    assertEquals(JobStatus.COMPLETED, result.getStatus());
+    assertEquals(0, result.getExitCode());
+    assertNotNull(result.getExecutionTime());
+    assertTrue(result.getOutput().contains("$ echo hello"));
+    assertTrue(result.getOutput().contains("hello"));
+
+    verify(dockerClient, times(1)).startContainerCmd("container-1");
+    verify(dockerClient, times(1)).stopContainerCmd("container-1");
+    verify(dockerClient, times(1)).removeContainerCmd("container-1");
+  }
+
+  @Test
+  void executeJob_stepFails_stopsFurtherSteps_andCleansUp() {
+    Job job = mock(Job.class);
+    when(job.getName()).thenReturn("lint");
+    when(job.getImage()).thenReturn("alpine:latest");
+    when(job.getScriptCommands()).thenReturn(List.of("cmd1", "cmd2"));
+
+    stubImageExists("alpine:latest");
+    stubContainerLifecycle("container-2");
+
+    // First command fails.
+    stubExecForOneCommand("container-2", "exec-2", 1, "bad\n");
+
+    JobResult result = executor.executeJob(job, WORKSPACE);
+
+    assertEquals("lint", result.getJobName());
+    assertEquals(JobStatus.FAILED, result.getStatus());
+    assertEquals(1, result.getExitCode());
+
+    // Only one exec should be created/started because cmd1 fails.
+    verify(dockerClient, times(1)).execCreateCmd("container-2");
+    verify(dockerClient, times(1)).execStartCmd(any(String.class));
+    verify(dockerClient, times(1)).stopContainerCmd("container-2");
+    verify(dockerClient, times(1)).removeContainerCmd("container-2");
+  }
+
+  @Test
+  void executeJob_imageNotFound_returnsFailed_andDoesNotCreateContainer() {
+    Job job = mock(Job.class);
+    when(job.getName()).thenReturn("build");
+    when(job.getImage()).thenReturn("missing:latest");
+    when(job.getScriptCommands()).thenReturn(List.of("echo hi"));
+
+    InspectImageCmd inspectImageCmd = mock(InspectImageCmd.class);
+    when(dockerClient.inspectImageCmd(eq("missing:latest"))).thenReturn(inspectImageCmd);
+    when(inspectImageCmd.exec()).thenThrow(new NotFoundException("not found"));
+
+    // Pull will also throw NotFoundException to simulate missing image.
+    when(dockerClient.pullImageCmd(eq("missing:latest"))).thenThrow(new NotFoundException("pull"));
+
+    JobResult result = executor.executeJob(job, WORKSPACE);
+
+    assertEquals("build", result.getJobName());
+    assertEquals(JobStatus.FAILED, result.getStatus());
+    assertEquals(1, result.getExitCode());
+    assertTrue(result.getOutput().toLowerCase().contains("image"));
+
+    verify(dockerClient, never()).createContainerCmd(any(String.class));
+  }
+
+  private void stubImageExists(String image) {
+    InspectImageCmd inspectImageCmd = mock(InspectImageCmd.class);
+    when(dockerClient.inspectImageCmd(eq(image))).thenReturn(inspectImageCmd);
+
+    InspectImageResponse response = mock(InspectImageResponse.class);
+    when(inspectImageCmd.exec()).thenReturn(response);
+  }
+
+  private void stubContainerLifecycle(String containerId) {
+    CreateContainerCmd createContainerCmd = mock(CreateContainerCmd.class);
+    when(dockerClient.createContainerCmd(any(String.class))).thenReturn(createContainerCmd);
+
+    when(createContainerCmd.withHostConfig(any(HostConfig.class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.withWorkingDir(any(String.class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.withCmd(any(String[].class))).thenReturn(createContainerCmd);
+
+    CreateContainerResponse createContainerResponse = mock(CreateContainerResponse.class);
+    when(createContainerCmd.exec()).thenReturn(createContainerResponse);
+    when(createContainerResponse.getId()).thenReturn(containerId);
+
+    StartContainerCmd startContainerCmd = mock(StartContainerCmd.class);
+    when(dockerClient.startContainerCmd(containerId)).thenReturn(startContainerCmd);
+
+    StopContainerCmd stopContainerCmd = mock(StopContainerCmd.class);
+    when(dockerClient.stopContainerCmd(containerId)).thenReturn(stopContainerCmd);
+    when(stopContainerCmd.withTimeout(any(Integer.class))).thenReturn(stopContainerCmd);
+
+    RemoveContainerCmd removeContainerCmd = mock(RemoveContainerCmd.class);
+    when(dockerClient.removeContainerCmd(containerId)).thenReturn(removeContainerCmd);
+    when(removeContainerCmd.withForce(true)).thenReturn(removeContainerCmd);
+  }
+
+  private void stubExecForOneCommand(
+      String containerId, String execId, int exitCode, String stdout) {
+    ExecCreateCmd execCreateCmd = mock(ExecCreateCmd.class);
+    when(dockerClient.execCreateCmd(eq(containerId))).thenReturn(execCreateCmd);
+
+    when(execCreateCmd.withAttachStdout(true)).thenReturn(execCreateCmd);
+    when(execCreateCmd.withAttachStderr(true)).thenReturn(execCreateCmd);
+    when(execCreateCmd.withCmd(any(String[].class))).thenReturn(execCreateCmd);
+
+    ExecCreateCmdResponse execCreateResp = mock(ExecCreateCmdResponse.class);
+    when(execCreateCmd.exec()).thenReturn(execCreateResp);
+    when(execCreateResp.getId()).thenReturn(execId);
+
+    ExecStartCmd execStartCmd = mock(ExecStartCmd.class);
+    when(dockerClient.execStartCmd(eq(execId))).thenReturn(execStartCmd);
+
+    when(execStartCmd.exec(any())).thenAnswer(invocation -> {
+      Object cb = invocation.getArgument(0);
+      @SuppressWarnings("unchecked")
+      var callback =
+          (com.github.dockerjava.api.async.ResultCallbackTemplate<?, Frame>) cb;
+
+      if (stdout != null && !stdout.isEmpty()) {
+        callback.onNext(new Frame(StreamType.STDOUT, stdout.getBytes(StandardCharsets.UTF_8)));
+      }
+      callback.onComplete();
+      return cb;
+    });
+
+    InspectExecCmd inspectExecCmd = mock(InspectExecCmd.class);
+    when(dockerClient.inspectExecCmd(eq(execId))).thenReturn(inspectExecCmd);
+
+    InspectExecResponse inspectExecResp = mock(InspectExecResponse.class);
+    when(inspectExecResp.getExitCode()).thenReturn(exitCode);
+    when(inspectExecCmd.exec()).thenReturn(inspectExecResp);
+  }
+
+  /**
+   * Injects a mocked {@link DockerClient} into a {@link DockerExecutor} for testing.
+   *
+   * @param executor the executor under test
+   * @param dockerClient the mock docker client
+   */
+  private static void executorTestInit(DockerExecutor executor, DockerClient dockerClient) {
+    try {
+      var field = DockerExecutor.class.getDeclaredField("docker");
+      field.setAccessible(true);
+      field.set(executor, dockerClient);
+    } catch (Exception e) {
+      throw new IllegalStateException("Failed to inject DockerClient for test", e);
+    }
+  }
+}
+
