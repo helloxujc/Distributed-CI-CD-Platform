@@ -5,13 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
 import edu.northeastern.cs7580.cicd.executionservice.executor.DockerExecutor;
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
@@ -19,10 +20,10 @@ import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
+import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Arrays;
-import java.util.Collections;
-import org.junit.jupiter.api.BeforeEach;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -31,304 +32,300 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * Unit tests for {@link ExecutionService}.
+ *
+ * <p>These tests validate that the service:
+ * <ul>
+ *   <li>Prepares a workspace once per execution.</li>
+ *   <li>Executes jobs in topological order via {@link DockerExecutor}.</li>
+ *   <li>Stops on first failure and marks remaining jobs as SKIPPED.</li>
+ *   <li>Always cleans up the prepared workspace.</li>
+ * </ul>
  */
 @ExtendWith(MockitoExtension.class)
 class ExecutionServiceTest {
+
+  private static final Path WORKSPACE = Path.of("tmp-workspace");
 
   @Mock
   private DockerExecutor dockerExecutor;
 
   @Mock
-  private ExecutionPlan executionPlan;
+  private WorkspaceService workspaceService;
 
   @InjectMocks
   private ExecutionService executionService;
 
-  private Job job1;
-  private Job job2;
-  private Job job3;
-
   @Test
   void testExecuteSequential_allJobsSucceed() {
-    job1 = mock(Job.class);
-    job2 = mock(Job.class);
-    job3 = mock(Job.class);
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
 
-    when(job1.getName()).thenReturn("build");
-    when(job2.getName()).thenReturn("test");
-    when(job3.getName()).thenReturn("deploy");
-    // Arrange
-    StageExecution stage = mock(StageExecution.class);
-    when(stage.getJobs()).thenReturn(Arrays.asList(job1, job2, job3));
-    when(executionPlan.getStages()).thenReturn(Collections.singletonList(stage));
+    Job job1 = job("build");
+    Job job2 = job("test");
+    Job job3 = job("deploy");
 
-    JobResult result1 = createCompletedResult("build");
-    JobResult result2 = createCompletedResult("test");
-    JobResult result3 = createCompletedResult("deploy");
+    ExecutionPlan plan = planWithJobs(job1, job2, job3);
 
-    when(dockerExecutor.executeJob(job1)).thenReturn(result1);
-    when(dockerExecutor.executeJob(job2)).thenReturn(result2);
-    when(dockerExecutor.executeJob(job3)).thenReturn(result3);
+    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
+    when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(completed("test"));
+    when(dockerExecutor.executeJob(job3, WORKSPACE)).thenReturn(completed("deploy"));
 
-    // Act
-    ExecutionResult result = executionService.executeSequential(executionPlan);
+    ExecutionResult result = executionService.executeSequential(plan, meta);
 
-    // Assert
     assertTrue(result.isSuccess());
     assertNull(result.getFailedJobName());
     assertEquals(3, result.getJobResults().size());
-    verify(dockerExecutor, times(3)).executeJob(any(Job.class));
 
-    // Verify all jobs executed in order
-    assertTrue(result.getJobResults().stream()
-        .allMatch(r -> r.getStatus() == JobStatus.COMPLETED));
+    verify(dockerExecutor, times(3)).executeJob(any(Job.class), eq(WORKSPACE));
+    verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
+
+    assertTrue(result.getJobResults().stream().allMatch(r -> r.getStatus() == JobStatus.COMPLETED));
   }
 
   @Test
   void testExecuteSequential_firstJobFails() {
-    job1 = mock(Job.class);
-    job2 = mock(Job.class);
-    job3 = mock(Job.class);
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
 
-    when(job1.getName()).thenReturn("build");
-    when(job2.getName()).thenReturn("test");
-    when(job3.getName()).thenReturn("deploy");
-    // Arrange
-    StageExecution stage = mock(StageExecution.class);
-    when(stage.getJobs()).thenReturn(Arrays.asList(job1, job2, job3));
-    when(executionPlan.getStages()).thenReturn(Collections.singletonList(stage));
+    Job job1 = job("build");
+    Job job2 = job("test");
+    Job job3 = job("deploy");
 
-    JobResult failedResult = createFailedResult("build");
-    when(dockerExecutor.executeJob(job1)).thenReturn(failedResult);
+    ExecutionPlan plan = planWithJobs(job1, job2, job3);
 
-    // Act
-    ExecutionResult result = executionService.executeSequential(executionPlan);
+    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(failed("build"));
 
-    // Assert
+    ExecutionResult result = executionService.executeSequential(plan, meta);
+
     assertFalse(result.isSuccess());
     assertEquals("build", result.getFailedJobName());
     assertEquals(3, result.getJobResults().size());
 
-    // Verify only first job executed
-    verify(dockerExecutor, times(1)).executeJob(any(Job.class));
-    verify(dockerExecutor).executeJob(job1);
-    verify(dockerExecutor, never()).executeJob(job2);
-    verify(dockerExecutor, never()).executeJob(job3);
+    verify(dockerExecutor, times(1)).executeJob(any(Job.class), eq(WORKSPACE));
+    verify(dockerExecutor).executeJob(job1, WORKSPACE);
+    verify(dockerExecutor, never()).executeJob(job2, WORKSPACE);
+    verify(dockerExecutor, never()).executeJob(job3, WORKSPACE);
 
-    // Verify remaining jobs are skipped
     assertEquals(JobStatus.FAILED, result.getJobResults().get(0).getStatus());
     assertEquals(JobStatus.SKIPPED, result.getJobResults().get(1).getStatus());
     assertEquals(JobStatus.SKIPPED, result.getJobResults().get(2).getStatus());
+
+    verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
   }
 
   @Test
   void testExecuteSequential_middleJobFails() {
-    job1 = mock(Job.class);
-    job2 = mock(Job.class);
-    job3 = mock(Job.class);
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
 
-    when(job1.getName()).thenReturn("build");
-    when(job2.getName()).thenReturn("test");
-    when(job3.getName()).thenReturn("deploy");
-    // Arrange
-    StageExecution stage = mock(StageExecution.class);
-    when(stage.getJobs()).thenReturn(Arrays.asList(job1, job2, job3));
-    when(executionPlan.getStages()).thenReturn(Collections.singletonList(stage));
+    Job job1 = job("build");
+    Job job2 = job("test");
+    Job job3 = job("deploy");
 
-    JobResult result1 = createCompletedResult("build");
-    JobResult result2 = createFailedResult("test");
+    ExecutionPlan plan = planWithJobs(job1, job2, job3);
 
-    when(dockerExecutor.executeJob(job1)).thenReturn(result1);
-    when(dockerExecutor.executeJob(job2)).thenReturn(result2);
+    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
+    when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(failed("test"));
 
-    // Act
-    ExecutionResult result = executionService.executeSequential(executionPlan);
+    ExecutionResult result = executionService.executeSequential(plan, meta);
 
-    // Assert
     assertFalse(result.isSuccess());
     assertEquals("test", result.getFailedJobName());
     assertEquals(3, result.getJobResults().size());
 
-    // Verify first two jobs executed, third skipped
-    verify(dockerExecutor, times(2)).executeJob(any(Job.class));
     assertEquals(JobStatus.COMPLETED, result.getJobResults().get(0).getStatus());
     assertEquals(JobStatus.FAILED, result.getJobResults().get(1).getStatus());
     assertEquals(JobStatus.SKIPPED, result.getJobResults().get(2).getStatus());
+
+    verify(dockerExecutor, times(2)).executeJob(any(Job.class), eq(WORKSPACE));
+    verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
   }
 
   @Test
   void testExecuteSequential_lastJobFails() {
-    job1 = mock(Job.class);
-    job2 = mock(Job.class);
-    job3 = mock(Job.class);
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
 
-    when(job1.getName()).thenReturn("build");
-    when(job2.getName()).thenReturn("test");
-    when(job3.getName()).thenReturn("deploy");
-    // Arrange
-    StageExecution stage = mock(StageExecution.class);
-    when(stage.getJobs()).thenReturn(Arrays.asList(job1, job2, job3));
-    when(executionPlan.getStages()).thenReturn(Collections.singletonList(stage));
+    Job job1 = job("build");
+    Job job2 = job("test");
+    Job job3 = job("deploy");
 
-    JobResult result1 = createCompletedResult("build");
-    JobResult result2 = createCompletedResult("test");
-    JobResult result3 = createFailedResult("deploy");
+    ExecutionPlan plan = planWithJobs(job1, job2, job3);
 
-    when(dockerExecutor.executeJob(job1)).thenReturn(result1);
-    when(dockerExecutor.executeJob(job2)).thenReturn(result2);
-    when(dockerExecutor.executeJob(job3)).thenReturn(result3);
+    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
+    when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(completed("test"));
+    when(dockerExecutor.executeJob(job3, WORKSPACE)).thenReturn(failed("deploy"));
 
-    // Act
-    ExecutionResult result = executionService.executeSequential(executionPlan);
+    ExecutionResult result = executionService.executeSequential(plan, meta);
 
-    // Assert
     assertFalse(result.isSuccess());
     assertEquals("deploy", result.getFailedJobName());
     assertEquals(3, result.getJobResults().size());
 
-    // Verify all three jobs executed
-    verify(dockerExecutor, times(3)).executeJob(any(Job.class));
     assertEquals(JobStatus.COMPLETED, result.getJobResults().get(0).getStatus());
     assertEquals(JobStatus.COMPLETED, result.getJobResults().get(1).getStatus());
     assertEquals(JobStatus.FAILED, result.getJobResults().get(2).getStatus());
+
+    verify(dockerExecutor, times(3)).executeJob(any(Job.class), eq(WORKSPACE));
+    verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
   }
 
   @Test
   void testExecuteSequential_singleJobSuccess() {
-    job1 = mock(Job.class);
-    when(job1.getName()).thenReturn("build");
-    // Arrange
-    StageExecution stage = mock(StageExecution.class);
-    when(stage.getJobs()).thenReturn(Collections.singletonList(job1));
-    when(executionPlan.getStages()).thenReturn(Collections.singletonList(stage));
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
 
-    JobResult result1 = createCompletedResult("build");
-    when(dockerExecutor.executeJob(job1)).thenReturn(result1);
+    Job job1 = job("build");
+    ExecutionPlan plan = planWithJobs(job1);
 
-    // Act
-    ExecutionResult result = executionService.executeSequential(executionPlan);
+    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
 
-    // Assert
+    ExecutionResult result = executionService.executeSequential(plan, meta);
+
     assertTrue(result.isSuccess());
     assertNull(result.getFailedJobName());
     assertEquals(1, result.getJobResults().size());
-    verify(dockerExecutor, times(1)).executeJob(job1);
+
+    verify(dockerExecutor, times(1)).executeJob(job1, WORKSPACE);
+    verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
   }
 
   @Test
   void testExecuteSequential_singleJobFailure() {
-    job1 = mock(Job.class);
-    when(job1.getName()).thenReturn("build");
-    // Arrange
-    StageExecution stage = mock(StageExecution.class);
-    when(stage.getJobs()).thenReturn(Collections.singletonList(job1));
-    when(executionPlan.getStages()).thenReturn(Collections.singletonList(stage));
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
 
-    JobResult failedResult = createFailedResult("build");
-    when(dockerExecutor.executeJob(job1)).thenReturn(failedResult);
+    Job job1 = job("build");
+    ExecutionPlan plan = planWithJobs(job1);
 
-    // Act
-    ExecutionResult result = executionService.executeSequential(executionPlan);
+    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(failed("build"));
 
-    // Assert
+    ExecutionResult result = executionService.executeSequential(plan, meta);
+
     assertFalse(result.isSuccess());
     assertEquals("build", result.getFailedJobName());
     assertEquals(1, result.getJobResults().size());
     assertEquals(JobStatus.FAILED, result.getJobResults().get(0).getStatus());
+
+    verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
   }
 
   @Test
   void testExecuteSequential_multipleStages() {
-    job1 = mock(Job.class);
-    job2 = mock(Job.class);
-    job3 = mock(Job.class);
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
 
-    when(job1.getName()).thenReturn("build");
-    when(job2.getName()).thenReturn("test");
-    when(job3.getName()).thenReturn("deploy");
-    // Arrange
-    Job job4 = mock(Job.class);
-    when(job4.getName()).thenReturn("integration-test");
+    Job job1 = job("build");
+    Job job2 = job("test");
+    Job job3 = job("deploy");
+    Job job4 = job("integration-test");
 
-    StageExecution stage1 = mock(StageExecution.class);
-    StageExecution stage2 = mock(StageExecution.class);
+    ExecutionPlan plan = planWithTwoStages(List.of(job1, job2), List.of(job3, job4));
 
-    when(stage1.getJobs()).thenReturn(Arrays.asList(job1, job2));
-    when(stage2.getJobs()).thenReturn(Arrays.asList(job3, job4));
-    when(executionPlan.getStages()).thenReturn(Arrays.asList(stage1, stage2));
+    when(dockerExecutor.executeJob(any(Job.class), eq(WORKSPACE))).thenReturn(completed("job"));
 
-    when(dockerExecutor.executeJob(any(Job.class)))
-        .thenReturn(createCompletedResult("job"));
+    ExecutionResult result = executionService.executeSequential(plan, meta);
 
-    // Act
-    ExecutionResult result = executionService.executeSequential(executionPlan);
-
-    // Assert
     assertTrue(result.isSuccess());
     assertEquals(4, result.getJobResults().size());
-    verify(dockerExecutor, times(4)).executeJob(any(Job.class));
+
+    verify(dockerExecutor, times(4)).executeJob(any(Job.class), eq(WORKSPACE));
+    verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
   }
 
   @Test
   void testExecuteSequential_verifyJobExecutionOrder() {
-    job1 = mock(Job.class);
-    job2 = mock(Job.class);
-    job3 = mock(Job.class);
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
 
-    when(job1.getName()).thenReturn("build");
-    when(job2.getName()).thenReturn("test");
-    when(job3.getName()).thenReturn("deploy");
-    // Arrange
-    StageExecution stage = mock(StageExecution.class);
-    when(stage.getJobs()).thenReturn(Arrays.asList(job1, job2, job3));
-    when(executionPlan.getStages()).thenReturn(Collections.singletonList(stage));
+    Job job1 = job("build");
+    Job job2 = job("test");
+    Job job3 = job("deploy");
 
-    when(dockerExecutor.executeJob(any(Job.class)))
-        .thenReturn(createCompletedResult("job"));
+    ExecutionPlan plan = planWithJobs(job1, job2, job3);
 
-    // Act
-    executionService.executeSequential(executionPlan);
+    when(dockerExecutor.executeJob(any(Job.class), eq(WORKSPACE))).thenReturn(completed("job"));
 
-    // Assert - verify jobs executed in order
-    var inOrder = inOrder(dockerExecutor);
-    inOrder.verify(dockerExecutor).executeJob(job1);
-    inOrder.verify(dockerExecutor).executeJob(job2);
-    inOrder.verify(dockerExecutor).executeJob(job3);
+    executionService.executeSequential(plan, meta);
+
+    var order = inOrder(dockerExecutor);
+    order.verify(dockerExecutor).executeJob(job1, WORKSPACE);
+    order.verify(dockerExecutor).executeJob(job2, WORKSPACE);
+    order.verify(dockerExecutor).executeJob(job3, WORKSPACE);
+
+    verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
   }
 
   @Test
   void testSkipRemainingJobs_correctOutputMessage() {
-    job1 = mock(Job.class);
-    job2 = mock(Job.class);
-    job3 = mock(Job.class);
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
 
-    when(job1.getName()).thenReturn("build");
-    when(job2.getName()).thenReturn("test");
-    when(job3.getName()).thenReturn("deploy");
-    // Arrange
-    StageExecution stage = mock(StageExecution.class);
-    when(stage.getJobs()).thenReturn(Arrays.asList(job1, job2, job3));
-    when(executionPlan.getStages()).thenReturn(Collections.singletonList(stage));
+    Job job1 = job("build");
+    Job job2 = job("test");
+    Job job3 = job("deploy");
 
-    JobResult result1 = createCompletedResult("build");
-    JobResult result2 = createFailedResult("test");
+    ExecutionPlan plan = planWithJobs(job1, job2, job3);
 
-    when(dockerExecutor.executeJob(job1)).thenReturn(result1);
-    when(dockerExecutor.executeJob(job2)).thenReturn(result2);
+    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
+    when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(failed("test"));
 
-    // Act
-    ExecutionResult result = executionService.executeSequential(executionPlan);
+    ExecutionResult result = executionService.executeSequential(plan, meta);
 
-    // Assert
     JobResult skippedJob = result.getJobResults().get(2);
     assertEquals(JobStatus.SKIPPED, skippedJob.getStatus());
     assertEquals("Job skipped due to previous job failure", skippedJob.getOutput());
     assertEquals(0, skippedJob.getExitCode());
     assertNull(skippedJob.getExecutionTime());
+
+    verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
   }
 
-  // Helper methods
-  private JobResult createCompletedResult(String jobName) {
+  private GitMetadata defaultMeta() {
+    // MINIMAL CHANGE: use builder to avoid relying on setters.
+    return GitMetadata.builder()
+        .repositoryUrl("repo")
+        .branch("main")
+        .commitHash("abc")
+        .build();
+  }
+
+  private ExecutionPlan planWithJobs(Job... jobs) {
+    StageExecution stage = StageExecution.builder()
+        .stageName("stage")
+        .jobs(List.of(jobs))
+        .build();
+    return ExecutionPlan.builder()
+        .stages(List.of(stage))
+        .jobDependencies(Map.of())
+        .build();
+  }
+
+  private ExecutionPlan planWithTwoStages(List<Job> stage1Jobs, List<Job> stage2Jobs) {
+    StageExecution stage1 = StageExecution.builder()
+        .stageName("stage1")
+        .jobs(stage1Jobs)
+        .build();
+    StageExecution stage2 = StageExecution.builder()
+        .stageName("stage2")
+        .jobs(stage2Jobs)
+        .build();
+    return ExecutionPlan.builder()
+        .stages(List.of(stage1, stage2))
+        .jobDependencies(Map.of())
+        .build();
+  }
+
+  private Job job(String name) {
+    return Job.builder()
+        .name(name)
+        .image("alpine:latest")
+        .script(List.of("echo hi"))
+        .needs(List.of())
+        .build();
+  }
+
+  private JobResult completed(String jobName) {
     return JobResult.builder()
         .jobName(jobName)
         .status(JobStatus.COMPLETED)
@@ -338,7 +335,7 @@ class ExecutionServiceTest {
         .build();
   }
 
-  private JobResult createFailedResult(String jobName) {
+  private JobResult failed(String jobName) {
     return JobResult.builder()
         .jobName(jobName)
         .status(JobStatus.FAILED)

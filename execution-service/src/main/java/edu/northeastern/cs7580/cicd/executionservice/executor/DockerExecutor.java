@@ -1,83 +1,306 @@
 package edu.northeastern.cs7580.cicd.executionservice.executor;
 
+import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.api.command.CreateContainerResponse;
+import com.github.dockerjava.api.command.InspectExecResponse;
+import com.github.dockerjava.api.exception.DockerClientException;
+import com.github.dockerjava.api.exception.NotFoundException;
+import com.github.dockerjava.api.model.Bind;
+import com.github.dockerjava.api.model.HostConfig;
+import com.github.dockerjava.api.model.Volume;
+import com.github.dockerjava.core.DefaultDockerClientConfig;
+import com.github.dockerjava.core.DockerClientImpl;
+import com.github.dockerjava.core.command.PullImageResultCallback;
+import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
+import com.github.dockerjava.transport.DockerHttpClient;
 import edu.northeastern.cs7580.cicd.executionservice.exception.DockerException;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
+import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
+import jakarta.annotation.PostConstruct;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import org.springframework.stereotype.Component;
 
 /**
  * Executes pipeline jobs inside Docker containers.
  *
- * <p>This executor manages the full lifecycle of job execution:
- * creates containers, runs job steps sequentially, captures output,
- * and ensures proper cleanup of container resources.
+ * <p>This component is responsible for executing an individual {@link Job} in an isolated
+ * Docker container using the job's configured image. It bind-mounts a prepared workspace into
+ * the container, runs all script steps sequentially within the same container, captures
+ * combined stdout/stderr output, and always cleans up the container resources.
  *
- * <p>Each job runs in its own isolated Docker container using the
- * image specified in the job configuration.
+ * <p>The {@code DockerExecutor} enforces the following rules:
+ * <ul>
+ *   <li>A container is created using the job's {@code image} specification.</li>
+ *   <li>The workspace directory is bind-mounted into the container at {@code /workspace}.</li>
+ *   <li>All job script steps execute in order within the same running container.</li>
+ *   <li>Output is captured from each step and appended to the job output.</li>
+ *   <li>The container is removed after execution, whether success or failure.</li>
+ * </ul>
  */
 @Component
 public class DockerExecutor {
 
+  private static final String WORKSPACE_CONTAINER_PATH = "/workspace";
+  private static final Volume WORKSPACE_VOLUME = new Volume(WORKSPACE_CONTAINER_PATH);
+
+  private DockerClient docker;
+
   /**
-   * Executes a single job in a Docker container.
-   *
-   * <p>Creates a container from the job's specified image, executes
-   * all job steps sequentially, captures stdout/stderr output, and
-   * removes the container after execution completes or fails.
+   * Initializes the Docker client using environment defaults (e.g., DOCKER_HOST).
+   */
+  @PostConstruct
+  public void init() {
+    DefaultDockerClientConfig config =
+        DefaultDockerClientConfig.createDefaultConfigBuilder().build();
+    DockerHttpClient httpClient =
+        new ApacheDockerHttpClient.Builder()
+            .dockerHost(config.getDockerHost())
+            .sslConfig(config.getSSLConfig())
+            .build();
+    docker = DockerClientImpl.getInstance(config, httpClient);
+  }
+
+  /**
+   * Executes a single job in a Docker container with the provided workspace mounted.
    *
    * @param job the job to execute
-   * @return the job execution result including status, output, and exit code
-   * @throws DockerException if container creation or execution fails
+   * @param workspacePath the workspace directory to mount into the container
+   * @return the job execution result
    */
-  public JobResult executeJob(Job job) {
-    // Create container
-    // Execute steps
-    // Capture output
-    // Cleanup
-    return null;
+  public JobResult executeJob(Job job, Path workspacePath) {
+    Objects.requireNonNull(job, "job");
+    Objects.requireNonNull(workspacePath, "workspacePath");
+
+    Instant start = Instant.now();
+    String containerId = null;
+    StringBuilder output = new StringBuilder();
+    int lastExitCode = 0;
+
+    try {
+      String image = requireNonBlank(job.getImage(), "job.image");
+      pullImageIfNeeded(image, output);
+
+      containerId = createAndStartContainer(image, workspacePath);
+
+      List<String> commands = job.getScriptCommands();
+      if (commands == null || commands.isEmpty()) {
+        throw new DockerException("Job has no script steps: " + safe(job.getName()));
+      }
+
+      for (String command : commands) {
+        if (command == null || command.isBlank()) {
+          continue;
+        }
+        StepResult stepResult = execStep(containerId, command);
+        output.append(stepResult.output());
+        lastExitCode = stepResult.exitCode();
+        if (lastExitCode != 0) {
+          break;
+        }
+      }
+
+      Duration duration = Duration.between(start, Instant.now());
+      JobStatus status = (lastExitCode == 0) ? JobStatus.COMPLETED : JobStatus.FAILED;
+
+      return JobResult.builder()
+          .jobName(job.getName())
+          .status(status)
+          .output(output.toString())
+          .exitCode(lastExitCode)
+          .executionTime(duration)
+          .build();
+
+    } catch (NotFoundException e) {
+      Duration duration = Duration.between(start, Instant.now());
+      output.append("\nError: Docker image not found or pull failed: ").append(e.getMessage());
+      return JobResult.builder()
+          .jobName(job.getName())
+          .status(JobStatus.FAILED)
+          .output(output.toString())
+          .exitCode(1)
+          .executionTime(duration)
+          .build();
+
+    } catch (DockerClientException | DockerException e) {
+      Duration duration = Duration.between(start, Instant.now());
+      output.append("\nError: ").append(e.getMessage());
+      return JobResult.builder()
+          .jobName(job.getName())
+          .status(JobStatus.FAILED)
+          .output(output.toString())
+          .exitCode(1)
+          .executionTime(duration)
+          .build();
+
+    } catch (Exception e) {
+      Duration duration = Duration.between(start, Instant.now());
+      output.append("\nError: ").append(e.getMessage());
+      return JobResult.builder()
+          .jobName(job.getName())
+          .status(JobStatus.FAILED)
+          .output(output.toString())
+          .exitCode(1)
+          .executionTime(duration)
+          .build();
+
+    } finally {
+      cleanupContainer(containerId);
+    }
   }
 
   /**
-   * Creates a Docker container from the specified image.
+   * Pulls the given image if it is not present locally.
    *
-   * @param image the Docker image name (e.g., "maven:3.8", "node:18")
-   * @return the container ID
-   * @throws DockerException if container creation fails
+   * @param image the image name
+   * @param output output sink for diagnostic messages
    */
-  private String createContainer(String image) {
-    return null;
+  private void pullImageIfNeeded(String image, StringBuilder output) throws InterruptedException {
+    try {
+      docker.inspectImageCmd(image).exec();
+      return;
+    } catch (NotFoundException ignored) {
+      // Fall through to pull.
+    }
+
+    output.append("Pulling image: ").append(image).append("\n");
+    docker.pullImageCmd(image)
+        .exec(new PullImageResultCallback())
+        .awaitCompletion();
   }
 
   /**
-   * Executes a command inside the specified container.
+   * Creates and starts a container for a job image and mounts the workspace.
+   *
+   * @param image the docker image
+   * @param workspacePath the host workspace path
+   * @return the started container ID
+   */
+  private String createAndStartContainer(String image, Path workspacePath) {
+    HostConfig hostConfig =
+        HostConfig.newHostConfig()
+            .withBinds(new Bind(workspacePath.toAbsolutePath().toString(), WORKSPACE_VOLUME));
+
+    CreateContainerResponse container =
+        docker.createContainerCmd(image)
+            .withHostConfig(hostConfig)
+            .withWorkingDir(WORKSPACE_CONTAINER_PATH)
+            .withCmd("sh", "-lc", "tail -f /dev/null")
+            .exec();
+
+    String containerId = container.getId();
+    docker.startContainerCmd(containerId).exec();
+    return containerId;
+  }
+
+  /**
+   * Executes a single shell command inside the running container and captures output.
    *
    * @param containerId the container ID
-   * @param command the command to execute
-   * @return the exit code of the command
-   * @throws DockerException if command execution fails
+   * @param command the shell command
+   * @return step output and exit code
    */
-  private int executeStep(String containerId, String command) {
-    return 0;
+  private StepResult execStep(String containerId, String command) throws InterruptedException {
+    String header = "$ " + command.replace("\n", "\\n") + "\n";
+
+    String execId =
+        docker.execCreateCmd(containerId)
+            .withAttachStdout(true)
+            .withAttachStderr(true)
+            .withCmd("sh", "-lc", command)
+            .exec()
+            .getId();
+
+    OutputCollector callback = new OutputCollector();
+    docker.execStartCmd(execId).exec(callback).awaitCompletion(10, TimeUnit.MINUTES);
+
+    InspectExecResponse inspected = docker.inspectExecCmd(execId).exec();
+    Integer exit = inspected.getExitCode();
+    int exitCode = (exit == null) ? 1 : exit;
+
+    String body = callback.getCombinedOutput();
+    String full = header + body + (body.endsWith("\n") || body.isEmpty() ? "" : "\n");
+
+    return new StepResult(full, exitCode);
   }
 
   /**
-   * Captures stdout and stderr output from the container.
+   * Cleans up a container by stopping and removing it.
    *
-   * @param containerId the container ID
-   * @return combined stdout and stderr output
-   * @throws DockerException if output retrieval fails
+   * @param containerId the container ID, may be null
    */
-  private String captureOutput(String containerId) {
-    return null;
+  private void cleanupContainer(String containerId) {
+    if (containerId == null || containerId.isBlank()) {
+      return;
+    }
+    try {
+      docker.stopContainerCmd(containerId).withTimeout(1).exec();
+    } catch (Exception ignored) {
+      // Best-effort cleanup.
+    }
+    try {
+      docker.removeContainerCmd(containerId).withForce(true).exec();
+    } catch (Exception ignored) {
+      // Best-effort cleanup.
+    }
   }
 
   /**
-   * Removes the Docker container and cleans up resources.
+   * Returns the provided value if non-blank; otherwise throws.
    *
-   * <p>This method is called after job execution completes, whether
-   * successful or failed, to ensure containers don't accumulate.
-   *
-   * @param containerId the container ID to remove
+   * @param value the value to check
+   * @param fieldName field name for error message
+   * @return the original value
    */
-  private void removeContainer(String containerId) { }
+  private static String requireNonBlank(String value, String fieldName) {
+    if (value == null || value.isBlank()) {
+      throw new DockerException("Missing required field: " + fieldName);
+    }
+    return value;
+  }
+
+  private static String safe(String value) {
+    return value == null ? "<unknown>" : value;
+  }
+
+  /**
+   * Value object for a single step execution result.
+   *
+   * @param output combined stdout/stderr output
+   * @param exitCode exit code
+   */
+  private record StepResult(String output, int exitCode) { }
+
+  /**
+   * Collects Docker exec output frames into a single string.
+   */
+  private static final class OutputCollector
+      extends com.github.dockerjava.api.async.ResultCallbackTemplate<OutputCollector,
+      com.github.dockerjava.api.model.Frame> {
+
+    private final StringBuilder sb = new StringBuilder();
+
+    @Override
+    public void onNext(com.github.dockerjava.api.model.Frame frame) {
+      if (frame == null || frame.getPayload() == null) {
+        return;
+      }
+      sb.append(new String(frame.getPayload(), StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Returns the combined output captured so far.
+     *
+     * @return combined output
+     */
+    public String getCombinedOutput() {
+      return sb.toString();
+    }
+  }
 }

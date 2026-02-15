@@ -1,18 +1,17 @@
 package edu.northeastern.cs7580.cicd.executionservice.service;
 
+import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
 import edu.northeastern.cs7580.cicd.executionservice.executor.DockerExecutor;
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import java.util.stream.Collectors;
-import org.apache.logging.log4j.internal.annotation.SuppressFBWarnings;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 
 /**
@@ -70,9 +69,9 @@ import org.springframework.stereotype.Service;
  *
  * <p><b>Example Usage:</b>
  * <blockquote><pre>
- * ExecutionService service = new ExecutionService(dockerExecutor);
+ * ExecutionService service = new ExecutionService(dockerExecutor, workspaceService);
  * ExecutionPlan plan = pipelineService.createExecutionPlan(configFile);
- * ExecutionResult result = service.executeSequential(plan);
+ * ExecutionResult result = service.executeSequential(plan, gitMetadata);
  *
  * if (result.isSuccess()) {
  *     System.out.println("Pipeline succeeded!");
@@ -89,91 +88,127 @@ import org.springframework.stereotype.Service;
 @Service
 public class ExecutionService {
 
-  private static final Logger logger = LoggerFactory.getLogger(ExecutionService.class);
-  @SuppressFBWarnings(value = "EI_EXPOSE_REP2",
-      justification = "DockerExecutor is a Spring-managed bean with controlled lifecycle")
   private final DockerExecutor dockerExecutor;
+  private final WorkspaceService workspaceService;
 
   /**
-   * Constructs an ExecutionService with the specified Docker executor.
+   * Creates an execution service with required dependencies.
    *
-   * @param dockerExecutor the executor for running jobs in Docker containers
+   * @param dockerExecutor job executor backed by Docker containers
+   * @param workspaceService service that prepares and cleans up workspaces
    */
-  @Autowired
-  public ExecutionService(DockerExecutor dockerExecutor) {
+  public ExecutionService(DockerExecutor dockerExecutor, WorkspaceService workspaceService) {
     this.dockerExecutor = dockerExecutor;
+    this.workspaceService = workspaceService;
   }
 
   /**
-   * Executes jobs sequentially according to the execution plan.
+   * Executes the provided execution plan sequentially using a workspace prepared from git metadata.
    *
-   * <p>Jobs are executed in topological order (dependencies first). If any job
-   * fails (non-zero exit code), execution stops immediately and all remaining
-   * jobs are marked as SKIPPED.
-   *
-   * @param plan the execution plan containing jobs in topological order
-   * @return the execution result containing all job results and overall status
+   * @param plan the execution plan
+   * @param gitMetadata repository metadata for preparing the workspace
+   * @return the execution result
    */
-  public ExecutionResult executeSequential(ExecutionPlan plan) {
+  public ExecutionResult executeSequential(ExecutionPlan plan, GitMetadata gitMetadata) {
+    Path workspacePath = workspaceService.prepareWorkspace(gitMetadata);
+    try {
+      return executeSequentialWithWorkspace(plan, workspacePath);
+    } finally {
+      workspaceService.cleanupWorkspace(workspacePath);
+    }
+  }
+
+  /**
+   * Executes the plan sequentially using a shared workspace directory.
+   *
+   * @param plan the execution plan
+   * @param workspacePath the workspace directory
+   * @return the execution result
+   */
+  private ExecutionResult executeSequentialWithWorkspace(ExecutionPlan plan, Path workspacePath) {
     List<JobResult> jobResults = new ArrayList<>();
+    Map<String, JobStatus> jobStatusMap = new HashMap<>();
 
-    // Flatten all jobs from all stages into a single list in topological order
-    List<Job> jobs = plan.getStages().stream()
-        .flatMap(stage -> stage.getJobs().stream())
-        .collect(Collectors.toList());
+    List<Job> orderedJobs =
+        plan.getStages().stream()
+            .flatMap(stage -> stage.getJobs().stream())
+            .toList();
 
-    // Execute one by one
-    for (int i = 0; i < jobs.size(); i++) {
-      Job job = jobs.get(i);
-      logger.info("Executing job: {}", job.getName());
+    for (Job job : orderedJobs) {
+      boolean canRun = true;
+      List<String> needs = job.getNeeds();
+      if (needs != null) {
+        for (String dependency : needs) {
+          if (jobStatusMap.getOrDefault(dependency, JobStatus.SKIPPED) != JobStatus.COMPLETED) {
+            canRun = false;
+            break;
+          }
+        }
+      }
 
-      JobResult result = dockerExecutor.executeJob(job);
+      if (!canRun) {
+        JobResult skipped =
+            JobResult.builder()
+                .jobName(job.getName())
+                .status(JobStatus.SKIPPED)
+                .output("Job skipped due to previous job failure")
+                .exitCode(0)
+                .executionTime(null)
+                .build();
+        jobResults.add(skipped);
+        jobStatusMap.put(job.getName(), JobStatus.SKIPPED);
+        continue;
+      }
+
+      JobResult result = dockerExecutor.executeJob(job, workspacePath);
       jobResults.add(result);
-      logger.info("Job {} finished with status: {}", job.getName(), result.getStatus());
+      jobStatusMap.put(job.getName(), result.getStatus());
 
-      // Check if job failed, skip all remaining jobs
       if (result.getStatus() == JobStatus.FAILED) {
-        logger.error("Job {} failed, skipping {} remaining jobs",
-            job.getName(), jobs.size() - i - 1);
-
-        List<Job> remainingJobs = jobs.subList(i + 1, jobs.size());
-        skipRemainingJobs(remainingJobs, jobResults);
-
-        return ExecutionResult.builder()
-            .jobResults(jobResults)
-            .success(false)
-            .failedJobName(job.getName())
-            .build();
+        markRemainingAsSkipped(orderedJobs, jobStatusMap, jobResults);
+        break;
       }
     }
 
-    logger.info("All jobs completed successfully");
+    boolean success = jobResults.stream().allMatch(r -> r.getStatus() == JobStatus.COMPLETED);
+    String failedJobName =
+        jobResults.stream()
+            .filter(r -> r.getStatus() == JobStatus.FAILED)
+            .map(JobResult::getJobName)
+            .findFirst()
+            .orElse(null);
+
     return ExecutionResult.builder()
         .jobResults(jobResults)
-        .success(true)
-        .failedJobName(null)
+        .success(success)
+        .failedJobName(failedJobName)
         .build();
   }
 
   /**
-   * Marks all remaining jobs as SKIPPED and adds them to the result list.
+   * Marks all remaining unexecuted jobs as skipped after a failure.
    *
-   * @param remaining the list of jobs to skip
-   * @param jobResults the list to add skipped job results to
+   * @param orderedJobs all jobs in execution order
+   * @param jobStatusMap status map for jobs already processed
+   * @param jobResults list to append skipped job results to
    */
-  private void skipRemainingJobs(List<Job> remaining, List<JobResult> jobResults) {
-    logger.debug("Marking {} job(s) as SKIPPED", remaining.size());
-    for (Job job : remaining) {
-      JobResult skippedResult = JobResult.builder()
-          .jobName(job.getName())
-          .status(JobStatus.SKIPPED)
-          .output("Job skipped due to previous job failure")
-          .exitCode(0)
-          .executionTime(null)
-          .build();
-
-      jobResults.add(skippedResult);
-      logger.debug("Job '{}' marked as SKIPPED", job.getName());
+  private void markRemainingAsSkipped(
+      List<Job> orderedJobs, Map<String, JobStatus> jobStatusMap, List<JobResult> jobResults) {
+    for (Job remaining : orderedJobs) {
+      if (jobStatusMap.containsKey(remaining.getName())) {
+        continue;
+      }
+      JobResult skipped =
+          JobResult.builder()
+              .jobName(remaining.getName())
+              .status(JobStatus.SKIPPED)
+              .output("Job skipped due to previous job failure")
+              .exitCode(0)
+              .executionTime(null)
+              .build();
+      jobResults.add(skipped);
+      jobStatusMap.put(remaining.getName(), JobStatus.SKIPPED);
     }
   }
 }
+

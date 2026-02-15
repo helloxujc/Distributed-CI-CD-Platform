@@ -79,11 +79,12 @@ public class ExecutionController {
 
   /**
    * Constructor for testing - allows injection of PipelineService.
+   *
+   * @param executionService the execution service
+   * @param pipelineService the pipeline service
    */
-  protected ExecutionController(
-      ExecutionService executionService,
-      PipelineService pipelineService
-  ) {
+  protected ExecutionController(ExecutionService executionService,
+                                PipelineService pipelineService) {
     this.executionService = executionService;
     this.pipelineService = pipelineService;
   }
@@ -120,7 +121,6 @@ public class ExecutionController {
   public ResponseEntity<PipelineExecutionResponse> executePipeline(
       @Valid @RequestBody PipelineExecutionRequest request) {
 
-    // Generate unique execution ID
     String executionId = UUID.randomUUID().toString();
     long runNumber = runNumberGenerator.getAndIncrement();
 
@@ -133,21 +133,18 @@ public class ExecutionController {
     Path tempConfigFile = null;
 
     try {
-      // Write YAML config to temporary file for pipeline library validation
       tempConfigFile = writeTempConfigFile(executionId, request.getPipelineConfig());
       logger.debug("Created temporary config file: {}", tempConfigFile);
 
-      // Create execution plan (includes validation)
       ExecutionPlan plan = pipelineService.createExecutionPlan(tempConfigFile);
       logger.info("Created execution plan (ID: {}): {} stages, {} total jobs",
           executionId,
           plan.getStages().size(),
           plan.getStages().stream().mapToInt(s -> s.getJobs().size()).sum());
 
-      // Execute pipeline sequentially
-      ExecutionResult result = executionService.executeSequential(plan);
+      // MINIMAL CHANGE: pass gitMetadata into ExecutionService.
+      ExecutionResult result = executionService.executeSequential(plan, request.getGitMetadata());
 
-      // Map result to response DTO
       if (result.isSuccess()) {
         logger.info("Pipeline execution completed successfully (ID: {})", executionId);
         return ResponseEntity
@@ -160,19 +157,19 @@ public class ExecutionController {
                 .message(String.format("Pipeline completed successfully. All %d jobs passed.",
                     result.getJobResults().size()))
                 .build());
-      } else {
-        logger.error("Pipeline execution failed (ID: {}): failed at job '{}'",
-            executionId, result.getFailedJobName());
-        return ResponseEntity
-            .status(HttpStatus.CREATED)
-            .body(PipelineExecutionResponse.builder()
-                .executionId(executionId)
-                .pipelineName(request.getPipelineName())
-                .runNumber((int) runNumber)
-                .status("FAILED")
-                .message(String.format("Pipeline failed at job '%s'", result.getFailedJobName()))
-                .build());
       }
+
+      logger.error("Pipeline execution failed (ID: {}): failed at job '{}'",
+          executionId, result.getFailedJobName());
+      return ResponseEntity
+          .status(HttpStatus.CREATED)
+          .body(PipelineExecutionResponse.builder()
+              .executionId(executionId)
+              .pipelineName(request.getPipelineName())
+              .runNumber((int) runNumber)
+              .status("FAILED")
+              .message(String.format("Pipeline failed at job '%s'", result.getFailedJobName()))
+              .build());
 
     } catch (ValidationException e) {
       logger.error("Pipeline validation failed (ID: {}): {}", executionId, e.getMessage());
@@ -199,7 +196,6 @@ public class ExecutionController {
               .build());
 
     } finally {
-      // Clean up temporary config file
       if (tempConfigFile != null) {
         try {
           Files.deleteIfExists(tempConfigFile);
