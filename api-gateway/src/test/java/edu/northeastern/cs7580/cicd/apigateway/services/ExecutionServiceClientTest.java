@@ -73,7 +73,7 @@ class ExecutionServiceClientTest {
 
     RecordedRequest recordedRequest = mockWebServer.takeRequest();
     assertEquals("POST", recordedRequest.getMethod());
-    assertEquals("/api/v1/executions", recordedRequest.getPath());
+    assertEquals("/api/v1/execution/execute", recordedRequest.getPath());
     assertEquals("application/json", recordedRequest.getHeader("Content-Type"));
   }
 
@@ -94,7 +94,7 @@ class ExecutionServiceClientTest {
     assertTrue(requestBody.contains("\"pipelineName\":\"default\""));
     assertTrue(requestBody.contains("\"pipelineConfig\":"));
     assertTrue(requestBody.contains("\"gitMetadata\":{"));
-    assertTrue(requestBody.contains("\"repository\":\"git@github.com:user/repo.git\""));
+    assertTrue(requestBody.contains("\"repositoryUrl\":\"git@github.com:user/repo.git\""));
   }
 
   @Test
@@ -230,7 +230,7 @@ class ExecutionServiceClientTest {
 
   private GitMetadata createValidGitMetadata() {
     return GitMetadata.builder()
-        .repository("git@github.com:user/repo.git")
+        .repositoryUrl("git@github.com:user/repo.git")
         .branch("main")
         .commitHash("abc123def456")
         .build();

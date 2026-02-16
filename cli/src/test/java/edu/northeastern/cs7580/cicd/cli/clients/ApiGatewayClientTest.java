@@ -2,6 +2,7 @@ package edu.northeastern.cs7580.cicd.cli.clients;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -15,6 +16,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Tests for {@link ApiGatewayClient}.
+ */
 class ApiGatewayClientTest {
 
   private HttpServer server;
@@ -38,24 +42,45 @@ class ApiGatewayClientTest {
     server.createContext("/api/v1/pipelines/execute", exchange -> {
       assertEquals("POST", exchange.getRequestMethod());
       String body = readUtf8(exchange.getRequestBody());
-      // Basic request assertions (keep it simple and stable).
-      // We just ensure the JSON contains expected fields.
-      if (!body.contains("\"gitBranch\":\"main\"") || !body.contains("\"gitCommit\":\"latest\"")) {
+      // Verify the request body uses the API Gateway format.
+      if (!body.contains("\"pipelineName\":\"default\"")
+          || !body.contains("\"pipelineConfig\":")
+          || !body.contains("\"gitMetadata\":{")) {
         write(exchange, 400, "{\"message\":\"bad request\"}");
         return;
       }
-      write(exchange, 200, "{\"runId\":123,\"status\":\"RUNNING\",\"message\":\"ok\"}");
+      write(exchange, 200,
+          "{\"executionId\":\"exec-123\",\"pipelineName\":\"default\","
+              + "\"runNumber\":1,\"status\":\"SUCCESS\",\"message\":\"ok\"}");
     });
     server.start();
 
     ApiGatewayClient client = new ApiGatewayClient(baseUrl);
-    RunRequestDto req = new RunRequestDto("default", null, "main", "latest");
+    RunRequestDto req = createRequest();
 
     RunResponseDto resp = client.executePipeline(req);
 
-    assertEquals(123L, resp.getRunId());
-    assertEquals("RUNNING", resp.getStatus());
+    assertEquals("exec-123", resp.getExecutionId());
+    assertEquals("SUCCESS", resp.getStatus());
     assertEquals("ok", resp.getMessage());
+  }
+
+  @Test
+  void executePipeline_sendsCorrectGitMetadata() throws Exception {
+    server.createContext("/api/v1/pipelines/execute", exchange -> {
+      String body = readUtf8(exchange.getRequestBody());
+      assertTrue(body.contains("\"repositoryUrl\":\"https://github.com/test/repo.git\""));
+      assertTrue(body.contains("\"branch\":\"main\""));
+      assertTrue(body.contains("\"commitHash\":\"abc123\""));
+      write(exchange, 200,
+          "{\"executionId\":\"exec-1\",\"status\":\"SUCCESS\"}");
+    });
+    server.start();
+
+    ApiGatewayClient client = new ApiGatewayClient(baseUrl);
+    RunRequestDto req = createRequest();
+
+    client.executePipeline(req);
   }
 
   @Test
@@ -64,10 +89,18 @@ class ApiGatewayClientTest {
     server.start();
 
     ApiGatewayClient client = new ApiGatewayClient(baseUrl);
-    RunRequestDto req = new RunRequestDto("default", null, "main", "latest");
+    RunRequestDto req = createRequest();
 
     RuntimeException ex = assertThrows(RuntimeException.class, () -> client.executePipeline(req));
-    assertEquals(true, ex.getMessage().contains("HTTP 500"));
+    assertTrue(ex.getMessage().contains("HTTP 500"));
+  }
+
+  private static RunRequestDto createRequest() {
+    RunRequestDto req = new RunRequestDto("default", null, "main", "abc123");
+    req.setPipelineConfig("pipeline:\n  name: default\nstages:\n  - build\n");
+    req.setRepositoryUrl("https://github.com/test/repo.git");
+    req.setResolvedCommitHash("abc123");
+    return req;
   }
 
   private static String readUtf8(InputStream in) throws IOException {

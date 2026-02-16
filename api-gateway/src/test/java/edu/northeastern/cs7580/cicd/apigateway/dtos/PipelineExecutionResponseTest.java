@@ -233,7 +233,7 @@ class PipelineExecutionResponseTest {
 
   private GitMetadata createValidGitMetadata() {
     return GitMetadata.builder()
-        .repository("git@github.com:user/repo.git")
+        .repositoryUrl("git@github.com:user/repo.git")
         .branch("main")
         .commitHash("abc123def456")
         .build();

@@ -22,7 +22,7 @@ public class GitMetadata {
    * Git repository URL (e.g., git@github.com:user/repo.git).
    */
   @NotBlank(message = "Repository URL is required")
-  private String repository;
+  private String repositoryUrl;
 
   /**
    * Git branch name (e.g., main, develop, feature-branch).
