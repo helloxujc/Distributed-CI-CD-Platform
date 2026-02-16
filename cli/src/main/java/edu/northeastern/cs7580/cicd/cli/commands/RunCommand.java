@@ -170,7 +170,7 @@ public final class RunCommand implements Callable<Integer> {
     String repositoryUrl;
     String resolvedCommit;
     try {
-      repositoryUrl = resolveRepositoryUrl(repoRoot);
+      repositoryUrl = repoRoot.toAbsolutePath().toString();
       resolvedCommit = resolveCommitHash(repoRoot, commit);
     } catch (IOException e) {
       System.err.println("Failed to read Git metadata: " + e.getMessage());
