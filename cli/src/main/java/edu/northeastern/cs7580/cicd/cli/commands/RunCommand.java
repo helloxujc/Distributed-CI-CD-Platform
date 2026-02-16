@@ -177,7 +177,15 @@ public final class RunCommand implements Callable<Integer> {
       return ExitCodes.GIT_REPOSITORY_ERROR;
     }
 
-    String pipelineName = name != null ? name : file.getFileName().toString();
+    String pipelineName;
+    if (name != null) {
+      pipelineName = name;
+    } else if (file != null) {
+      Path fileName = file.getFileName();
+      pipelineName = fileName != null ? fileName.toString() : file.toString();
+    } else {
+      pipelineName = "unknown";
+    }
     String filePath = file == null ? null : file.toString();
     RunRequestDto request = new RunRequestDto(pipelineName, filePath, branch, resolvedCommit);
     request.setPipelineConfig(yamlContent);
