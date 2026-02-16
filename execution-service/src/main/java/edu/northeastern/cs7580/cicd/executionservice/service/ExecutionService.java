@@ -7,11 +7,13 @@ import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
-import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -69,9 +71,9 @@ import org.springframework.stereotype.Service;
  *
  * <p><b>Example Usage:</b>
  * <blockquote><pre>
- * ExecutionService service = new ExecutionService(dockerExecutor, workspaceService);
+ * ExecutionService service = new ExecutionService(dockerExecutor);
  * ExecutionPlan plan = pipelineService.createExecutionPlan(configFile);
- * ExecutionResult result = service.executeSequential(plan, gitMetadata);
+ * ExecutionResult result = service.executeSequential(plan);
  *
  * if (result.isSuccess()) {
  *     System.out.println("Pipeline succeeded!");
@@ -88,15 +90,13 @@ import org.springframework.stereotype.Service;
 @Service
 public class ExecutionService {
 
+  private static final Logger logger = LoggerFactory.getLogger(ExecutionService.class);
+
+  private static final String SKIPPED_MESSAGE = "Job skipped due to previous job failure";
+
   private final DockerExecutor dockerExecutor;
   private final WorkspaceService workspaceService;
 
-  /**
-   * Creates an execution service with required dependencies.
-   *
-   * @param dockerExecutor job executor backed by Docker containers
-   * @param workspaceService service that prepares and cleans up workspaces
-   */
   public ExecutionService(DockerExecutor dockerExecutor, WorkspaceService workspaceService) {
     this.dockerExecutor = dockerExecutor;
     this.workspaceService = workspaceService;
@@ -110,7 +110,7 @@ public class ExecutionService {
    * @return the execution result
    */
   public ExecutionResult executeSequential(ExecutionPlan plan, GitMetadata gitMetadata) {
-    Path workspacePath = workspaceService.prepareWorkspace(gitMetadata);
+    var workspacePath = workspaceService.prepareWorkspace(gitMetadata);
     try {
       return executeSequentialWithWorkspace(plan, workspacePath);
     } finally {
@@ -125,7 +125,8 @@ public class ExecutionService {
    * @param workspacePath the workspace directory
    * @return the execution result
    */
-  private ExecutionResult executeSequentialWithWorkspace(ExecutionPlan plan, Path workspacePath) {
+  private ExecutionResult executeSequentialWithWorkspace(ExecutionPlan plan,
+                                                         java.nio.file.Path workspacePath) {
     List<JobResult> jobResults = new ArrayList<>();
     Map<String, JobStatus> jobStatusMap = new HashMap<>();
 
@@ -134,7 +135,11 @@ public class ExecutionService {
             .flatMap(stage -> stage.getJobs().stream())
             .toList();
 
+    logger.info("Starting pipeline execution: {} jobs", orderedJobs.size());
+
     for (Job job : orderedJobs) {
+      logger.info("Executing job: {}", job.getName());
+
       boolean canRun = true;
       List<String> needs = job.getNeeds();
       if (needs != null) {
@@ -151,20 +156,43 @@ public class ExecutionService {
             JobResult.builder()
                 .jobName(job.getName())
                 .status(JobStatus.SKIPPED)
-                .output("Job skipped due to previous job failure")
+                .output(SKIPPED_MESSAGE)
                 .exitCode(0)
                 .executionTime(null)
                 .build();
         jobResults.add(skipped);
         jobStatusMap.put(job.getName(), JobStatus.SKIPPED);
+        logger.info("Job '{}' skipped (dependency failed)", job.getName());
         continue;
       }
 
-      JobResult result = dockerExecutor.executeJob(job, workspacePath);
+      JobResult result;
+      try {
+        result = dockerExecutor.executeJob(job, workspacePath);
+      } catch (Exception e) {
+        logger.error("Docker execution error for job '{}': {}", job.getName(), e.getMessage(), e);
+        result =
+            JobResult.builder()
+                .jobName(job.getName())
+                .status(JobStatus.FAILED)
+                .output("Docker execution error: " + e.getMessage())
+                .exitCode(1)
+                .executionTime(Duration.ZERO)
+                .build();
+      }
+
       jobResults.add(result);
       jobStatusMap.put(job.getName(), result.getStatus());
 
+      logger.info("Job '{}' finished with status: {}", job.getName(), result.getStatus());
+
       if (result.getStatus() == JobStatus.FAILED) {
+        int remaining = orderedJobs.size() - jobStatusMap.size();
+        logger.error(
+            "Job '{}' failed with exit code {}, skipping {} remaining jobs",
+            job.getName(),
+            result.getExitCode(),
+            remaining);
         markRemainingAsSkipped(orderedJobs, jobStatusMap, jobResults);
         break;
       }
@@ -178,6 +206,10 @@ public class ExecutionService {
             .findFirst()
             .orElse(null);
 
+    if (success) {
+      logger.info("All {} jobs completed successfully", jobResults.size());
+    }
+
     return ExecutionResult.builder()
         .jobResults(jobResults)
         .success(success)
@@ -185,13 +217,6 @@ public class ExecutionService {
         .build();
   }
 
-  /**
-   * Marks all remaining unexecuted jobs as skipped after a failure.
-   *
-   * @param orderedJobs all jobs in execution order
-   * @param jobStatusMap status map for jobs already processed
-   * @param jobResults list to append skipped job results to
-   */
   private void markRemainingAsSkipped(
       List<Job> orderedJobs, Map<String, JobStatus> jobStatusMap, List<JobResult> jobResults) {
     for (Job remaining : orderedJobs) {
@@ -202,7 +227,7 @@ public class ExecutionService {
           JobResult.builder()
               .jobName(remaining.getName())
               .status(JobStatus.SKIPPED)
-              .output("Job skipped due to previous job failure")
+              .output(SKIPPED_MESSAGE)
               .exitCode(0)
               .executionTime(null)
               .build();
@@ -211,4 +236,3 @@ public class ExecutionService {
     }
   }
 }
-

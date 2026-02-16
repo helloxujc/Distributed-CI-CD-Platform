@@ -281,6 +281,80 @@ class ExecutionServiceTest {
     verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
   }
 
+  @Test
+  void testExecuteSequential_dockerExceptionTreatedAsFailure() {
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+
+    Job job1 = job("build");
+    ExecutionPlan plan = planWithJobs(job1);
+
+    when(dockerExecutor.executeJob(job1, WORKSPACE))
+        .thenThrow(new RuntimeException("boom"));
+
+    ExecutionResult result = executionService.executeSequential(plan, meta);
+
+    assertFalse(result.isSuccess());
+    assertEquals("build", result.getFailedJobName());
+    assertEquals(1, result.getJobResults().size());
+
+    JobResult first = result.getJobResults().get(0);
+    assertEquals(JobStatus.FAILED, first.getStatus());
+    assertEquals(1, first.getExitCode());
+    assertTrue(first.getOutput().contains("Docker execution error"));
+
+    verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
+  }
+
+  @Test
+  void testExecuteSequential_dockerExceptionSkipsRemainingJobs() {
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+
+    Job job1 = job("build");
+    Job job2 = job("test");
+    Job job3 = job("deploy");
+    ExecutionPlan plan = planWithJobs(job1, job2, job3);
+
+    when(dockerExecutor.executeJob(job1, WORKSPACE))
+        .thenThrow(new RuntimeException("boom"));
+
+    ExecutionResult result = executionService.executeSequential(plan, meta);
+
+    assertFalse(result.isSuccess());
+    assertEquals("build", result.getFailedJobName());
+    assertEquals(3, result.getJobResults().size());
+
+    assertEquals(JobStatus.FAILED, result.getJobResults().get(0).getStatus());
+    assertSkipped(result.getJobResults().get(1));
+    assertSkipped(result.getJobResults().get(2));
+
+    verify(dockerExecutor, times(1)).executeJob(any(Job.class), eq(WORKSPACE));
+    verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
+  }
+
+  @Test
+  void testExecuteSequential_workspaceAlwaysCleanedWhenDockerThrows() {
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+
+    Job job1 = job("build");
+    ExecutionPlan plan = planWithJobs(job1);
+
+    when(dockerExecutor.executeJob(job1, WORKSPACE))
+        .thenThrow(new RuntimeException("boom"));
+
+    executionService.executeSequential(plan, meta);
+
+    verify(workspaceService, times(1)).cleanupWorkspace(eq(WORKSPACE));
+  }
+
+  private void assertSkipped(JobResult r) {
+    assertEquals(JobStatus.SKIPPED, r.getStatus());
+    assertEquals(0, r.getExitCode());
+    assertNull(r.getExecutionTime());
+  }
+  
   private GitMetadata defaultMeta() {
     // MINIMAL CHANGE: use builder to avoid relying on setters.
     return GitMetadata.builder()
