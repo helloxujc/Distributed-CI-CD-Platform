@@ -2,6 +2,7 @@ package edu.northeastern.cs7580.cicd.executionservice.executor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -24,6 +25,7 @@ import com.github.dockerjava.api.command.InspectImageResponse;
 import com.github.dockerjava.api.command.RemoveContainerCmd;
 import com.github.dockerjava.api.command.StartContainerCmd;
 import com.github.dockerjava.api.command.StopContainerCmd;
+import com.github.dockerjava.api.exception.DockerClientException;
 import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.api.model.HostConfig;
@@ -124,6 +126,148 @@ class DockerExecutorTest {
     assertTrue(result.getOutput().toLowerCase().contains("image"));
 
     verify(dockerClient, never()).createContainerCmd(any(String.class));
+  }
+
+  @Test
+  void executeJob_nullJob_throwsNullPointerException() {
+    assertThrows(NullPointerException.class, () -> executor.executeJob(null, WORKSPACE));
+  }
+
+  @Test
+  void executeJob_nullWorkspace_throwsNullPointerException() {
+    Job job = mock(Job.class);
+    assertThrows(NullPointerException.class, () -> executor.executeJob(job, null));
+  }
+
+  @Test
+  void executeJob_nullImage_returnsFailed() {
+    Job job = mock(Job.class);
+    when(job.getName()).thenReturn("build");
+    when(job.getImage()).thenReturn(null);
+    when(job.getScriptCommands()).thenReturn(List.of("echo hi"));
+
+    JobResult result = executor.executeJob(job, WORKSPACE);
+
+    assertEquals("build", result.getJobName());
+    assertEquals(JobStatus.FAILED, result.getStatus());
+    assertEquals(1, result.getExitCode());
+    assertTrue(result.getOutput().contains("Missing required field"));
+  }
+
+  @Test
+  void executeJob_blankImage_returnsFailed() {
+    Job job = mock(Job.class);
+    when(job.getName()).thenReturn("build");
+    when(job.getImage()).thenReturn("   ");
+    when(job.getScriptCommands()).thenReturn(List.of("echo hi"));
+
+    JobResult result = executor.executeJob(job, WORKSPACE);
+
+    assertEquals("build", result.getJobName());
+    assertEquals(JobStatus.FAILED, result.getStatus());
+    assertEquals(1, result.getExitCode());
+    assertTrue(result.getOutput().contains("Missing required field"));
+  }
+
+  @Test
+  void executeJob_noScriptCommands_returnsFailed() {
+    Job job = mock(Job.class);
+    when(job.getName()).thenReturn(null);
+    when(job.getImage()).thenReturn("alpine:latest");
+    when(job.getScriptCommands()).thenReturn(List.of());
+
+    stubImageExists("alpine:latest");
+    stubContainerLifecycle("container-empty");
+
+    JobResult result = executor.executeJob(job, WORKSPACE);
+
+    assertEquals(JobStatus.FAILED, result.getStatus());
+    assertEquals(1, result.getExitCode());
+    assertTrue(result.getOutput().contains("<unknown>"));
+  }
+
+  @Test
+  void executeJob_nullScriptCommands_returnsFailed() {
+    Job job = mock(Job.class);
+    when(job.getName()).thenReturn("test-job");
+    when(job.getImage()).thenReturn("alpine:latest");
+    when(job.getScriptCommands()).thenReturn(null);
+
+    stubImageExists("alpine:latest");
+    stubContainerLifecycle("container-null-scripts");
+
+    JobResult result = executor.executeJob(job, WORKSPACE);
+
+    assertEquals("test-job", result.getJobName());
+    assertEquals(JobStatus.FAILED, result.getStatus());
+    assertEquals(1, result.getExitCode());
+  }
+
+  @Test
+  void executeJob_dockerClientException_returnsFailed() {
+    Job job = mock(Job.class);
+    when(job.getName()).thenReturn("build");
+    when(job.getImage()).thenReturn("alpine:latest");
+    when(job.getScriptCommands()).thenReturn(List.of("echo hi"));
+
+    stubImageExists("alpine:latest");
+
+    CreateContainerCmd createContainerCmd = mock(CreateContainerCmd.class);
+    when(dockerClient.createContainerCmd(any(String.class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.withHostConfig(any(HostConfig.class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.withWorkingDir(any(String.class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.withCmd(any(String[].class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.exec()).thenThrow(new DockerClientException("connection refused"));
+
+    JobResult result = executor.executeJob(job, WORKSPACE);
+
+    assertEquals("build", result.getJobName());
+    assertEquals(JobStatus.FAILED, result.getStatus());
+    assertEquals(1, result.getExitCode());
+    assertTrue(result.getOutput().contains("connection refused"));
+  }
+
+  @Test
+  void executeJob_unexpectedRuntimeException_returnsFailed() {
+    Job job = mock(Job.class);
+    when(job.getName()).thenReturn("build");
+    when(job.getImage()).thenReturn("alpine:latest");
+    when(job.getScriptCommands()).thenReturn(List.of("echo hi"));
+
+    stubImageExists("alpine:latest");
+
+    CreateContainerCmd createContainerCmd = mock(CreateContainerCmd.class);
+    when(dockerClient.createContainerCmd(any(String.class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.withHostConfig(any(HostConfig.class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.withWorkingDir(any(String.class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.withCmd(any(String[].class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.exec()).thenThrow(new IllegalStateException("unexpected error"));
+
+    JobResult result = executor.executeJob(job, WORKSPACE);
+
+    assertEquals("build", result.getJobName());
+    assertEquals(JobStatus.FAILED, result.getStatus());
+    assertEquals(1, result.getExitCode());
+    assertTrue(result.getOutput().contains("unexpected error"));
+  }
+
+  @Test
+  void executeJob_blankCommandsSkipped_completesSuccessfully() {
+    Job job = mock(Job.class);
+    when(job.getName()).thenReturn("build");
+    when(job.getImage()).thenReturn("alpine:latest");
+    when(job.getScriptCommands()).thenReturn(List.of("", "  ", "echo done"));
+
+    stubImageExists("alpine:latest");
+    stubContainerLifecycle("container-blank");
+    stubExecForOneCommand("container-blank", "exec-blank", 0, "done\n");
+
+    JobResult result = executor.executeJob(job, WORKSPACE);
+
+    assertEquals("build", result.getJobName());
+    assertEquals(JobStatus.COMPLETED, result.getStatus());
+    assertEquals(0, result.getExitCode());
+    assertTrue(result.getOutput().contains("done"));
   }
 
   private void stubImageExists(String image) {
