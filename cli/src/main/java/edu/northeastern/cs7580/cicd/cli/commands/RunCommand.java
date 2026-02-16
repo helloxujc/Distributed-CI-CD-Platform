@@ -10,9 +10,17 @@ import edu.northeastern.cs7580.cicd.cli.cores.GitStateException;
 import edu.northeastern.cs7580.cicd.cli.cores.GitStateValidator;
 import edu.northeastern.cs7580.cicd.cli.cores.OptionValidator;
 import edu.northeastern.cs7580.cicd.cli.cores.RepoRootDetector;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.concurrent.Callable;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.lib.StoredConfig;
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import picocli.CommandLine;
 
 /**
@@ -53,6 +61,8 @@ import picocli.CommandLine;
     }
 )
 public final class RunCommand implements Callable<Integer> {
+
+  private static final String PIPELINES_DIR = ".pipelines";
 
   /** Pipeline name defined under .pipelines. */
   @CommandLine.Option(
@@ -135,9 +145,10 @@ public final class RunCommand implements Callable<Integer> {
       return ExitCodes.INVALID_CLI_ARGUMENTS;
     }
 
+    Path repoRoot;
     try {
       Path currentDir = Path.of("").toAbsolutePath();
-      Path repoRoot = repoRootDetector.findRepoRoot(currentDir);
+      repoRoot = repoRootDetector.findRepoRoot(currentDir);
       if (repoRoot == null) {
         System.err.println("Not inside a Git repository.");
         return ExitCodes.GIT_REPOSITORY_ERROR;
@@ -148,24 +159,167 @@ public final class RunCommand implements Callable<Integer> {
       return ExitCodes.GIT_REPOSITORY_ERROR;
     }
 
+    String yamlContent;
+    try {
+      yamlContent = resolveYamlContent(repoRoot, name, file);
+    } catch (IOException e) {
+      System.err.println("Failed to read pipeline configuration: " + e.getMessage());
+      return ExitCodes.RUNTIME_EXECUTION_ERROR;
+    }
+
+    String repositoryUrl;
+    String resolvedCommit;
+    try {
+      repositoryUrl = repoRoot.toAbsolutePath().toString();
+      resolvedCommit = resolveCommitHash(repoRoot, commit);
+    } catch (IOException e) {
+      System.err.println("Failed to read Git metadata: " + e.getMessage());
+      return ExitCodes.GIT_REPOSITORY_ERROR;
+    }
+
+    String pipelineName;
+    if (name != null) {
+      pipelineName = name;
+    } else if (file != null) {
+      Path fileName = file.getFileName();
+      pipelineName = fileName != null ? fileName.toString() : file.toString();
+    } else {
+      pipelineName = "unknown";
+    }
     String filePath = file == null ? null : file.toString();
-    RunRequestDto request = new RunRequestDto(name, filePath, branch, commit);
+    RunRequestDto request = new RunRequestDto(pipelineName, filePath, branch, resolvedCommit);
+    request.setPipelineConfig(yamlContent);
+    request.setRepositoryUrl(repositoryUrl);
+    request.setResolvedCommitHash(resolvedCommit);
 
     try {
       RunResponseDto response = executionClient.executePipeline(request);
 
-      System.out.println("Pipeline started. Run ID: " + response.getRunId());
+      System.out.println("Pipeline started. Execution ID: " + response.getExecutionId());
       System.out.println("Status: " + response.getStatus());
 
       if (response.getMessage() != null && !response.getMessage().isBlank()) {
         System.out.println(response.getMessage());
       }
 
+      if ("FAILED".equals(response.getStatus())
+          || "VALIDATION_FAILED".equals(response.getStatus())) {
+        return ExitCodes.RUNTIME_EXECUTION_ERROR;
+      }
       return ExitCodes.OK;
 
     } catch (Exception e) {
       System.err.println(e.getMessage());
       return ExitCodes.RUNTIME_EXECUTION_ERROR;
+    }
+  }
+
+  /**
+   * Reads the YAML pipeline configuration content.
+   *
+   * <p>If {@code pipelineFile} is provided, reads that file directly. Otherwise,
+   * scans all YAML files under {@code {repoRoot}/.pipelines/} for one whose
+   * {@code pipeline.name} field matches the given {@code pipelineName}.
+   *
+   * @param repoRoot repository root directory
+   * @param pipelineName pipeline name to search for (nullable)
+   * @param pipelineFile explicit file path (nullable)
+   * @return YAML file content as a string
+   * @throws IOException if the file cannot be read or no matching file is found
+   */
+  private String resolveYamlContent(Path repoRoot, String pipelineName, Path pipelineFile)
+      throws IOException {
+    if (pipelineFile != null) {
+      Path resolved = repoRoot.resolve(pipelineFile);
+      return Files.readString(resolved);
+    }
+
+    Path pipelinesDir = repoRoot.resolve(PIPELINES_DIR);
+    if (!Files.isDirectory(pipelinesDir)) {
+      throw new IOException("Pipelines directory not found: " + pipelinesDir);
+    }
+
+    try (DirectoryStream<Path> stream =
+             Files.newDirectoryStream(pipelinesDir, "*.{yaml,yml}")) {
+      for (Path candidate : stream) {
+        String content = Files.readString(candidate);
+        if (containsPipelineName(content, pipelineName)) {
+          return content;
+        }
+      }
+    }
+
+    throw new IOException(
+        "No pipeline configuration found with name '" + pipelineName + "' in " + pipelinesDir);
+  }
+
+  /**
+   * Checks whether YAML content contains a matching pipeline name declaration.
+   *
+   * @param yamlContent raw YAML content
+   * @param pipelineName expected pipeline name
+   * @return true if the content declares the given pipeline name
+   */
+  private boolean containsPipelineName(String yamlContent, String pipelineName) {
+    for (String line : yamlContent.split("\n")) {
+      String trimmed = line.trim();
+      if (trimmed.startsWith("name:")) {
+        String value = trimmed.substring("name:".length()).trim();
+        if (value.equals(pipelineName)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Reads the remote origin URL from the Git repository configuration.
+   *
+   * @param repoRoot repository root directory
+   * @return remote origin URL
+   * @throws IOException if the repository cannot be opened or has no remote
+   */
+  private String resolveRepositoryUrl(Path repoRoot) throws IOException {
+    File gitDir = repoRoot.resolve(".git").toFile();
+    try (Repository repository = new FileRepositoryBuilder()
+        .setGitDir(gitDir)
+        .readEnvironment()
+        .build()) {
+      StoredConfig config = repository.getConfig();
+      String url = config.getString("remote", "origin", "url");
+      if (url == null || url.isBlank()) {
+        throw new IOException("No remote 'origin' URL configured in the repository.");
+      }
+      return url;
+    }
+  }
+
+  /**
+   * Resolves the commit hash from the repository HEAD.
+   *
+   * <p>If the requested commit is {@code "latest"}, returns the full SHA of
+   * the current HEAD. Otherwise returns the requested value as-is.
+   *
+   * @param repoRoot repository root directory
+   * @param requestedCommit commit hash or "latest"
+   * @return full commit SHA
+   * @throws IOException if the repository cannot be opened or HEAD is unresolvable
+   */
+  private String resolveCommitHash(Path repoRoot, String requestedCommit) throws IOException {
+    if (!"latest".equals(requestedCommit)) {
+      return requestedCommit;
+    }
+    File gitDir = repoRoot.resolve(".git").toFile();
+    try (Repository repository = new FileRepositoryBuilder()
+        .setGitDir(gitDir)
+        .readEnvironment()
+        .build()) {
+      var head = repository.resolve(Constants.HEAD);
+      if (head == null) {
+        throw new IOException("Unable to resolve HEAD commit.");
+      }
+      return head.name();
     }
   }
 }

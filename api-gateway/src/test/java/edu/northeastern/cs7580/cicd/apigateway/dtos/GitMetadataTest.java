@@ -29,7 +29,7 @@ class GitMetadataTest {
   @Test
   void validGitMetadata_PassesValidation() {
     GitMetadata metadata = GitMetadata.builder()
-        .repository("git@github.com:user/repo.git")
+        .repositoryUrl("git@github.com:user/repo.git")
         .branch("main")
         .commitHash("abc123def456")
         .build();
@@ -50,14 +50,14 @@ class GitMetadataTest {
 
     assertEquals(1, violations.size());
     ConstraintViolation<GitMetadata> violation = violations.iterator().next();
-    assertEquals("repository", violation.getPropertyPath().toString());
+    assertEquals("repositoryUrl", violation.getPropertyPath().toString());
     assertEquals("Repository URL is required", violation.getMessage());
   }
 
   @Test
   void blankRepository_FailsValidation() {
     GitMetadata metadata = GitMetadata.builder()
-        .repository("   ")
+        .repositoryUrl("   ")
         .branch("main")
         .commitHash("abc123")
         .build();
@@ -66,13 +66,13 @@ class GitMetadataTest {
 
     assertEquals(1, violations.size());
     assertTrue(violations.stream()
-        .anyMatch(v -> v.getPropertyPath().toString().equals("repository")));
+        .anyMatch(v -> v.getPropertyPath().toString().equals("repositoryUrl")));
   }
 
   @Test
   void missingBranch_FailsValidation() {
     GitMetadata metadata = GitMetadata.builder()
-        .repository("git@github.com:user/repo.git")
+        .repositoryUrl("git@github.com:user/repo.git")
         .commitHash("abc123")
         .build();
 
@@ -87,7 +87,7 @@ class GitMetadataTest {
   @Test
   void missingCommitHash_FailsValidation() {
     GitMetadata metadata = GitMetadata.builder()
-        .repository("git@github.com:user/repo.git")
+        .repositoryUrl("git@github.com:user/repo.git")
         .branch("main")
         .build();
 
@@ -111,12 +111,12 @@ class GitMetadataTest {
   @Test
   void builder_CreatesValidObject() {
     GitMetadata metadata = GitMetadata.builder()
-        .repository("git@gitlab.com:org/project.git")
+        .repositoryUrl("git@gitlab.com:org/project.git")
         .branch("develop")
         .commitHash("1234567890abcdef")
         .build();
 
-    assertEquals("git@gitlab.com:org/project.git", metadata.getRepository());
+    assertEquals("git@gitlab.com:org/project.git", metadata.getRepositoryUrl());
     assertEquals("develop", metadata.getBranch());
     assertEquals("1234567890abcdef", metadata.getCommitHash());
   }
@@ -124,14 +124,14 @@ class GitMetadataTest {
   @Test
   void serialization_ProducesCorrectJson() throws Exception {
     GitMetadata metadata = GitMetadata.builder()
-        .repository("git@github.com:user/repo.git")
+        .repositoryUrl("git@github.com:user/repo.git")
         .branch("main")
         .commitHash("abc123")
         .build();
 
     String json = objectMapper.writeValueAsString(metadata);
 
-    assertTrue(json.contains("\"repository\":\"git@github.com:user/repo.git\""));
+    assertTrue(json.contains("\"repositoryUrl\":\"git@github.com:user/repo.git\""));
     assertTrue(json.contains("\"branch\":\"main\""));
     assertTrue(json.contains("\"commitHash\":\"abc123\""));
   }
@@ -140,7 +140,7 @@ class GitMetadataTest {
   void deserialization_CreatesValidObject() throws Exception {
     String json = """
         {
-          "repository": "git@github.com:user/repo.git",
+          "repositoryUrl": "git@github.com:user/repo.git",
           "branch": "main",
           "commitHash": "abc123def456"
         }
@@ -148,7 +148,7 @@ class GitMetadataTest {
 
     GitMetadata metadata = objectMapper.readValue(json, GitMetadata.class);
 
-    assertEquals("git@github.com:user/repo.git", metadata.getRepository());
+    assertEquals("git@github.com:user/repo.git", metadata.getRepositoryUrl());
     assertEquals("main", metadata.getBranch());
     assertEquals("abc123def456", metadata.getCommitHash());
   }
@@ -156,13 +156,13 @@ class GitMetadataTest {
   @Test
   void equals_SameValues_ReturnsTrue() {
     GitMetadata metadata1 = GitMetadata.builder()
-        .repository("git@github.com:user/repo.git")
+        .repositoryUrl("git@github.com:user/repo.git")
         .branch("main")
         .commitHash("abc123")
         .build();
 
     GitMetadata metadata2 = GitMetadata.builder()
-        .repository("git@github.com:user/repo.git")
+        .repositoryUrl("git@github.com:user/repo.git")
         .branch("main")
         .commitHash("abc123")
         .build();
@@ -174,13 +174,13 @@ class GitMetadataTest {
   @Test
   void equals_DifferentValues_ReturnsFalse() {
     GitMetadata metadata1 = GitMetadata.builder()
-        .repository("git@github.com:user/repo.git")
+        .repositoryUrl("git@github.com:user/repo.git")
         .branch("main")
         .commitHash("abc123")
         .build();
 
     GitMetadata metadata2 = GitMetadata.builder()
-        .repository("git@github.com:user/repo.git")
+        .repositoryUrl("git@github.com:user/repo.git")
         .branch("develop")
         .commitHash("abc123")
         .build();
@@ -192,7 +192,7 @@ class GitMetadataTest {
   void noArgsConstructor_CreatesEmptyObject() {
     GitMetadata metadata = new GitMetadata();
 
-    assertNull(metadata.getRepository());
+    assertNull(metadata.getRepositoryUrl());
     assertNull(metadata.getBranch());
     assertNull(metadata.getCommitHash());
   }
@@ -205,7 +205,7 @@ class GitMetadataTest {
         "xyz789"
     );
 
-    assertEquals("git@github.com:user/repo.git", metadata.getRepository());
+    assertEquals("git@github.com:user/repo.git", metadata.getRepositoryUrl());
     assertEquals("feature-branch", metadata.getBranch());
     assertEquals("xyz789", metadata.getCommitHash());
   }

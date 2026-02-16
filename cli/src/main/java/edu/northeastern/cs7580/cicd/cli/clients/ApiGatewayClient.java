@@ -9,6 +9,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * HTTP client for communicating with the remote API Gateway service.
@@ -58,6 +60,9 @@ public final class ApiGatewayClient implements PipelineExecutionClient {
   /**
    * Starts a pipeline execution via the API Gateway.
    *
+   * <p>Transforms the CLI request DTO into the JSON format expected by
+   * the API Gateway's {@code PipelineExecutionRequest}.
+   *
    * @param request request payload
    * @return response payload
    * @throws IOException if a network or serialization error occurs
@@ -66,7 +71,7 @@ public final class ApiGatewayClient implements PipelineExecutionClient {
   @Override
   public RunResponseDto executePipeline(RunRequestDto request)
       throws IOException, InterruptedException {
-    String json = objectMapper.writeValueAsString(request);
+    String json = objectMapper.writeValueAsString(toGatewayPayload(request));
 
     HttpRequest httpRequest =
         HttpRequest.newBuilder()
@@ -86,9 +91,26 @@ public final class ApiGatewayClient implements PipelineExecutionClient {
         "Execution request failed: HTTP " + response.statusCode() + " - " + response.body());
   }
 
+  /**
+   * Converts a CLI request DTO into the API Gateway payload format.
+   *
+   * @param request CLI request DTO
+   * @return map matching the API Gateway's PipelineExecutionRequest schema
+   */
+  private Map<String, Object> toGatewayPayload(RunRequestDto request) {
+    Map<String, Object> gitMetadata = new LinkedHashMap<>();
+    gitMetadata.put("repositoryUrl", request.getRepositoryUrl());
+    gitMetadata.put("branch", request.getGitBranch());
+    gitMetadata.put("commitHash", request.getResolvedCommitHash());
+
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("pipelineName", request.getName());
+    payload.put("pipelineConfig", request.getPipelineConfig());
+    payload.put("gitMetadata", gitMetadata);
+    return payload;
+  }
+
   private static String trimTrailingSlash(String url) {
     return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
   }
 }
-
-

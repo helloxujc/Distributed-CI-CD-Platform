@@ -9,17 +9,49 @@ import edu.northeastern.cs7580.cicd.cli.clients.dtos.RunResponseDto;
 import edu.northeastern.cs7580.cicd.cli.cores.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.cores.GitStateValidator;
 import edu.northeastern.cs7580.cicd.cli.cores.RepoRootDetector;
+import java.io.File;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import org.eclipse.jgit.api.Git;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
+/**
+ * Tests for the HTTP execution path of {@link RunCommand}.
+ */
 class RunCommandHttpTest {
+
+  @TempDir
+  Path tempDir;
+
+  @BeforeEach
+  void setUp() throws Exception {
+    // Initialize a bare-minimum Git repo with a commit and remote URL.
+    Git git = Git.init().setDirectory(tempDir.toFile()).call();
+    git.getRepository().getConfig().setString("remote", "origin", "url",
+        "https://github.com/test/repo.git");
+    git.getRepository().getConfig().save();
+
+    Path pipelinesDir = tempDir.resolve(".pipelines");
+    Files.createDirectories(pipelinesDir);
+    Files.writeString(pipelinesDir.resolve("default.yaml"),
+        "pipeline:\n  name: default\nstages:\n  - build\n");
+    Files.writeString(pipelinesDir.resolve("release.yaml"),
+        "pipeline:\n  name: release\nstages:\n  - deploy\n");
+
+    // Create an initial commit so HEAD is resolvable.
+    git.add().addFilepattern(".").call();
+    git.commit().setMessage("initial commit").call();
+    git.close();
+  }
 
   @Test
   void run_success_returnsOk() throws Exception {
     FakeExecutionClient fakeClient = new FakeExecutionClient();
-    fakeClient.nextResponse = createResponse(7L, "RUNNING", "ok");
+    fakeClient.nextResponse = createResponse("exec-7", "SUCCESS", "ok");
 
     RunCommand cmd = createCommand(fakeClient);
     CommandLine line = new CommandLine(cmd);
@@ -29,9 +61,10 @@ class RunCommandHttpTest {
 
     RunRequestDto sent = fakeClient.lastRequest;
     assertNotNull(sent);
-    assertEquals("default", getField(sent, "name", String.class));
-    assertEquals("main", getField(sent, "gitBranch", String.class));
-    assertEquals("latest", getField(sent, "gitCommit", String.class));
+    assertEquals("default", sent.getName());
+    assertNotNull(sent.getPipelineConfig());
+    assertNotNull(sent.getRepositoryUrl());
+    assertNotNull(sent.getResolvedCommitHash());
   }
 
   @Test
@@ -42,7 +75,8 @@ class RunCommandHttpTest {
     RunCommand cmd = createCommand(fakeClient);
     CommandLine line = new CommandLine(cmd);
 
-    int exitCode = line.execute("--name", "default");
+    // Use --file since it avoids scanning by name.
+    int exitCode = line.execute("--file", ".pipelines/default.yaml");
     assertEquals(ExitCodes.RUNTIME_EXECUTION_ERROR, exitCode);
   }
 
@@ -59,7 +93,7 @@ class RunCommandHttpTest {
   @Test
   void run_withFile_sendsFilePathToRequest() throws Exception {
     FakeExecutionClient fakeClient = new FakeExecutionClient();
-    fakeClient.nextResponse = createResponse(10L, "RUNNING", "ok");
+    fakeClient.nextResponse = createResponse("exec-10", "SUCCESS", "ok");
 
     RunCommand cmd = createCommand(fakeClient);
     CommandLine line = new CommandLine(cmd);
@@ -69,10 +103,20 @@ class RunCommandHttpTest {
 
     RunRequestDto sent = fakeClient.lastRequest;
     assertNotNull(sent);
+    assertEquals(".pipelines/release.yaml", sent.getFile());
+    assertNotNull(sent.getPipelineConfig());
+  }
 
-    assertEquals(".pipelines/release.yaml", getField(sent, "file", String.class));
-    assertEquals("main", getField(sent, "gitBranch", String.class));
-    assertEquals("latest", getField(sent, "gitCommit", String.class));
+  @Test
+  void run_failedStatus_returnsRuntimeExecutionError() throws Exception {
+    FakeExecutionClient fakeClient = new FakeExecutionClient();
+    fakeClient.nextResponse = createResponse("exec-1", "FAILED", "Pipeline failed");
+
+    RunCommand cmd = createCommand(fakeClient);
+    CommandLine line = new CommandLine(cmd);
+
+    int exitCode = line.execute("--name", "default");
+    assertEquals(ExitCodes.RUNTIME_EXECUTION_ERROR, exitCode);
   }
 
   /**
@@ -81,16 +125,16 @@ class RunCommandHttpTest {
    * @param client execution client to inject
    * @return configured run command
    */
-  private static RunCommand createCommand(PipelineExecutionClient client) {
-    RepoRootDetector fixedRepoRootDetector = new FixedRepoRootDetector(Path.of("."));
+  private RunCommand createCommand(PipelineExecutionClient client) {
+    RepoRootDetector fixedRepoRootDetector = new FixedRepoRootDetector(tempDir);
     GitStateValidator noOpValidator = new NoOpGitStateValidator();
     return new RunCommand(client, fixedRepoRootDetector, noOpValidator);
   }
 
-  private static RunResponseDto createResponse(long runId, String status, String message)
-      throws Exception {
+  private static RunResponseDto createResponse(
+      String executionId, String status, String message) throws Exception {
     RunResponseDto resp = new RunResponseDto();
-    setField(resp, "runId", runId);
+    setField(resp, "executionId", executionId);
     setField(resp, "status", status);
     setField(resp, "message", message);
     return resp;

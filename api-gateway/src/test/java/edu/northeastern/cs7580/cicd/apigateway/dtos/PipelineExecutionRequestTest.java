@@ -128,7 +128,7 @@ class PipelineExecutionRequestTest {
 
     assertEquals(1, violations.size());
     assertTrue(violations.stream()
-        .anyMatch(v -> v.getPropertyPath().toString().equals("gitMetadata.repository")));
+        .anyMatch(v -> v.getPropertyPath().toString().equals("gitMetadata.repositoryUrl")));
   }
 
   @Test
@@ -152,7 +152,7 @@ class PipelineExecutionRequestTest {
     assertEquals("pipeline:\n  name: build-pipeline\nstages:\n  - build",
         request.getPipelineConfig());
     assertNotNull(request.getGitMetadata());
-    assertEquals("git@github.com:user/repo.git", request.getGitMetadata().getRepository());
+    assertEquals("git@github.com:user/repo.git", request.getGitMetadata().getRepositoryUrl());
   }
 
   @Test
@@ -164,7 +164,7 @@ class PipelineExecutionRequestTest {
     assertTrue(json.contains("\"pipelineName\":\"default\""));
     assertTrue(json.contains("\"pipelineConfig\":"));
     assertTrue(json.contains("\"gitMetadata\":{"));
-    assertTrue(json.contains("\"repository\":\"git@github.com:user/repo.git\""));
+    assertTrue(json.contains("\"repositoryUrl\":\"git@github.com:user/repo.git\""));
   }
 
   @Test
@@ -174,7 +174,7 @@ class PipelineExecutionRequestTest {
           "pipelineName": "test-pipeline",
           "pipelineConfig": "pipeline:\\n  name: test",
           "gitMetadata": {
-            "repository": "git@github.com:user/repo.git",
+            "repositoryUrl": "git@github.com:user/repo.git",
             "branch": "main",
             "commitHash": "abc123"
           }
@@ -186,7 +186,7 @@ class PipelineExecutionRequestTest {
     assertEquals("test-pipeline", request.getPipelineName());
     assertEquals("pipeline:\n  name: test", request.getPipelineConfig());
     assertNotNull(request.getGitMetadata());
-    assertEquals("git@github.com:user/repo.git", request.getGitMetadata().getRepository());
+    assertEquals("git@github.com:user/repo.git", request.getGitMetadata().getRepositoryUrl());
     assertEquals("main", request.getGitMetadata().getBranch());
     assertEquals("abc123", request.getGitMetadata().getCommitHash());
   }
@@ -233,7 +233,7 @@ class PipelineExecutionRequestTest {
 
   private GitMetadata createValidGitMetadata() {
     return GitMetadata.builder()
-        .repository("git@github.com:user/repo.git")
+        .repositoryUrl("git@github.com:user/repo.git")
         .branch("main")
         .commitHash("abc123def456")
         .build();

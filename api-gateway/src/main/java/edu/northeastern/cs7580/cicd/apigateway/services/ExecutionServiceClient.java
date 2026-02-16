@@ -52,7 +52,7 @@ public class ExecutionServiceClient {
   /**
    * Forwards a pipeline execution request to the Execution Service.
    *
-   * <p>Sends a POST request to the Execution Service's {@code /api/v1/executions}
+   * <p>Sends a POST request to the Execution Service's {@code /api/v1/execution/execute}
    * endpoint with the pipeline configuration and Git metadata. The Execution Service
    * validates the pipeline, queues it for execution, and returns an execution ID
    * that can be used to track progress.
@@ -68,7 +68,7 @@ public class ExecutionServiceClient {
     log.debug("Forwarding execution request: {}", request.getPipelineName());
 
     return webClient.post()
-        .uri("/api/v1/executions")
+        .uri("/api/v1/execution/execute")
         .contentType(MediaType.APPLICATION_JSON)
         .bodyValue(request)
         .retrieve()
