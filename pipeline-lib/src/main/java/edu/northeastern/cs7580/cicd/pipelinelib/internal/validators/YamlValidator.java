@@ -82,6 +82,7 @@ import java.util.Set;
  * @see PositionAwareYamlParser
  */
 
+@SuppressWarnings("unchecked")
 public class YamlValidator {
 
   /**

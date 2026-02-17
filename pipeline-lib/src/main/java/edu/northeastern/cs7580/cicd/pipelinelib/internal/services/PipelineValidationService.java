@@ -79,7 +79,7 @@ import lombok.extern.slf4j.Slf4j;
  * @see ValidationErrorCollector
  * @see PositionAwareYamlParser
  */
-
+@SuppressWarnings("unchecked")
 @Slf4j
 @RequiredArgsConstructor
 public class PipelineValidationService {

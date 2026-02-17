@@ -58,6 +58,7 @@ import lombok.Data;
  * @see Pipeline
  * @see PipelineMetadata
  */
+@SuppressWarnings("unchecked")
 @Data
 @Builder
 public class Job {
