@@ -4,7 +4,7 @@ A custom CI/CD system designed for local and remote pipeline execution with comp
 
 ## Project Overview
 
-This system addresses the need for a flexible CI/CD solution that supports both local development workflows and remote execution. Unlike traditional CI/CD systems, this project prioritizes local execution capabilities while maintaining compatibility with remote deployment scenarios.
+This system addresses the need for a flexible CI/CD solution that supports both local development workflows and remote execution. The project has evolved from a monolithic architecture to a distributed microservices system enabling scalable pipeline execution.
 
 ### Vision & Goals
 
@@ -12,11 +12,12 @@ This system addresses the need for a flexible CI/CD solution that supports both 
 - **Git-Native**: All configuration lives in the repository, versioned alongside code
 - **Developer-Friendly**: Clear error messages, intuitive CLI, and comprehensive validation
 - **Flexible Deployment**: Seamless transition from local to remote execution
+- **Microservices Architecture**: Independent, scalable services for execution and orchestration
 
 ### Development Phases
 
-**Phase 1**: All system components run locally on the developer's machine  
-**Phase 2**: Distributed architecture with remote component execution and local CLI
+**Phase 1**: All system components run locally on the developer's machine ✅  
+**Phase 2**: Distributed architecture with remote component execution and local CLI ✅
 
 ## Current Features ✅
 
@@ -30,6 +31,7 @@ The system provides comprehensive validation of YAML pipeline configurations:
 - **Type Safety**: Validates data types to catch configuration mistakes early
 - **Dependency Analysis**: Detects circular dependencies with complete cycle reporting
 - **Repository Awareness**: Enforces `.pipelines/` directory structure
+- **Directory Validation**: Validates all pipelines with duplicate name detection
 
 #### Usage
 ```bash
@@ -91,11 +93,10 @@ docs:
 
 **Note**: The output of `dryrun` is valid YAML but not a valid pipeline configuration format. It shows the execution plan with jobs organized by stage in execution order, respecting job dependencies defined via `needs`.
 
-## Planned Features (Future Sprints) 🚧
-
 ### Pipeline Execution (`run` command)
 
-Execute pipelines locally or remotely with flexible Git integration:
+Execute pipelines remotely through the microservices architecture:
+
 ```bash
 # Run pipeline by name
 cicd run --name default
@@ -103,16 +104,46 @@ cicd run --name default
 # Run specific pipeline file
 cicd run --file .pipelines/pipeline.yaml
 
-# Run from specific branch/commit
+# Run from specific branch
 cicd run --name default --branch feature-x
-cicd run --name default --branch main --commit 61b1b60
+
+# Run specific commit on branch
+cicd run --name default --branch main --commit abc123
 ```
 
 **Key Capabilities:**
-- Execute pipelines using Docker containers
-- Support for specific Git branches and commits
-- Stage-by-stage execution with dependency resolution
-- Real-time progress reporting
+- Execute pipelines using Docker containers via Execution Service
+- Support for specific Git branches and commits with validation
+- Sequential job execution with fail-fast behavior
+- Real-time execution tracking with unique execution IDs
+- Git state validation (branch/commit matching)
+- Workspace preparation with repository cloning
+- Comprehensive error handling and reporting
+
+### Microservices Architecture
+
+The system now operates as a distributed architecture with three main components:
+
+**CLI (Command-Line Interface)**
+- Local operations: `verify`, `dryrun` (direct pipeline library usage)
+- Remote operations: `run` (HTTP communication with API Gateway)
+- Git state validation and repository detection
+- Pipeline configuration management
+
+**API Gateway Service**
+- Unified entry point for all CLI requests (port 8080)
+- Request routing to backend services
+- Input validation and error translation
+- Reactive, non-blocking HTTP communication with Spring WebFlux
+
+**Execution Service**
+- Pipeline orchestration and job execution (port 8081)
+- Git workspace preparation (clone, checkout)
+- Docker-based container execution
+- Sequential job processing with fail-fast behavior
+- Comprehensive result tracking and reporting
+
+## Planned Features (Future Sprints) 🚧
 
 ### Pipeline Reporting (`report` command)
 
@@ -137,6 +168,7 @@ cicd report --pipeline default --run 1 --stage build --job compile
 - Git context (branch, commit hash, repository)
 - Run numbers and sequences
 - Stage and job execution details
+- Job output logs and exit codes
 
 ## Pipeline Configuration Format
 
@@ -263,10 +295,38 @@ package:
 
 ## Architecture
 
-### Project Structure 
+### System Architecture
 
-> **Current Architecture**: Monolithic (all components in single application)  
-> **Future Plan**: Microservices architecture for distributed execution
+The system uses a microservices architecture with clear separation of concerns:
+
+**CLI Module** - Local command-line interface
+- Path: `cli/`
+- Direct pipeline library integration for validation and dry run
+- HTTP client for remote execution via API Gateway
+- Git state validation and repository management
+
+**Pipeline Library** - Core validation and planning logic
+- Path: `pipeline-lib/`
+- YAML parsing with position tracking
+- Multi-stage validation pipeline
+- Execution plan generation with dependency resolution
+- Shared by CLI and services
+
+**API Gateway Service** - HTTP routing layer
+- Path: `api-gateway/`
+- Spring Boot + WebFlux (reactive)
+- Request validation and error translation
+- Routes to Execution Service
+
+**Execution Service** - Pipeline orchestration
+- Path: `execution-service/`
+- Spring Boot application
+- Git workspace management (JGit)
+- Docker container execution
+- Sequential job processing with fail-fast
+
+### Project Structure
+
 ```
 src/main/java/edu/northeastern/cs7580/cicd/
 ├── cli/
@@ -274,49 +334,75 @@ src/main/java/edu/northeastern/cs7580/cicd/
 │   ├── commands/
 │   │   ├── VerifyCommand.java          # ✅ Implemented
 │   │   ├── DryRunCommand.java          # ✅ Implemented
-│   │   ├── RunCommand.java             # 🚧 Planned
+│   │   ├── RunCommand.java             # ✅ Implemented
 │   │   └── ReportCommand.java          # 🚧 Planned
-│   └── core/
-│       ├── DefaultPathResolver.java    # ✅ Implemented
-│       ├── ExitCodes.java              # ✅ Implemented
-│       ├── PathPolicy.java             # ✅ Implemented
-│       └── RepoRootDetector.java       # ✅ Implemented
-├── common/
-│   └── exceptions/
-│       ├── ValidationException.java    # ✅ Implemented
-│       ├── ValidationError.java        # ✅ Implemented
-│       └── ValidationErrorCollector.java # ✅ Implemented
+│   ├── cores/
+│   │   ├── DefaultPathResolver.java    # ✅ Implemented
+│   │   ├── ExitCodes.java              # ✅ Implemented
+│   │   ├── PathPolicy.java             # ✅ Implemented
+│   │   ├── RepoRootDetector.java       # ✅ Implemented
+│   │   ├── GitStateValidator.java      # ✅ Implemented
+│   │   └── DefaultGitStateValidator.java # ✅ Implemented
+│   ├── clients/
+│   │   ├── ApiGatewayClient.java       # ✅ Implemented
+│   │   └── dtos/                       # ✅ Implemented
+│   └── formatters/
+│       ├── DryrunFormatter.java        # ✅ Implemented
+│       └── DefaultDryrunFormatter.java # ✅ Implemented
 │   
-├── pipeline/
-│   ├── builder/
-│   │   └── ExecutionPlanBuilder.java   # ✅ Implemented
-│   ├── dryrun/
-│   │   ├── DefaultDryrunFormatter.java # ✅ Implemented
-│   │   └── DryrunFormatter.java        # ✅ Implemented
-│   ├── entities/
+├── pipelinelib/
+│   ├── api/
+│   │   ├── PipelineService.java        # ✅ Implemented
+│   │   └── PipelineServiceFactory.java # ✅ Implemented
+│   ├── model/
 │   │   ├── ExecutionPlan.java          # ✅ Implemented
 │   │   ├── Job.java                    # ✅ Implemented
 │   │   ├── Pipeline.java               # ✅ Implemented
 │   │   ├── PipelineMetadata.java       # ✅ Implemented
 │   │   └── StageExecution.java         # ✅ Implemented
+│   ├── exceptions/
+│   │   └── ValidationException.java    # ✅ Implemented
+│   └── internal/
+│       ├── services/
+│       │   ├── PipelineValidationService.java  # ✅ Implemented
+│       │   └── PositionAwareYamlParser.java    # ✅ Implemented
+│       ├── validators/
+│       │   ├── YamlValidator.java      # ✅ Implemented
+│       │   ├── StageValidator.java     # ✅ Implemented
+│       │   ├── JobValidator.java       # ✅ Implemented
+│       │   └── NeedValidator.java      # ✅ Implemented
+│       └── builder/
+│           └── ExecutionPlanBuilder.java # ✅ Implemented
+│
+├── apigateway/
+│   ├── ApiGatewayApplication.java      # ✅ Implemented
+│   ├── controllers/
+│   │   └── PipelineController.java     # ✅ Implemented
 │   ├── services/
-│   │   ├── PipelineDryRunService.java  # ✅ Implemented
-│   │   ├── PipelineValidationService.java  # ✅ Implemented
-│   │   ├── PositionAwareYamlParser.java    # ✅ Implemented
-│   │   ├── PipelineExecutionService.java   # 🚧 Planned
-│   │   └── PipelineReportingService.java   # 🚧 Planned
-│   └── validators/
-│       ├── YamlValidator.java          # ✅ Implemented
-│       ├── StageValidator.java         # ✅ Implemented
-│       ├── JobValidator.java           # ✅ Implemented
-│       └── NeedValidator.java          # ✅ Implemented
-├── execution/                           # 🚧 Planned
-│   ├── docker/
-│   ├── orchestration/
-│   └── runtime/
-└── reporting/                           # 🚧 Planned
-    ├── storage/
-    └── formatters/
+│   │   └── ExecutionServiceClient.java # ✅ Implemented
+│   ├── dtos/                           # ✅ Implemented
+│   └── exceptions/
+│       └── GlobalExceptionHandler.java # ✅ Implemented
+│
+└── executionservice/
+    ├── ExecutionServiceApplication.java # ✅ Implemented
+    ├── controller/
+    │   └── ExecutionController.java    # ✅ Implemented
+    ├── service/
+    │   ├── ExecutionService.java       # ✅ Implemented
+    │   └── WorkspaceService.java       # ✅ Implemented
+    ├── executor/
+    │   └── DockerExecutor.java         # ✅ Implemented
+    ├── model/
+    │   ├── ExecutionResult.java        # ✅ Implemented
+    │   ├── JobResult.java              # ✅ Implemented
+    │   └── JobStatus.java              # ✅ Implemented
+    ├── dto/                            # ✅ Implemented
+    └── exception/                      # ✅ Implemented
+
+reporting/                               # 🚧 Planned
+├── storage/
+└── formatters/
 ```
 
 ### Current Validation Architecture
@@ -338,21 +424,26 @@ This architecture enables:
 - Exact file locations for each error
 - IDE-friendly error message formatting (`file:line:column: message`)
 
-### Dry Run Architecture
+### Execution Architecture
 
-The dry run system builds an execution plan from validated pipeline configurations:
+The execution system implements sequential job processing with fail-fast behavior:
 
 **Components:**
-- `ExecutionPlanBuilder`: Constructs execution plans with topological sorting for job dependencies
-- `ExecutionPlan`: Contains ordered stages with their jobs respecting `needs` dependencies
-- `StageExecution`: Represents a stage with its ordered jobs
-- `DryrunFormatter`: Interface for formatting execution plans
-- `DefaultDryrunFormatter`: YAML-based formatter for execution plan output
+- `ExecutionService`: Orchestrates pipeline execution with topological job ordering
+- `WorkspaceService`: Prepares Git workspaces (clone, checkout) for execution
+- `DockerExecutor`: Executes jobs in isolated Docker containers
+- `ExecutionResult`: Aggregates job results with success/failure status
+- `JobResult`: Tracks individual job execution (status, output, exit code, time)
 
 **Process:**
-1. Parse and validate pipeline configuration
-2. Build execution plan with dependency resolution
-3. Format execution plan showing stage-by-stage job execution order
+1. Validate pipeline configuration
+2. Create execution plan with dependency-ordered jobs
+3. Prepare workspace (clone repository, checkout commit)
+4. Execute jobs sequentially in Docker containers
+5. Stop on first failure (fail-fast)
+6. Mark remaining jobs as SKIPPED
+7. Clean up workspace and containers
+8. Return aggregated results
 
 ### CLI Framework
 
@@ -370,9 +461,9 @@ The CLI uses standardized exit codes to indicate different failure conditions:
 
 **Operational Errors (1-5):**
 - `1` (CONFIG_VALIDATION_ERROR) - Invalid YAML structure, missing fields, circular dependencies, or validation errors
-- `2` (RUNTIME_EXECUTION_ERROR) - Pipeline execution failed (future feature)
+- `2` (RUNTIME_EXECUTION_ERROR) - Pipeline execution failed
 - `3` (GIT_REPOSITORY_ERROR) - Command not run from Git repository root or Git operations failed
-- `4` (DOCKER_ERROR) - Container operations failed (future feature)
+- `4` (DOCKER_ERROR) - Container operations failed
 - `5` (DATABASE_ERROR) - Storage/retrieval of execution history failed (future feature)
 
 **User Input Errors (10+):**
@@ -385,7 +476,7 @@ The CLI uses standardized exit codes to indicate different failure conditions:
 - **Java**: 21 or higher
 - **Gradle**: 8.x
 - **Git**: Repository must be initialized
-- **Docker**: Required for pipeline execution (future feature)
+- **Docker**: Required for pipeline execution (daemon must be running)
 
 ### Installation
 ```bash
@@ -393,14 +484,42 @@ The CLI uses standardized exit codes to indicate different failure conditions:
 git clone <repository-url>
 cd <project-directory>
 
-# Build the project
+# Build the entire project
 ./gradlew build
 
 # Run tests
 ./gradlew test
 
-# Create distribution
+# Create distributions
 ./gradlew assembleDist
+```
+
+### Starting Services
+
+**For Remote Execution:**
+
+```bash
+# Terminal 1 - Start Execution Service
+./gradlew :execution-service:bootRun
+# Runs on http://localhost:8081
+
+# Terminal 2 - Start API Gateway
+./gradlew :api-gateway:bootRun
+# Runs on http://localhost:8080
+
+# Terminal 3 - Use CLI
+./gradlew :cli:installDist
+./cli/build/install/cli/bin/cicd run --name default
+```
+
+**For Local Operations Only:**
+```bash
+# Build CLI
+./gradlew :cli:installDist
+
+# Use verify and dryrun (no services needed)
+./cli/build/install/cli/bin/cicd verify .pipelines/
+./cli/build/install/cli/bin/cicd dryrun .pipelines/default.yaml
 ```
 
 ### Quick Start
@@ -439,12 +558,18 @@ cicd verify .pipelines/default.yaml
 cicd dryrun .pipelines/default.yaml
 ```
 
+5. **Execute remotely (requires services running):**
+```bash
+cicd run --name default
+```
+
 ### Project Requirements
 
 - CLI must run from Git repository root (directory containing `.git/`)
 - Pipeline configs must be in `.pipelines/` directory at repo root
 - All paths must be relative to repository root
-- Only committed code is considered (uncommitted changes ignored)
+- For `run` command: current branch/commit must match execution parameters
+- Docker daemon must be running for pipeline execution
 
 ## Development
 
@@ -453,15 +578,20 @@ cicd dryrun .pipelines/default.yaml
 # Run all tests
 ./gradlew test
 
-# Run specific test class
-./gradlew test --tests PipelineValidationServiceTest
+# Run tests for specific module
+./gradlew :cli:test
+./gradlew :pipeline-lib:test
+./gradlew :api-gateway:test
+./gradlew :execution-service:test
 
 # Generate coverage report
 ./gradlew test jacocoTestReport
 
-# Build the project and run integration tests
+# Build and run integration tests
 ./gradlew installDist
 bats tests/integration/verify.bats
+bats tests/integration/dryrun.bats
+bats tests/integration/run.bats
 
 # Run all checks (unit tests, integration tests, code quality)
 ./gradlew check
@@ -473,7 +603,7 @@ The project maintains high code quality standards:
 
 - **Checkstyle**: Enforces coding standards
 - **SpotBugs**: Static analysis for bug detection
-- **JaCoCo**: Test coverage reporting
+- **JaCoCo**: Test coverage reporting (>70% target)
 - **Javadoc**: Comprehensive documentation
 - **BATS**: Integration testing for CLI behavior
 ```bash
@@ -484,65 +614,10 @@ The project maintains high code quality standards:
 ./gradlew checkstyleMain checkstyleTest spotbugsMain javadoc
 ```
 
-### Test Organization
-```
-src/test/
-├── java/edu/northeastern/cs7580/cicd/
-│   ├── cli/
-│   │   ├── commands/
-│   │   │   ├── DryRunCommandTest.java
-│   │   │   └── VerifyCommandTest.java
-│   │   └── core/
-│   │       ├── DefaultPathResolverTest.java
-│   │       ├── PathPolicyTest.java
-│   │       └── RepoRootDetectorTest.java
-│   ├── common/exceptions/
-│   │   ├── ValidationErrorCollectorTest.java
-│   │   ├── ValidationErrorTest.java
-│   │   └── ValidationExceptionTest.java
-│   └── pipeline/
-│       ├── builder/
-│       │   └── ExecutionPlanBuilderTest.java
-│       ├── dryrun/
-│       │   └── DefaultDryrunFormatterTest.java
-│       ├── entities/
-│       │   ├── ExecutionPlanTest.java
-│       │   ├── JobTest.java
-│       │   ├── PipelineMetadataTest.java
-│       │   ├── PipelineTest.java
-│       │   └── StageExecutionTest.java
-│       ├── services/
-│       │   ├── PipelineDryRunServiceTest.java
-│       │   ├── PipelineValidationServiceTest.java
-│       │   └── PositionAwareYamlParserTest.java
-│       └── validators/
-│           ├── JobValidatorTest.java
-│           ├── NeedValidatorTest.java
-│           ├── StageValidatorTest.java
-│           └── YamlValidatorTest.java
-└── resources/
-    └── test-fixtures/
-        ├── valids/
-        │   ├── valid-basic.yaml
-        │   ├── valid-custom-stages.yaml
-        │   ├── valid-with-needs.yaml
-        │   └── [various valid scenarios]
-        └── invalid-*/
-            └── [various error scenarios]
-
-tests/integration/
-├── dryrun.bats                    # BATS integration tests for dryrun
-└── verify.bats                    # BATS integration tests for verify
-```
-
-**Test Coverage**: 
-- **Unit Tests**: All passing with comprehensive coverage
-- **Integration Tests**: BATS scenarios for verify and dryrun commands
-
 ### Adding New Features
 
 1. **Add Validator:**
-   - Create validator in `pipeline/validators/`
+   - Create validator in `pipeline-lib/internal/validators/`
    - Implement error collection pattern
    - Integrate with `PipelineValidationService`
    - Write comprehensive unit tests
@@ -557,30 +632,47 @@ tests/integration/
 
 3. **Add Service:**
    - Create service in appropriate package
-   - Use dependency injection
+   - Use Spring Boot dependency injection
    - Follow validation patterns
    - Add integration tests
+
+4. **Add Microservice:**
+   - Create Spring Boot application
+   - Define REST API with controllers
+   - Implement service layer logic
+   - Configure in application.properties
+   - Add comprehensive tests
+   - Update docker-compose if needed
 
 ## Technology Stack
 
 ### Core Dependencies
 
-- **SnakeYAML** `2.0`: YAML parsing with position tracking
-- **Picocli** `4.7.5`: Command-line interface framework
-- **Lombok** `1.18.30`: Reduce boilerplate code
+- **SnakeYAML**: YAML parsing with position tracking
+- **Picocli**: Command-line interface framework
+- **Lombok**: Reduce boilerplate code
 - **SLF4J + Logback**: Logging infrastructure
+
+### Microservices Stack
+
+- **Spring Boot**: Application framework for services
+- **Spring WebFlux**: Reactive web framework (API Gateway)
+- **Spring Web**: REST API support (Execution Service)
+- **Jackson**: JSON serialization for HTTP communication
+- **Docker Java**: Docker API client library
+- **JGit**: Git repository operations
 
 ### Testing
 
-- **JUnit 5** `5.10.1`: Testing framework
-- **AssertJ** `3.24.2`: Fluent assertions
-- **Mockito** `5.8.0`: Mocking framework
-- **BATS** `1.10+`: Bash Automated Testing System for integration tests
+- **JUnit 5**: Testing framework
+- **AssertJ**: Fluent assertions
+- **Mockito**: Mocking framework
+- **BATS**: Bash Automated Testing System for integration tests
+- **Spring Test**: Spring Boot test support
 
 ### Planned Dependencies
 
-- **JGit**: Git operations
-- **PostgreSQL**: Pipeline execution history
+- **PostgreSQL**: Pipeline execution history (Report Service)
 
 ## Sprint Progress
 
@@ -618,6 +710,36 @@ tests/integration/
 - Clean YAML output format showing execution plan
 - Reuses validation infrastructure for consistency
 - Stage-by-stage execution preview
+
+### Sprint 3 - Microservices Architecture ✅
+
+**Completed:**
+- ✅ `run` command in CLI with Git state validation
+- ✅ API Gateway service with Spring WebFlux
+- ✅ Execution Service with Docker integration
+- ✅ Git workspace management (clone, checkout)
+- ✅ Sequential job execution with fail-fast behavior
+- ✅ HTTP communication between services
+- ✅ Comprehensive error handling and logging
+- ✅ Service health endpoints
+
+**Key Achievements:**
+- Transitioned from monolithic to microservices architecture
+- Remote pipeline execution via HTTP API
+- Docker-based job isolation and execution
+- Branch/commit validation for execution safety
+- Real-time execution tracking with unique IDs
+- Workspace preparation with automatic cleanup
+
+### Sprint 4 - Reporting & Persistence 🚧
+
+**Planned:**
+- 🚧 Report Service implementation
+- 🚧 PostgreSQL database integration
+- 🚧 Execution history storage
+- 🚧 `report` command in CLI
+- 🚧 Query execution history by pipeline/run/stage/job
+- 🚧 Performance metrics and analytics
 
 ## Configuration Examples
 
@@ -703,6 +825,25 @@ jobs:
 - Dependencies can only reference jobs in the same stage
 - Remove circular references
 
+**Error: "Branch mismatch: requested 'X' but current branch is 'Y'"**
+- Checkout the correct branch: `git checkout X`
+- Or run without `--branch` to use current branch
+
+**Error: "Connection refused: API Gateway not reachable"**
+- Ensure API Gateway is running: `./gradlew :api-gateway:bootRun`
+- Check API Gateway URL (default: http://localhost:8080)
+- Verify no firewall blocking port 8080
+
+**Error: "Execution Service unavailable"**
+- Start Execution Service: `./gradlew :execution-service:bootRun`
+- Verify Docker daemon is running: `docker ps`
+- Check service logs for error details
+
+**Error: "Docker daemon not running"**
+- Start Docker Desktop (macOS/Windows) or daemon (Linux)
+- Verify with `docker ps` command
+- Check Docker socket permissions
+
 **Validation errors with line/column numbers:**
 - Error messages point to exact location in YAML
 - Format: `file:line:column: ERROR, message`
@@ -724,7 +865,7 @@ jobs:
 - Follow existing code patterns
 - Write comprehensive Javadoc
 - Use Lombok to reduce boilerplate
-- Maintain test coverage
+- Maintain test coverage above 70%
 - Follow checkstyle rules
 
 ### Testing Requirements
@@ -733,6 +874,7 @@ jobs:
 - Integration tests for command flows
 - Test fixtures for validation scenarios
 - Minimum 70% code coverage
+- BATS tests for CLI behavior
 
 ## Team
 
@@ -748,6 +890,8 @@ jobs:
 - [Docker Documentation](https://docs.docker.com/)
 - [JGit Documentation](https://www.eclipse.org/jgit/)
 - [BATS Documentation](https://bats-core.readthedocs.io/)
+- [Spring Boot Documentation](https://spring.io/projects/spring-boot)
+- [Docker Java Library](https://github.com/docker-java/docker-java)
 
 ## License
 
@@ -763,5 +907,5 @@ Built as part of CS7580 DevOps course at Northeastern University.
 
 ---
 
-**Current Status**: Sprint 2 Complete - Validation and dry run functionality implemented  
-**Next Milestone**: Sprint 3 - Implement pipeline execution and refactor current monolithic design into microservices
+**Current Status**: Sprint 3 Complete - Microservices architecture with remote pipeline execution  
+**Next Milestone**: Sprint 4 - Implement reporting service with execution history persistence
