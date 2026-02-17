@@ -73,6 +73,6 @@ public class ExecutionServiceClient {
         .bodyValue(request)
         .retrieve()
         .bodyToMono(PipelineExecutionResponse.class)
-        .timeout(Duration.ofSeconds(30));
+        .timeout(Duration.ofMinutes(5));
   }
 }

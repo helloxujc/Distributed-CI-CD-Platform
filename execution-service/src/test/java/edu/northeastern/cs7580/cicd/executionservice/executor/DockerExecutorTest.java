@@ -5,7 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -18,6 +22,8 @@ import com.github.dockerjava.api.command.CreateContainerResponse;
 import com.github.dockerjava.api.command.ExecCreateCmd;
 import com.github.dockerjava.api.command.ExecCreateCmdResponse;
 import com.github.dockerjava.api.command.ExecStartCmd;
+import com.github.dockerjava.api.command.InspectContainerCmd;
+import com.github.dockerjava.api.command.InspectContainerResponse;
 import com.github.dockerjava.api.command.InspectExecCmd;
 import com.github.dockerjava.api.command.InspectExecResponse;
 import com.github.dockerjava.api.command.InspectImageCmd;
@@ -216,7 +222,9 @@ class DockerExecutorTest {
     when(dockerClient.createContainerCmd(any(String.class))).thenReturn(createContainerCmd);
     when(createContainerCmd.withHostConfig(any(HostConfig.class))).thenReturn(createContainerCmd);
     when(createContainerCmd.withWorkingDir(any(String.class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.withEntrypoint(any(String.class))).thenReturn(createContainerCmd);
     when(createContainerCmd.withCmd(any(String[].class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.withTty(anyBoolean())).thenReturn(createContainerCmd);
     when(createContainerCmd.exec()).thenThrow(new DockerClientException("connection refused"));
 
     JobResult result = executor.executeJob(job, WORKSPACE);
@@ -240,7 +248,9 @@ class DockerExecutorTest {
     when(dockerClient.createContainerCmd(any(String.class))).thenReturn(createContainerCmd);
     when(createContainerCmd.withHostConfig(any(HostConfig.class))).thenReturn(createContainerCmd);
     when(createContainerCmd.withWorkingDir(any(String.class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.withEntrypoint(any(String.class))).thenReturn(createContainerCmd);
     when(createContainerCmd.withCmd(any(String[].class))).thenReturn(createContainerCmd);
+    when(createContainerCmd.withTty(anyBoolean())).thenReturn(createContainerCmd);
     when(createContainerCmd.exec()).thenThrow(new IllegalStateException("unexpected error"));
 
     JobResult result = executor.executeJob(job, WORKSPACE);
@@ -279,27 +289,42 @@ class DockerExecutorTest {
   }
 
   private void stubContainerLifecycle(String containerId) {
-    CreateContainerCmd createContainerCmd = mock(CreateContainerCmd.class);
-    when(dockerClient.createContainerCmd(any(String.class))).thenReturn(createContainerCmd);
+    CreateContainerCmd createCmd = mock(CreateContainerCmd.class);
+    when(dockerClient.createContainerCmd(anyString())).thenReturn(createCmd);
+    when(createCmd.withHostConfig(any())).thenReturn(createCmd);
+    when(createCmd.withWorkingDir(anyString())).thenReturn(createCmd);
+    when(createCmd.withEntrypoint(anyString())).thenReturn(createCmd);
+    when(createCmd.withCmd(any(String[].class))).thenReturn(createCmd);
+    when(createCmd.withTty(anyBoolean())).thenReturn(createCmd);
 
-    when(createContainerCmd.withHostConfig(any(HostConfig.class))).thenReturn(createContainerCmd);
-    when(createContainerCmd.withWorkingDir(any(String.class))).thenReturn(createContainerCmd);
-    when(createContainerCmd.withCmd(any(String[].class))).thenReturn(createContainerCmd);
+    CreateContainerResponse createResp = mock(CreateContainerResponse.class);
+    when(createCmd.exec()).thenReturn(createResp);
+    when(createResp.getId()).thenReturn(containerId);
 
-    CreateContainerResponse createContainerResponse = mock(CreateContainerResponse.class);
-    when(createContainerCmd.exec()).thenReturn(createContainerResponse);
-    when(createContainerResponse.getId()).thenReturn(containerId);
+    StartContainerCmd startCmd = mock(StartContainerCmd.class);
+    when(dockerClient.startContainerCmd(containerId)).thenReturn(startCmd);
+    doNothing().when(startCmd).exec();
 
-    StartContainerCmd startContainerCmd = mock(StartContainerCmd.class);
-    when(dockerClient.startContainerCmd(containerId)).thenReturn(startContainerCmd);
+    InspectContainerCmd inspectCmd = mock(InspectContainerCmd.class);
+    when(dockerClient.inspectContainerCmd(containerId)).thenReturn(inspectCmd);
 
-    StopContainerCmd stopContainerCmd = mock(StopContainerCmd.class);
-    when(dockerClient.stopContainerCmd(containerId)).thenReturn(stopContainerCmd);
-    when(stopContainerCmd.withTimeout(any(Integer.class))).thenReturn(stopContainerCmd);
+    InspectContainerResponse inspectResp = mock(InspectContainerResponse.class);
+    when(inspectCmd.exec()).thenReturn(inspectResp);
 
-    RemoveContainerCmd removeContainerCmd = mock(RemoveContainerCmd.class);
-    when(dockerClient.removeContainerCmd(containerId)).thenReturn(removeContainerCmd);
-    when(removeContainerCmd.withForce(true)).thenReturn(removeContainerCmd);
+    InspectContainerResponse.ContainerState state = mock(
+        InspectContainerResponse.ContainerState.class);
+    when(inspectResp.getState()).thenReturn(state);
+    when(state.getRunning()).thenReturn(true);
+
+    StopContainerCmd stopCmd = mock(StopContainerCmd.class);
+    when(dockerClient.stopContainerCmd(containerId)).thenReturn(stopCmd);
+    when(stopCmd.withTimeout(anyInt())).thenReturn(stopCmd);
+    doNothing().when(stopCmd).exec();
+
+    RemoveContainerCmd removeCmd = mock(RemoveContainerCmd.class);
+    when(dockerClient.removeContainerCmd(containerId)).thenReturn(removeCmd);
+    when(removeCmd.withForce(anyBoolean())).thenReturn(removeCmd);
+    doNothing().when(removeCmd).exec();
   }
 
   private void stubExecForOneCommand(
