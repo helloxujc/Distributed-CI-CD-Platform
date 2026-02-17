@@ -2,6 +2,7 @@ package edu.northeastern.cs7580.cicd.executionservice.executor;
 
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.command.CreateContainerResponse;
+import com.github.dockerjava.api.command.InspectContainerResponse;
 import com.github.dockerjava.api.command.InspectExecResponse;
 import com.github.dockerjava.api.exception.DockerClientException;
 import com.github.dockerjava.api.exception.NotFoundException;
@@ -25,6 +26,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -46,6 +49,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class DockerExecutor {
+  private static final Logger logger = LoggerFactory.getLogger(DockerExecutor.class);
 
   private static final String WORKSPACE_CONTAINER_PATH = "/workspace";
   private static final Volume WORKSPACE_VOLUME = new Volume(WORKSPACE_CONTAINER_PATH);
@@ -109,6 +113,14 @@ public class DockerExecutor {
       Duration duration = Duration.between(start, Instant.now());
       JobStatus status = (lastExitCode == 0) ? JobStatus.COMPLETED : JobStatus.FAILED;
 
+      if (status == JobStatus.FAILED) {
+        logger.error("Job '{}' failed with exit code: {}", job.getName(), lastExitCode);
+        logger.error("Job '{}' output:\n{}", job.getName(), output.toString());
+      } else {
+        logger.info("Job '{}' completed successfully", job.getName());
+        logger.debug("Job '{}' output:\n{}", job.getName(), output.toString());
+      }
+
       return JobResult.builder()
           .jobName(job.getName())
           .status(status)
@@ -120,6 +132,8 @@ public class DockerExecutor {
     } catch (NotFoundException e) {
       Duration duration = Duration.between(start, Instant.now());
       output.append("\nError: Docker image not found or pull failed: ").append(e.getMessage());
+      logger.error("Job '{}' failed - image not found: {}", job.getName(), e.getMessage());
+      logger.error("Job '{}' output:\n{}", job.getName(), output.toString());
       return JobResult.builder()
           .jobName(job.getName())
           .status(JobStatus.FAILED)
@@ -131,6 +145,8 @@ public class DockerExecutor {
     } catch (DockerClientException | DockerException e) {
       Duration duration = Duration.between(start, Instant.now());
       output.append("\nError: ").append(e.getMessage());
+      logger.error("Job '{}' failed - Docker error: {}", job.getName(), e.getMessage());
+      logger.error("Job '{}' output:\n{}", job.getName(), output.toString());
       return JobResult.builder()
           .jobName(job.getName())
           .status(JobStatus.FAILED)
@@ -142,6 +158,8 @@ public class DockerExecutor {
     } catch (Exception e) {
       Duration duration = Duration.between(start, Instant.now());
       output.append("\nError: ").append(e.getMessage());
+      logger.error("Job '{}' failed - unexpected error: {}", job.getName(), e.getMessage(), e);
+      logger.error("Job '{}' output:\n{}", job.getName(), output.toString());
       return JobResult.builder()
           .jobName(job.getName())
           .status(JobStatus.FAILED)
@@ -191,11 +209,31 @@ public class DockerExecutor {
         docker.createContainerCmd(image)
             .withHostConfig(hostConfig)
             .withWorkingDir(WORKSPACE_CONTAINER_PATH)
-            .withCmd("sh", "-lc", "tail -f /dev/null")
+            .withEntrypoint("/bin/sh")
+            .withCmd("-c", "while true; do sleep 3600; done")
+            .withTty(true)
             .exec();
 
     String containerId = container.getId();
     docker.startContainerCmd(containerId).exec();
+
+    // Wait a moment for container to be ready
+    try {
+      Thread.sleep(500);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+
+    // Verify container is running
+    InspectContainerResponse inspect = docker.inspectContainerCmd(containerId).exec();
+    Boolean running = inspect.getState().getRunning();
+    logger.debug("Container {} running: {}", containerId, running);
+
+    if (running == null || !running) {
+      String error = inspect.getState().getError();
+      throw new DockerException("Container failed to start. Error: " + error);
+    }
+
     return containerId;
   }
 
@@ -213,7 +251,7 @@ public class DockerExecutor {
         docker.execCreateCmd(containerId)
             .withAttachStdout(true)
             .withAttachStderr(true)
-            .withCmd("sh", "-lc", command)
+            .withCmd("sh", "-c", command)
             .exec()
             .getId();
 
