@@ -111,12 +111,7 @@ subprojects {
         afterEvaluate {
             classDirectories.setFrom(files(classDirectories.files.collect {
                 fileTree(dir: it, exclude: [
-                        '**/**Application.class',
-                        '**/controllers/**',
-                        '**/clients/**',
-                        '**/configs/**',
-                        '**/dtos/**',
-                        '**/CicdCli.class',
+                        '**/**Application.class'
                 ])
             }))
         }
@@ -209,9 +204,7 @@ tasks.register('jacocoAggregateReport', JacocoReport) {
     classDirectories.from = files(subprojects.collect { project ->
         project.sourceSets.main.output.classesDirs.collect { classDir ->
             fileTree(dir: classDir, exclude: [
-                    '**/**Application.class',
-                    '**/controllers/**',
-                    '**/CicdCli.class'
+                    '**/**Application.class'
             ])
         }
     }.flatten())
