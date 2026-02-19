@@ -106,7 +106,7 @@ public final class RunCommand implements Callable<Integer> {
     this(new ApiGatewayClient(), new RepoRootDetector(), new DefaultGitStateValidator());
   }
 
-  /**
+  /**3we
    * Creates a run command with an injected execution client.
    *
    * @param executionClient gateway client to use
@@ -209,7 +209,12 @@ public final class RunCommand implements Callable<Integer> {
       return ExitCodes.OK;
 
     } catch (Exception e) {
-      System.err.println(e.getMessage());
+      String msg = e.getMessage();
+      if (msg == null || msg.isBlank()) {
+        System.err.println("Failed to connect to the API Gateway. Is it running?");
+      } else {
+        System.err.println(msg);
+      }
       return ExitCodes.RUNTIME_EXECUTION_ERROR;
     }
   }
