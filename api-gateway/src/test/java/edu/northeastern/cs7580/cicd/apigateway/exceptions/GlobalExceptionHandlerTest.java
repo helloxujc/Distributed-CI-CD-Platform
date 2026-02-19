@@ -38,18 +38,14 @@ class GlobalExceptionHandlerTest {
     Map<String, Object> body = response.getBody();
     assertNotNull(body);
     assertEquals(404, body.get("status"));
-    assertEquals("Not Found", body.get("error"));
-    assertTrue(body.get("message").toString().contains("Backend service error"));
+    assertTrue(body.get("message").toString().contains("Resource not found"));
   }
 
   @Test
   void handleWebClientException_InternalServerError_Returns500() {
     WebClientResponseException ex = WebClientResponseException.create(
-        500,
-        "Internal Server Error",
-        null,
-        "Server crashed".getBytes(StandardCharsets.UTF_8),
-        StandardCharsets.UTF_8
+        500, "Internal Server Error", null,
+        "Server crashed".getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8
     );
 
     ResponseEntity<Map<String, Object>> response = handler.handleWebClientException(ex);
@@ -58,17 +54,14 @@ class GlobalExceptionHandlerTest {
     Map<String, Object> body = response.getBody();
     assertNotNull(body);
     assertEquals(500, body.get("status"));
-    assertEquals("Internal Server Error", body.get("error"));
+    assertTrue(body.get("message").toString().contains("Server crashed"));
   }
 
   @Test
   void handleWebClientException_BadRequest_Returns400() {
     WebClientResponseException ex = WebClientResponseException.create(
-        400,
-        "Bad Request",
-        null,
-        "Invalid input".getBytes(StandardCharsets.UTF_8),
-        StandardCharsets.UTF_8
+        400, "Bad Request", null,
+        "Invalid input".getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8
     );
 
     ResponseEntity<Map<String, Object>> response = handler.handleWebClientException(ex);
@@ -77,17 +70,14 @@ class GlobalExceptionHandlerTest {
     Map<String, Object> body = response.getBody();
     assertNotNull(body);
     assertEquals(400, body.get("status"));
-    assertEquals("Bad Request", body.get("error"));
+    assertTrue(body.get("message").toString().contains("Invalid input"));
   }
 
   @Test
   void handleWebClientException_ServiceUnavailable_Returns503() {
     WebClientResponseException ex = WebClientResponseException.create(
-        503,
-        "Service Unavailable",
-        null,
-        "Service down".getBytes(StandardCharsets.UTF_8),
-        StandardCharsets.UTF_8
+        503, "Service Unavailable", null,
+        "Service down".getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8
     );
 
     ResponseEntity<Map<String, Object>> response = handler.handleWebClientException(ex);
@@ -96,17 +86,14 @@ class GlobalExceptionHandlerTest {
     Map<String, Object> body = response.getBody();
     assertNotNull(body);
     assertEquals(503, body.get("status"));
-    assertEquals("Service Unavailable", body.get("error"));
+    assertTrue(body.get("message").toString().contains("Service down"));
   }
 
   @Test
   void handleWebClientException_UnknownStatusCode_HandlesGracefully() {
     WebClientResponseException ex = WebClientResponseException.create(
-        999,
-        "Unknown",
-        null,
-        "Unknown error".getBytes(StandardCharsets.UTF_8),
-        StandardCharsets.UTF_8
+        999, "Unknown", null,
+        "Unknown error".getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8
     );
 
     ResponseEntity<Map<String, Object>> response = handler.handleWebClientException(ex);
@@ -115,25 +102,24 @@ class GlobalExceptionHandlerTest {
     Map<String, Object> body = response.getBody();
     assertNotNull(body);
     assertEquals(999, body.get("status"));
-    assertEquals("Unknown Error", body.get("error"));
+    assertTrue(body.get("message").toString().contains("Unknown error"));
   }
+
 
   @Test
   void handleWebClientException_ResponseBody_IncludedInLog() {
     String responseBody = "{\"error\": \"detailed backend error\"}";
     WebClientResponseException ex = WebClientResponseException.create(
-        500,
-        "Internal Server Error",
-        null,
-        responseBody.getBytes(StandardCharsets.UTF_8),
-        StandardCharsets.UTF_8
+        500, "Internal Server Error", null,
+        responseBody.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8
     );
 
     ResponseEntity<Map<String, Object>> response = handler.handleWebClientException(ex);
 
     assertNotNull(response.getBody());
-    assertTrue(response.getBody().get("message").toString().contains("Backend service error"));
+    assertEquals("detailed backend error", response.getBody().get("error"));
   }
+
 
   @Test
   void handleGenericException_ReturnsInternalServerError() {
@@ -216,5 +202,23 @@ class GlobalExceptionHandlerTest {
       assertEquals(statusCode, response.getStatusCode().value());
       assertEquals(statusCode, response.getBody().get("status"));
     }
+  }
+
+  @Test
+  void handleWebClientException_JsonBody_PassedThroughAsIs() {
+    String responseBody = "{\"status\":\"VALIDATION_FAILED\","
+        + "\"message\":\"tmp/file.yaml:5:3: ERROR, Cycle detected\"}";
+    WebClientResponseException ex = WebClientResponseException.create(
+        400, "Bad Request", null,
+        responseBody.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8
+    );
+
+    ResponseEntity<Map<String, Object>> response = handler.handleWebClientException(ex);
+
+    assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    Map<String, Object> body = response.getBody();
+    assertNotNull(body);
+    assertEquals("VALIDATION_FAILED", body.get("status"));
+    assertTrue(body.get("message").toString().contains("Cycle detected"));
   }
 }

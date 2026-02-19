@@ -2,6 +2,7 @@ package edu.northeastern.cs7580.cicd.apigateway.services;
 
 import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionRequest;
 import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionResponse;
+import edu.northeastern.cs7580.cicd.apigateway.exceptions.GlobalExceptionHandler;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,16 +54,13 @@ public class ExecutionServiceClient {
    * Forwards a pipeline execution request to the Execution Service.
    *
    * <p>Sends a POST request to the Execution Service's {@code /api/v1/execution/execute}
-   * endpoint with the pipeline configuration and Git metadata. The Execution Service
-   * validates the pipeline, queues it for execution, and returns an execution ID
-   * that can be used to track progress.
+   * endpoint with the pipeline configuration and Git metadata. Error responses
+   * from the Execution Service are handled by {@link GlobalExceptionHandler},
+   * which forwards the original response body to the CLI.
    *
    * @param request pipeline execution request containing configuration and Git metadata
-   * @return execution response with execution ID and status, completes within 30 seconds
-   * @throws org.springframework.web.reactive.function.client.WebClientResponseException
-   *      if the Execution Service returns an error response
-   * @throws java.util.concurrent.TimeoutException
-   *      if the request exceeds 30 seconds
+   * @return execution response with execution ID and status, completes within 5 minutes
+   * @throws java.util.concurrent.TimeoutException if the request exceeds 5 minutes
    */
   public Mono<PipelineExecutionResponse> executePipeline(PipelineExecutionRequest request) {
     log.debug("Forwarding execution request: {}", request.getPipelineName());

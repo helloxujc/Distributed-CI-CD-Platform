@@ -1,5 +1,7 @@
 package edu.northeastern.cs7580.cicd.apigateway.controllers;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionRequest;
 import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionResponse;
 import edu.northeastern.cs7580.cicd.apigateway.services.ExecutionServiceClient;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
 /**
@@ -66,6 +69,20 @@ public class PipelineController {
           log.info("Pipeline execution initiated: {} (ID: {})",
               response.getPipelineName(), response.getExecutionId());
           return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        })
+        .onErrorResume(WebClientResponseException.class, e -> {
+          log.error("Execution Service returned error: {}", e.getStatusCode());
+          try {
+            PipelineExecutionResponse errorBody = new ObjectMapper()
+                .readValue(e.getResponseBodyAsString(), PipelineExecutionResponse.class);
+            return Mono.just(ResponseEntity.status(e.getStatusCode()).body(errorBody));
+          } catch (JsonProcessingException ex) {
+            return Mono.just(ResponseEntity.status(e.getStatusCode())
+                .body(PipelineExecutionResponse.builder()
+                    .status("FAILED")
+                    .message(e.getResponseBodyAsString())
+                    .build()));
+          }
         })
         .onErrorResume(e -> {
           log.error("Failed to execute pipeline: {}", e.getMessage(), e);
