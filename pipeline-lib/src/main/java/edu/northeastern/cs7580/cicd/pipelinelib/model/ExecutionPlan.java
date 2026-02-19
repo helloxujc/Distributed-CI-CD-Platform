@@ -35,7 +35,7 @@ import lombok.Data;
  * are topologically sorted to respect dependency constraints declared through
  * the {@code needs} keyword.
  *
- * <p>Execution plans are typically created by {@link ExecutionPlanBuilder} from
+ * <p>Execution plans are typically created by ExecutionPlanBuilder from
  * validated {@link Pipeline} objects. The builder ensures that all jobs are
  * properly ordered within their stages and that the stage sequence follows the
  * pipeline's stage definitions.
@@ -46,10 +46,6 @@ import lombok.Data;
  * @implNote This class is immutable and uses Lombok's {@code @Builder} pattern
  *     for construction. All fields are final and the stages list should be
  *     treated as read-only to maintain immutability guarantees.
- * @see StageExecution
- * @see ExecutionPlanBuilder
- * @see Pipeline
- * @see Job
  */
 @Data
 @Builder

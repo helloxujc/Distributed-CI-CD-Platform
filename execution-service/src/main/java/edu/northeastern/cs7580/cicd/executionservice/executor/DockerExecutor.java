@@ -1,6 +1,7 @@
 package edu.northeastern.cs7580.cicd.executionservice.executor;
 
 import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.CreateContainerResponse;
 import com.github.dockerjava.api.command.InspectContainerResponse;
 import com.github.dockerjava.api.command.InspectExecResponse;
@@ -8,10 +9,10 @@ import com.github.dockerjava.api.exception.DockerClientException;
 import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.Bind;
 import com.github.dockerjava.api.model.HostConfig;
+import com.github.dockerjava.api.model.PullResponseItem;
 import com.github.dockerjava.api.model.Volume;
 import com.github.dockerjava.core.DefaultDockerClientConfig;
 import com.github.dockerjava.core.DockerClientImpl;
-import com.github.dockerjava.core.command.PullImageResultCallback;
 import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
 import com.github.dockerjava.transport.DockerHttpClient;
 import edu.northeastern.cs7580.cicd.executionservice.exception.DockerException;
@@ -130,8 +131,8 @@ public class DockerExecutor {
           .build();
 
     } catch (NotFoundException e) {
-      Duration duration = Duration.between(start, Instant.now());
       output.append("\nError: Docker image not found or pull failed: ").append(e.getMessage());
+      Duration duration = Duration.between(start, Instant.now());
       logger.error("Job '{}' failed - image not found: {}", job.getName(), e.getMessage());
       logger.error("Job '{}' output:\n{}", job.getName(), output.toString());
       return JobResult.builder()
@@ -143,8 +144,8 @@ public class DockerExecutor {
           .build();
 
     } catch (DockerClientException | DockerException e) {
-      Duration duration = Duration.between(start, Instant.now());
       output.append("\nError: ").append(e.getMessage());
+      Duration duration = Duration.between(start, Instant.now());
       logger.error("Job '{}' failed - Docker error: {}", job.getName(), e.getMessage());
       logger.error("Job '{}' output:\n{}", job.getName(), output.toString());
       return JobResult.builder()
@@ -156,8 +157,8 @@ public class DockerExecutor {
           .build();
 
     } catch (Exception e) {
-      Duration duration = Duration.between(start, Instant.now());
       output.append("\nError: ").append(e.getMessage());
+      Duration duration = Duration.between(start, Instant.now());
       logger.error("Job '{}' failed - unexpected error: {}", job.getName(), e.getMessage(), e);
       logger.error("Job '{}' output:\n{}", job.getName(), output.toString());
       return JobResult.builder()
@@ -189,7 +190,7 @@ public class DockerExecutor {
 
     output.append("Pulling image: ").append(image).append("\n");
     docker.pullImageCmd(image)
-        .exec(new PullImageResultCallback())
+        .exec(new ResultCallback.Adapter<PullResponseItem>() {})
         .awaitCompletion();
   }
 
@@ -259,8 +260,8 @@ public class DockerExecutor {
     docker.execStartCmd(execId).exec(callback).awaitCompletion(10, TimeUnit.MINUTES);
 
     InspectExecResponse inspected = docker.inspectExecCmd(execId).exec();
-    Integer exit = inspected.getExitCode();
-    int exitCode = (exit == null) ? 1 : exit;
+    Long exit = inspected.getExitCodeLong();
+    int exitCode = (exit == null) ? 1 : exit.intValue();
 
     String body = callback.getCombinedOutput();
     String full = header + body + (body.endsWith("\n") || body.isEmpty() ? "" : "\n");
