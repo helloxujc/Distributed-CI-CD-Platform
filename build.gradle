@@ -2,6 +2,7 @@ import com.github.spotbugs.snom.SpotBugsTask
 
 plugins {
     id 'com.github.spotbugs' version '6.4.8' apply false
+    id 'jacoco'
 }
 
 allprojects {
@@ -33,6 +34,7 @@ subprojects {
 
     tasks.withType(Test).configureEach {
         jvmArgs += "-Xshare:off"
+        jvmArgs += "-XX:+EnableDynamicAgentLoading"
     }
 
     // ===== Checkstyle Configuration =====
@@ -110,12 +112,7 @@ subprojects {
         afterEvaluate {
             classDirectories.setFrom(files(classDirectories.files.collect {
                 fileTree(dir: it, exclude: [
-                        '**/**Application.class',
-                        '**/controllers/**',
-                        '**/clients/**',
-                        '**/configs/**',
-                        '**/dtos/**',
-                        '**/CicdCli.class',
+                        '**/**Application.class'
                 ])
             }))
         }
@@ -166,8 +163,8 @@ subprojects {
         useJUnitPlatform()
 
         testLogging {
-            events 'passed', 'skipped', 'failed'
-            exceptionFormat 'full'
+            events = ['passed', 'skipped', 'failed']
+            exceptionFormat = 'full'
         }
     }
 }
@@ -205,13 +202,19 @@ tasks.register('jacocoAggregateReport', JacocoReport) {
 
     // Collect source and class files from all subprojects
     sourceDirectories.from = files(subprojects.collect { it.sourceSets.main.allSource.srcDirs })
-    classDirectories.from = files(subprojects.collect { it.sourceSets.main.output })
+    classDirectories.from = files(subprojects.collect { project ->
+        project.sourceSets.main.output.classesDirs.collect { classDir ->
+            fileTree(dir: classDir, exclude: [
+                    '**/**Application.class'
+            ])
+        }
+    }.flatten())
 
     reports {
         html.required = true
-        html.outputLocation = file("${layout.buildDirectory.get()}/reports/jacoco/aggregate/html")
+        html.outputLocation = layout.buildDirectory.dir('reports/jacoco/aggregate/html')
         xml.required = true
-        xml.outputLocation = file("${layout.buildDirectory.get()}/reports/jacoco/aggregate/jacocoTestReport.xml")
+        xml.outputLocation = layout.buildDirectory.file('reports/jacoco/aggregate/jacocoTestReport.xml')
         csv.required = false
     }
 }
@@ -226,6 +229,9 @@ tasks.register('cleanAll') {
     group = 'build'
     description = 'Cleans all subprojects'
     dependsOn subprojects.collect { it.tasks.named('clean') }
+    doLast {
+        delete layout.buildDirectory.get().asFile
+    }
 }
 
 tasks.register('showProjectStructure') {

@@ -360,7 +360,7 @@ class DockerExecutorTest {
     when(dockerClient.inspectExecCmd(eq(execId))).thenReturn(inspectExecCmd);
 
     InspectExecResponse inspectExecResp = mock(InspectExecResponse.class);
-    when(inspectExecResp.getExitCode()).thenReturn(exitCode);
+    when(inspectExecResp.getExitCodeLong()).thenReturn((long) exitCode);
     when(inspectExecCmd.exec()).thenReturn(inspectExecResp);
   }
 
