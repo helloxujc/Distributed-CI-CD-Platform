@@ -1,5 +1,8 @@
 package edu.northeastern.cs7580.cicd.apigateway.controllers;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
 import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionRequest;
 import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionResponse;
 import edu.northeastern.cs7580.cicd.apigateway.services.ExecutionServiceClient;
@@ -13,9 +16,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
-
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class PipelineControllerTest {
