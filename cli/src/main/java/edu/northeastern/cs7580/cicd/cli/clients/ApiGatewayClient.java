@@ -1,5 +1,6 @@
 package edu.northeastern.cs7580.cicd.cli.clients;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.northeastern.cs7580.cicd.cli.clients.dtos.RunRequestDto;
 import edu.northeastern.cs7580.cicd.cli.clients.dtos.RunResponseDto;
@@ -87,8 +88,15 @@ public final class ApiGatewayClient implements PipelineExecutionClient {
       return objectMapper.readValue(response.body(), RunResponseDto.class);
     }
 
-    throw new RuntimeException(
-        "Execution request failed: HTTP " + response.statusCode() + " - " + response.body());
+    try {
+      RunResponseDto errorResponse = objectMapper.readValue(response.body(), RunResponseDto.class);
+      if (errorResponse.getMessage() != null) {
+        throw new RuntimeException(errorResponse.getMessage());
+      }
+    } catch (JsonProcessingException ignored) {
+      // body wasn't valid JSON, fall through to generic error
+    }
+    throw new RuntimeException("Execution request failed: HTTP " + response.statusCode());
   }
 
   /**

@@ -142,7 +142,6 @@ public class ExecutionController {
           plan.getStages().size(),
           plan.getStages().stream().mapToInt(s -> s.getJobs().size()).sum());
 
-      // MINIMAL CHANGE: pass gitMetadata into ExecutionService.
       ExecutionResult result = executionService.executeSequential(plan, request.getGitMetadata());
 
       if (result.isSuccess()) {

@@ -1,5 +1,8 @@
 package edu.northeastern.cs7580.cicd.apigateway.exceptions;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -29,16 +32,23 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 public class GlobalExceptionHandler {
 
   private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+  private static final ObjectMapper objectMapper = new ObjectMapper();
 
   /**
    * Handles errors from backend service calls.
    *
-   * <p>When the Execution Service or Report Service returns an error response,
-   * this handler propagates the status code and constructs a formatted error
-   * response for the CLI.
+   * <p>When the Execution Service returns an error response, this handler
+   * attempts to parse and forward the original response body as-is, preserving
+   * structured error details such as validation error messages. This allows
+   * error information (e.g. pipeline validation failures) to propagate intact
+   * to the CLI.
+   *
+   * <p>If the response body is not valid JSON, falls back to a generic error
+   * response containing the raw body as the message.
    *
    * @param ex WebClient exception containing backend service error details
-   * @return error response with status code from backend service
+   * @return original response body forwarded with the same status code, or a
+   *     generic error response if the body could not be parsed
    */
   @ExceptionHandler(WebClientResponseException.class)
   public ResponseEntity<Map<String, Object>> handleWebClientException(
@@ -46,13 +56,19 @@ public class GlobalExceptionHandler {
 
     log.error("Backend service error: {} - {}", ex.getStatusCode(), ex.getResponseBodyAsString());
 
-    HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
-    String reasonPhrase = status != null ? status.getReasonPhrase() : "Unknown Error";
+    try {
+      Map<String, Object> originalBody = objectMapper.readValue(
+          ex.getResponseBodyAsString(),
+          new TypeReference<Map<String, Object>>() {}
+      );
+      return ResponseEntity.status(ex.getStatusCode()).body(originalBody);
+    } catch (JsonProcessingException e) {
+      // Body wasn't JSON, fall back to generic error
+    }
 
     Map<String, Object> error = new HashMap<>();
     error.put("status", ex.getStatusCode().value());
-    error.put("error", reasonPhrase);
-    error.put("message", "Backend service error: " + ex.getMessage());
+    error.put("message", ex.getResponseBodyAsString());
 
     return ResponseEntity.status(ex.getStatusCode()).body(error);
   }
