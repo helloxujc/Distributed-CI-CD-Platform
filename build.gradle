@@ -3,6 +3,7 @@ import com.github.spotbugs.snom.SpotBugsTask
 plugins {
     id 'com.github.spotbugs' version '6.4.8' apply false
     id 'jacoco'
+    id 'base'
 }
 
 allprojects {
@@ -37,6 +38,20 @@ subprojects {
         jvmArgs += "-XX:+EnableDynamicAgentLoading"
     }
 
+    // ===== Javadoc Configuration =====
+    javadoc {
+        options {
+            tags = [
+                    'apiNote:a:API Note:',
+                    'implSpec:a:Implementation Requirements:',
+                    'implNote:a:Implementation Note:'
+            ]
+            encoding = 'UTF-8'
+            charSet = 'UTF-8'
+            addStringOption('Xdoclint:-missing', '-quiet')
+        }
+    }
+
     // ===== Checkstyle Configuration =====
     apply plugin: 'checkstyle'
 
@@ -48,6 +63,12 @@ subprojects {
 
     tasks.withType(Checkstyle).configureEach {
         group = 'verification'
+    }
+
+    tasks.register('checkstyle') {
+        group = 'verification'
+        description = 'Runs Checkstyle on main and test sources'
+        dependsOn 'checkstyleMain', 'checkstyleTest'
     }
 
     // ===== SpotBugs Configuration =====
@@ -93,6 +114,12 @@ subprojects {
 
     tasks.named('spotbugsTest', SpotBugsTask).configure {
         auxClassPaths.setFrom(sourceSets.test.compileClasspath)
+    }
+
+    tasks.register('spotbugs') {
+        group = 'verification'
+        description = 'Runs SpotBugs on main and test sources'
+        dependsOn 'spotbugsMain', 'spotbugsTest'
     }
 
     // ===== JaCoCo Configuration =====
@@ -144,20 +171,6 @@ subprojects {
         }
     }
 
-    // ===== Javadoc Configuration =====
-    javadoc {
-        options {
-            tags = [
-                    'apiNote:a:API Note:',
-                    'implSpec:a:Implementation Requirements:',
-                    'implNote:a:Implementation Note:'
-            ]
-            encoding = 'UTF-8'
-            charSet = 'UTF-8'
-            addStringOption('Xdoclint:-missing', '-quiet')
-        }
-    }
-
     // ===== Test Configuration =====
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
@@ -167,9 +180,31 @@ subprojects {
             exceptionFormat = 'full'
         }
     }
+
+    tasks.named('check') {
+        group = 'verification'
+        description = 'Runs all quality checks on all subprojects'
+        dependsOn 'checkstyle', 'spotbugs', 'jacocoTestCoverageVerification', 'jacocoTestReport'
+        dependsOn subprojects.collect { it.tasks.named('test') }
+    }
 }
 
 // ===== Aggregate Tasks =====
+tasks.named('build') {
+    group = 'build'
+    description = 'Builds all subprojects'
+    dependsOn subprojects.collect { it.tasks.named('build') }
+}
+
+tasks.named('clean') {
+    group = 'build'
+    description = 'Cleans all subprojects'
+    dependsOn subprojects.collect { it.tasks.named('clean') }
+    doLast {
+        delete layout.buildDirectory.get().asFile
+    }
+}
+
 tasks.register('checkstyleAll') {
     group = 'verification'
     description = 'Runs Checkstyle on all subprojects'
@@ -182,14 +217,7 @@ tasks.register('spotbugsAll') {
     dependsOn subprojects.collect { it.tasks.matching { it.name.startsWith('spotbugs') } }
 }
 
-tasks.register('qualityCheckAll') {
-    group = 'verification'
-    description = 'Runs all quality checks on all subprojects'
-    dependsOn 'checkstyleAll', 'spotbugsAll'
-    dependsOn subprojects.collect { it.tasks.named('test') }
-}
-
-tasks.register('jacocoAggregateReport', JacocoReport) {
+tasks.register('jacocoTestReport', JacocoReport) {
     group = 'verification'
     description = 'Generates aggregate JaCoCo coverage report for all subprojects'
 
@@ -219,47 +247,10 @@ tasks.register('jacocoAggregateReport', JacocoReport) {
     }
 }
 
-tasks.register('buildAll') {
-    group = 'build'
-    description = 'Builds all subprojects'
-    dependsOn subprojects.collect { it.tasks.named('build') }
-}
-
-tasks.register('cleanAll') {
-    group = 'build'
-    description = 'Cleans all subprojects'
-    dependsOn subprojects.collect { it.tasks.named('clean') }
-    doLast {
-        delete layout.buildDirectory.get().asFile
-    }
-}
-
-tasks.register('showProjectStructure') {
-    group = 'help'
-    description = 'Shows the multi-project structure'
-
-    doLast {
-        println "\n======================================"
-        println "CI/CD System - Project Structure"
-        println "======================================"
-        println "\nRoot: ${rootProject.name}"
-        println "\nSubprojects:"
-        subprojects.each { project ->
-            println "  • ${project.name}"
-            println "    Path: ${project.projectDir}"
-            println "    Has src/: ${project.file('src').exists()}"
-        }
-        println "\n======================================"
-        println "Common Tasks:"
-        println "======================================"
-        println "  ./gradlew buildAll              - Build all projects"
-        println "  ./gradlew cleanAll              - Clean all projects"
-        println "  ./gradlew qualityCheckAll       - Run all quality checks"
-        println "  ./gradlew checkstyleAll         - Run Checkstyle only"
-        println "  ./gradlew spotbugsAll           - Run SpotBugs only"
-        println "  ./gradlew test                  - Run all tests"
-        println "  ./gradlew jacocoAggregateReport - Aggregate coverage report"
-        println "  ./gradlew :cli:run --args='verify --help'"
-        println "======================================"
-    }
+tasks.named('check') {
+    group = 'verification'
+    description = 'Runs all quality checks on all subprojects'
+    dependsOn 'checkstyleAll', 'spotbugsAll', 'jacocoTestReport'
+    dependsOn subprojects.collect { it.tasks.named('test') }
+    dependsOn subprojects.collect { it.tasks.named('jacocoTestCoverageVerification') }
 }
