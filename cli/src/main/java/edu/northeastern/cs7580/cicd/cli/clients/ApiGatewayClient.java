@@ -87,8 +87,8 @@ public final class ApiGatewayClient implements PipelineExecutionClient {
       return objectMapper.readValue(response.body(), RunResponseDto.class);
     }
 
-    throw new RuntimeException(
-        "Execution request failed: HTTP " + response.statusCode() + " - " + response.body());
+    RunResponseDto errorResponse = objectMapper.readValue(response.body(), RunResponseDto.class);
+    throw new RuntimeException(errorResponse.getMessage());
   }
 
   /**
