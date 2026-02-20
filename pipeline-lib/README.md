@@ -64,7 +64,7 @@ dependencies {
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
-import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 
 // Create service instance
 PipelineService service = PipelineServiceFactory.create();
@@ -373,14 +373,14 @@ The library uses Java's module system to enforce API boundaries. Only packages e
 **Exported (accessible):**
 - `edu.northeastern.cs7580.cicd.pipelinelib.api`
 - `edu.northeastern.cs7580.cicd.pipelinelib.model`
-- `edu.northeastern.cs7580.cicd.pipelinelib.exceptions`
+- `edu.northeastern.cs7580.cicd.pipelinelib.exception`
 
 **Internal (hidden):**
 - `edu.northeastern.cs7580.cicd.pipelinelib.internal.*`
 
 Attempting to import internal classes will result in a compile-time error:
 ```
-error: package edu.northeastern.cs7580.cicd.pipelinelib.internal.services is not visible
+error: package edu.northeastern.cs7580.cicd.pipelinelib.internal.service is not visible
 ```
 
 ## Thread Safety
@@ -477,12 +477,14 @@ All validation errors include precise file locations for easy navigation:
 
 ### 4. Clean Public API
 External code only depends on interfaces and models, never implementation:
+
 ```java
 // ✅ Good - depends on interface
+
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 
 // ❌ Bad - cannot import internal classes (enforced by module system)
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.PipelineValidationService;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.service.PipelineValidationService;
 // Compile error: package is not visible
 ```
 
