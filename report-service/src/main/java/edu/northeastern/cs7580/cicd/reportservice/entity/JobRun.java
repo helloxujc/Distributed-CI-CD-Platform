@@ -11,22 +11,21 @@ import org.springframework.data.relational.core.mapping.Table;
 
 /**
  * R2DBC entity representing a single job execution record stored in the
- * {@code job_executions} database table.
+ * {@code job_runs} database table.
  *
- * <p>Each row in this table corresponds to one job within a stage execution.
- * A job is the smallest unit of work in a pipeline — it runs a set of
- * commands inside a Docker container with a specified image.
+ * <p>Each row corresponds to one job within a stage run. A job is the smallest
+ * unit of work in a pipeline — it runs a set of commands inside a Docker
+ * container with a specified image.
  *
- * <p>The entity is linked to its parent stage execution via
- * {@code stageExecutionId}, which references the {@code stage_executions}
- * table.
+ * <p>The entity is linked to its parent stage run via {@code stageRunId},
+ * which references the {@code stage_runs} table.
  *
- * <p>Fields in this entity map to the project requirement's job execution
- * information table:
+ * <p>Fields in this entity:
  * <ul>
- *   <li>{@code stageExecutionId} — foreign key to the owning stage execution</li>
+ *   <li>{@code stageRunId} — foreign key to the owning stage run</li>
  *   <li>{@code jobName} — the name of this job</li>
- *   <li>{@code status} — {@code "success"} or {@code "failed"}</li>
+ *   <li>{@code status} — execution status (pending, running, success, failed,
+ *       cancelled)</li>
  *   <li>{@code startTime}, {@code endTime} — execution timestamps</li>
  * </ul>
  */
@@ -34,14 +33,14 @@ import org.springframework.data.relational.core.mapping.Table;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table("job_executions")
-public class JobExecution {
+@Table("job_runs")
+public class JobRun {
 
   @Id
   private Long id;
 
-  @Column("stage_execution_id")
-  private Long stageExecutionId;
+  @Column("stage_run_id")
+  private Long stageRunId;
 
   @Column("job_name")
   private String jobName;
@@ -53,4 +52,10 @@ public class JobExecution {
 
   @Column("end_time")
   private OffsetDateTime endTime;
+
+  @Column("created_at")
+  private OffsetDateTime createdAt;
+
+  @Column("updated_at")
+  private OffsetDateTime updatedAt;
 }

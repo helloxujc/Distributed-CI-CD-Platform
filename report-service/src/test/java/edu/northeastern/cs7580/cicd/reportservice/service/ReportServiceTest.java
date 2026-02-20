@@ -2,18 +2,18 @@ package edu.northeastern.cs7580.cicd.reportservice.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.when;
 
-import edu.northeastern.cs7580.cicd.reportservice.entity.JobExecution;
+import edu.northeastern.cs7580.cicd.reportservice.entity.JobRun;
+import edu.northeastern.cs7580.cicd.reportservice.entity.Pipeline;
 import edu.northeastern.cs7580.cicd.reportservice.entity.PipelineRun;
-import edu.northeastern.cs7580.cicd.reportservice.entity.StageExecution;
+import edu.northeastern.cs7580.cicd.reportservice.entity.StageRun;
 import edu.northeastern.cs7580.cicd.reportservice.exception.ResourceNotFoundException;
-import edu.northeastern.cs7580.cicd.reportservice.repository.JobExecutionRepository;
+import edu.northeastern.cs7580.cicd.reportservice.repository.JobRunRepository;
+import edu.northeastern.cs7580.cicd.reportservice.repository.PipelineRepository;
 import edu.northeastern.cs7580.cicd.reportservice.repository.PipelineRunRepository;
-import edu.northeastern.cs7580.cicd.reportservice.repository.StageExecutionRepository;
+import edu.northeastern.cs7580.cicd.reportservice.repository.StageRunRepository;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,20 +30,24 @@ import reactor.test.StepVerifier;
 class ReportServiceTest {
 
   @Mock
+  private PipelineRepository pipelineRepository;
+
+  @Mock
   private PipelineRunRepository pipelineRunRepository;
 
   @Mock
-  private StageExecutionRepository stageExecutionRepository;
+  private StageRunRepository stageRunRepository;
 
   @Mock
-  private JobExecutionRepository jobExecutionRepository;
+  private JobRunRepository jobRunRepository;
 
   @InjectMocks
   private ReportService reportService;
 
+  private Pipeline pipeline;
   private PipelineRun pipelineRun;
-  private StageExecution stageExecution;
-  private JobExecution jobExecution;
+  private StageRun stageRun;
+  private JobRun jobRun;
 
   @BeforeEach
   void setUp() {
@@ -52,30 +56,36 @@ class ReportServiceTest {
     OffsetDateTime end = OffsetDateTime.of(
         2025, 8, 29, 16, 24, 32, 0, ZoneOffset.ofHours(-7));
 
-    pipelineRun = PipelineRun.builder()
+    pipeline = Pipeline.builder()
         .id(1L)
+        .repoId("a1b2c3d4e5f6")
         .pipelineName("default")
-        .runNumber(1)
-        .status("success")
         .gitRepo("git@github.com:user/repo.git")
+        .build();
+
+    pipelineRun = PipelineRun.builder()
+        .id(10L)
+        .pipelineId(1L)
+        .runNo(1)
+        .status("success")
         .gitBranch("main")
-        .gitHash("c3aefda")
+        .gitHash("c3aefdaaabbccddee11223344556677889900aab")
         .startTime(start)
         .endTime(end)
         .build();
 
-    stageExecution = StageExecution.builder()
-        .id(10L)
-        .pipelineRunId(1L)
+    stageRun = StageRun.builder()
+        .id(100L)
+        .pipelineRunId(10L)
         .stageName("build")
         .status("success")
         .startTime(start.plusMinutes(1))
         .endTime(end.minusMinutes(3))
         .build();
 
-    jobExecution = JobExecution.builder()
-        .id(100L)
-        .stageExecutionId(10L)
+    jobRun = JobRun.builder()
+        .id(1000L)
+        .stageRunId(100L)
         .jobName("compile")
         .status("success")
         .startTime(start.plusMinutes(1))
@@ -85,7 +95,9 @@ class ReportServiceTest {
 
   @Test
   void getPipelineReport_success_returnsRuns() {
-    when(pipelineRunRepository.findByPipelineName("default"))
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineId(1L))
         .thenReturn(Flux.just(pipelineRun));
 
     StepVerifier.create(reportService.getPipelineReport("default"))
@@ -102,7 +114,7 @@ class ReportServiceTest {
 
   @Test
   void getPipelineReport_notFound_throwsException() {
-    when(pipelineRunRepository.findByPipelineName("nonexistent"))
+    when(pipelineRepository.findByPipelineName("nonexistent"))
         .thenReturn(Flux.empty());
 
     StepVerifier.create(reportService.getPipelineReport("nonexistent"))
@@ -114,11 +126,12 @@ class ReportServiceTest {
 
   @Test
   void getRunReport_success_returnsRunWithStages() {
-    when(pipelineRunRepository
-        .findByPipelineNameAndRunNumber("default", 1))
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
         .thenReturn(Mono.just(pipelineRun));
-    when(stageExecutionRepository.findByPipelineRunId(1L))
-        .thenReturn(Flux.just(stageExecution));
+    when(stageRunRepository.findByPipelineRunId(10L))
+        .thenReturn(Flux.just(stageRun));
 
     StepVerifier.create(reportService.getRunReport("default", 1))
         .assertNext(response -> {
@@ -134,8 +147,9 @@ class ReportServiceTest {
 
   @Test
   void getRunReport_runNotFound_throwsException() {
-    when(pipelineRunRepository
-        .findByPipelineNameAndRunNumber("default", 99))
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 99))
         .thenReturn(Mono.empty());
 
     StepVerifier.create(reportService.getRunReport("default", 99))
@@ -147,14 +161,15 @@ class ReportServiceTest {
 
   @Test
   void getStageReport_success_returnsStageWithJobs() {
-    when(pipelineRunRepository
-        .findByPipelineNameAndRunNumber("default", 1))
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
         .thenReturn(Mono.just(pipelineRun));
-    when(stageExecutionRepository
-        .findByPipelineRunIdAndStageName(1L, "build"))
-        .thenReturn(Mono.just(stageExecution));
-    when(jobExecutionRepository.findByStageExecutionId(10L))
-        .thenReturn(Flux.just(jobExecution));
+    when(stageRunRepository
+        .findByPipelineRunIdAndStageName(10L, "build"))
+        .thenReturn(Mono.just(stageRun));
+    when(jobRunRepository.findByStageRunId(100L))
+        .thenReturn(Flux.just(jobRun));
 
     StepVerifier.create(
         reportService.getStageReport("default", 1, "build"))
@@ -171,11 +186,12 @@ class ReportServiceTest {
 
   @Test
   void getStageReport_stageNotFound_throwsException() {
-    when(pipelineRunRepository
-        .findByPipelineNameAndRunNumber("default", 1))
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
         .thenReturn(Mono.just(pipelineRun));
-    when(stageExecutionRepository
-        .findByPipelineRunIdAndStageName(1L, "nonexistent"))
+    when(stageRunRepository
+        .findByPipelineRunIdAndStageName(10L, "nonexistent"))
         .thenReturn(Mono.empty());
 
     StepVerifier.create(
@@ -188,15 +204,16 @@ class ReportServiceTest {
 
   @Test
   void getJobReport_success_returnsJobDetail() {
-    when(pipelineRunRepository
-        .findByPipelineNameAndRunNumber("default", 1))
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
         .thenReturn(Mono.just(pipelineRun));
-    when(stageExecutionRepository
-        .findByPipelineRunIdAndStageName(1L, "build"))
-        .thenReturn(Mono.just(stageExecution));
-    when(jobExecutionRepository
-        .findByStageExecutionIdAndJobName(10L, "compile"))
-        .thenReturn(Mono.just(jobExecution));
+    when(stageRunRepository
+        .findByPipelineRunIdAndStageName(10L, "build"))
+        .thenReturn(Mono.just(stageRun));
+    when(jobRunRepository
+        .findByStageRunIdAndJobName(100L, "compile"))
+        .thenReturn(Mono.just(jobRun));
 
     StepVerifier.create(
         reportService.getJobReport("default", 1, "build", "compile"))
@@ -211,14 +228,15 @@ class ReportServiceTest {
 
   @Test
   void getJobReport_jobNotFound_throwsException() {
-    when(pipelineRunRepository
-        .findByPipelineNameAndRunNumber("default", 1))
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
         .thenReturn(Mono.just(pipelineRun));
-    when(stageExecutionRepository
-        .findByPipelineRunIdAndStageName(1L, "build"))
-        .thenReturn(Mono.just(stageExecution));
-    when(jobExecutionRepository
-        .findByStageExecutionIdAndJobName(10L, "nonexistent"))
+    when(stageRunRepository
+        .findByPipelineRunIdAndStageName(10L, "build"))
+        .thenReturn(Mono.just(stageRun));
+    when(jobRunRepository
+        .findByStageRunIdAndJobName(100L, "nonexistent"))
         .thenReturn(Mono.empty());
 
     StepVerifier.create(
@@ -232,18 +250,19 @@ class ReportServiceTest {
   @Test
   void getPipelineReport_multipleRuns_returnsAll() {
     PipelineRun run2 = PipelineRun.builder()
-        .id(2L)
-        .pipelineName("default")
-        .runNumber(2)
+        .id(11L)
+        .pipelineId(1L)
+        .runNo(2)
         .status("failed")
-        .gitRepo("git@github.com:user/repo.git")
         .gitBranch("main")
-        .gitHash("def456")
+        .gitHash("def456aabbccddee11223344556677889900aabb")
         .startTime(pipelineRun.getStartTime().plusHours(1))
         .endTime(pipelineRun.getEndTime().plusHours(1))
         .build();
 
-    when(pipelineRunRepository.findByPipelineName("default"))
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineId(1L))
         .thenReturn(Flux.just(pipelineRun, run2));
 
     StepVerifier.create(reportService.getPipelineReport("default"))
@@ -259,10 +278,11 @@ class ReportServiceTest {
 
   @Test
   void getRunReport_noStages_returnsEmptyStagesList() {
-    when(pipelineRunRepository
-        .findByPipelineNameAndRunNumber("default", 1))
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
         .thenReturn(Mono.just(pipelineRun));
-    when(stageExecutionRepository.findByPipelineRunId(1L))
+    when(stageRunRepository.findByPipelineRunId(10L))
         .thenReturn(Flux.empty());
 
     StepVerifier.create(reportService.getRunReport("default", 1))
@@ -273,14 +293,43 @@ class ReportServiceTest {
   }
 
   @Test
+  void getRunReport_nullTimestamps_returnsNullStartEnd() {
+    PipelineRun runNoTimes = PipelineRun.builder()
+        .id(10L)
+        .pipelineId(1L)
+        .runNo(1)
+        .status("running")
+        .gitBranch("main")
+        .gitHash("c3aefdaaabbccddee11223344556677889900aab")
+        .startTime(null)
+        .endTime(null)
+        .build();
+
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
+        .thenReturn(Mono.just(runNoTimes));
+    when(stageRunRepository.findByPipelineRunId(10L))
+        .thenReturn(Flux.empty());
+
+    StepVerifier.create(reportService.getRunReport("default", 1))
+        .assertNext(response -> {
+          assertNull(response.getPipeline().getStart());
+          assertNull(response.getPipeline().getEnd());
+        })
+        .verifyComplete();
+  }
+
+  @Test
   void getStageReport_noJobs_returnsEmptyJobsList() {
-    when(pipelineRunRepository
-        .findByPipelineNameAndRunNumber("default", 1))
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
         .thenReturn(Mono.just(pipelineRun));
-    when(stageExecutionRepository
-        .findByPipelineRunIdAndStageName(1L, "build"))
-        .thenReturn(Mono.just(stageExecution));
-    when(jobExecutionRepository.findByStageExecutionId(10L))
+    when(stageRunRepository
+        .findByPipelineRunIdAndStageName(10L, "build"))
+        .thenReturn(Mono.just(stageRun));
+    when(jobRunRepository.findByStageRunId(100L))
         .thenReturn(Flux.empty());
 
     StepVerifier.create(

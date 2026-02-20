@@ -7,13 +7,15 @@ import edu.northeastern.cs7580.cicd.reportservice.dto.RunDetailResponse;
 import edu.northeastern.cs7580.cicd.reportservice.dto.RunSummary;
 import edu.northeastern.cs7580.cicd.reportservice.dto.StageDetailResponse;
 import edu.northeastern.cs7580.cicd.reportservice.dto.StageSummary;
-import edu.northeastern.cs7580.cicd.reportservice.entity.JobExecution;
+import edu.northeastern.cs7580.cicd.reportservice.entity.JobRun;
+import edu.northeastern.cs7580.cicd.reportservice.entity.Pipeline;
 import edu.northeastern.cs7580.cicd.reportservice.entity.PipelineRun;
-import edu.northeastern.cs7580.cicd.reportservice.entity.StageExecution;
+import edu.northeastern.cs7580.cicd.reportservice.entity.StageRun;
 import edu.northeastern.cs7580.cicd.reportservice.exception.ResourceNotFoundException;
-import edu.northeastern.cs7580.cicd.reportservice.repository.JobExecutionRepository;
+import edu.northeastern.cs7580.cicd.reportservice.repository.JobRunRepository;
+import edu.northeastern.cs7580.cicd.reportservice.repository.PipelineRepository;
 import edu.northeastern.cs7580.cicd.reportservice.repository.PipelineRunRepository;
-import edu.northeastern.cs7580.cicd.reportservice.repository.StageExecutionRepository;
+import edu.northeastern.cs7580.cicd.reportservice.repository.StageRunRepository;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import org.slf4j.Logger;
@@ -26,10 +28,10 @@ import reactor.core.publisher.Mono;
  * database into structured response DTOs.
  *
  * <p>This service is the core business logic component of the Report Service.
- * It queries the three database tables ({@code pipeline_runs},
- * {@code stage_executions}, {@code job_executions}) via their respective
- * reactive repositories, and assembles the results into nested DTO objects
- * that match the project specification's report output format.
+ * It queries the four database tables ({@code pipelines},
+ * {@code pipeline_runs}, {@code stage_runs}, {@code job_runs}) via their
+ * respective reactive repositories, and assembles the results into nested
+ * DTO objects that match the project specification's report output format.
  *
  * <p>Each public method corresponds to one of the four report endpoints:
  * <ul>
@@ -53,54 +55,54 @@ public class ReportService {
   private static final Logger log =
       LoggerFactory.getLogger(ReportService.class);
 
+  private final PipelineRepository pipelineRepository;
   private final PipelineRunRepository pipelineRunRepository;
-  private final StageExecutionRepository stageExecutionRepository;
-  private final JobExecutionRepository jobExecutionRepository;
+  private final StageRunRepository stageRunRepository;
+  private final JobRunRepository jobRunRepository;
 
   /**
    * Creates a new report service with the required repositories.
    *
-   * @param pipelineRunRepository    repository for pipeline run queries
-   * @param stageExecutionRepository repository for stage execution queries
-   * @param jobExecutionRepository   repository for job execution queries
+   * @param pipelineRepository    repository for pipeline definition queries
+   * @param pipelineRunRepository repository for pipeline run queries
+   * @param stageRunRepository    repository for stage run queries
+   * @param jobRunRepository      repository for job run queries
    */
-  public ReportService(PipelineRunRepository pipelineRunRepository,
-      StageExecutionRepository stageExecutionRepository,
-      JobExecutionRepository jobExecutionRepository) {
+  public ReportService(PipelineRepository pipelineRepository,
+      PipelineRunRepository pipelineRunRepository,
+      StageRunRepository stageRunRepository,
+      JobRunRepository jobRunRepository) {
+    this.pipelineRepository = pipelineRepository;
     this.pipelineRunRepository = pipelineRunRepository;
-    this.stageExecutionRepository = stageExecutionRepository;
-    this.jobExecutionRepository = jobExecutionRepository;
+    this.stageRunRepository = stageRunRepository;
+    this.jobRunRepository = jobRunRepository;
   }
 
   /**
    * Retrieves a report of all runs for the given pipeline.
    *
-   * <p>Queries the database for all pipeline runs matching the given name
-   * and assembles them into a {@link PipelineReportResponse} containing
-   * a list of {@link RunSummary} entries.
+   * <p>Queries the {@code pipelines} table for the pipeline definition,
+   * then fetches all runs from {@code pipeline_runs} and assembles them
+   * into a {@link PipelineReportResponse}.
    *
    * @param pipelineName the pipeline name to query
    * @return a {@link Mono} containing the pipeline report response
-   * @throws ResourceNotFoundException if no runs exist for the pipeline
+   * @throws ResourceNotFoundException if no pipeline with the given name exists
    */
   public Mono<PipelineReportResponse> getPipelineReport(String pipelineName) {
     log.debug("Fetching report for pipeline: {}", pipelineName);
 
-    return pipelineRunRepository.findByPipelineName(pipelineName)
-        .map(this::toRunSummary)
-        .collectList()
-        .flatMap(runs -> {
-          if (runs.isEmpty()) {
-            return Mono.error(new ResourceNotFoundException(
-                "Pipeline '" + pipelineName + "' not found"));
-          }
-          return Mono.just(PipelineReportResponse.builder()
-              .pipeline(PipelineReportResponse.PipelineData.builder()
-                  .name(pipelineName)
-                  .runs(runs)
-                  .build())
-              .build());
-        });
+    return findPipeline(pipelineName)
+        .flatMap(pipeline -> pipelineRunRepository
+            .findByPipelineId(pipeline.getId())
+            .map(run -> toRunSummary(run, pipeline))
+            .collectList()
+            .map(runs -> PipelineReportResponse.builder()
+                .pipeline(PipelineReportResponse.PipelineData.builder()
+                    .name(pipeline.getPipelineName())
+                    .runs(runs)
+                    .build())
+                .build()));
   }
 
   /**
@@ -115,21 +117,23 @@ public class ReportService {
   public Mono<RunDetailResponse> getRunReport(String pipelineName, int runNo) {
     log.debug("Fetching report for pipeline: {}, run: {}", pipelineName, runNo);
 
-    return findPipelineRun(pipelineName, runNo)
-        .flatMap(run -> stageExecutionRepository
-            .findByPipelineRunId(run.getId())
-            .map(this::toStageSummary)
-            .collectList()
-            .map(stages -> RunDetailResponse.builder()
-                .pipeline(RunDetailResponse.PipelineRunData.builder()
-                    .name(pipelineName)
-                    .runNo(run.getRunNumber())
-                    .status(run.getStatus())
-                    .start(formatTimestamp(run.getStartTime()))
-                    .end(formatTimestamp(run.getEndTime()))
-                    .stages(stages)
-                    .build())
-                .build()));
+    return findPipeline(pipelineName)
+        .flatMap(pipeline -> findPipelineRun(pipeline.getId(), runNo,
+            pipelineName)
+            .flatMap(run -> stageRunRepository
+                .findByPipelineRunId(run.getId())
+                .map(this::toStageSummary)
+                .collectList()
+                .map(stages -> RunDetailResponse.builder()
+                    .pipeline(RunDetailResponse.PipelineRunData.builder()
+                        .name(pipelineName)
+                        .runNo(run.getRunNo())
+                        .status(run.getStatus())
+                        .start(formatTimestamp(run.getStartTime()))
+                        .end(formatTimestamp(run.getEndTime()))
+                        .stages(stages)
+                        .build())
+                    .build())));
   }
 
   /**
@@ -148,29 +152,35 @@ public class ReportService {
     log.debug("Fetching report for pipeline: {}, run: {}, stage: {}",
         pipelineName, runNo, stageName);
 
-    return findPipelineRun(pipelineName, runNo)
-        .flatMap(run -> findStageExecution(run.getId(), stageName,
-            pipelineName, runNo)
-            .flatMap(stage -> jobExecutionRepository
-                .findByStageExecutionId(stage.getId())
-                .map(this::toJobSummary)
-                .collectList()
-                .map(jobs -> StageDetailResponse.builder()
-                    .pipeline(StageDetailResponse.PipelineStageData.builder()
-                        .name(pipelineName)
-                        .runNo(run.getRunNumber())
-                        .status(run.getStatus())
-                        .start(formatTimestamp(run.getStartTime()))
-                        .end(formatTimestamp(run.getEndTime()))
-                        .stage(StageDetailResponse.StageWithJobs.builder()
-                            .name(stage.getStageName())
-                            .status(stage.getStatus())
-                            .start(formatTimestamp(stage.getStartTime()))
-                            .end(formatTimestamp(stage.getEndTime()))
-                            .jobs(jobs)
+    return findPipeline(pipelineName)
+        .flatMap(pipeline -> findPipelineRun(pipeline.getId(), runNo,
+            pipelineName)
+            .flatMap(run -> findStageRun(run.getId(), stageName,
+                pipelineName, runNo)
+                .flatMap(stage -> jobRunRepository
+                    .findByStageRunId(stage.getId())
+                    .map(this::toJobSummary)
+                    .collectList()
+                    .map(jobs -> StageDetailResponse.builder()
+                        .pipeline(StageDetailResponse.PipelineStageData
+                            .builder()
+                            .name(pipelineName)
+                            .runNo(run.getRunNo())
+                            .status(run.getStatus())
+                            .start(formatTimestamp(run.getStartTime()))
+                            .end(formatTimestamp(run.getEndTime()))
+                            .stage(StageDetailResponse.StageWithJobs
+                                .builder()
+                                .name(stage.getStageName())
+                                .status(stage.getStatus())
+                                .start(formatTimestamp(
+                                    stage.getStartTime()))
+                                .end(formatTimestamp(
+                                    stage.getEndTime()))
+                                .jobs(jobs)
+                                .build())
                             .build())
-                        .build())
-                    .build())));
+                        .build()))));
   }
 
   /**
@@ -190,69 +200,83 @@ public class ReportService {
     log.debug("Fetching report for pipeline: {}, run: {}, stage: {}, job: {}",
         pipelineName, runNo, stageName, jobName);
 
-    return findPipelineRun(pipelineName, runNo)
-        .flatMap(run -> findStageExecution(run.getId(), stageName,
-            pipelineName, runNo)
-            .flatMap(stage -> findJobExecution(stage.getId(), jobName,
-                stageName, runNo, pipelineName)
-                .map(job -> JobDetailResponse.builder()
-                    .pipeline(JobDetailResponse.PipelineJobData.builder()
-                        .name(pipelineName)
-                        .runNo(run.getRunNumber())
-                        .status(run.getStatus())
-                        .start(formatTimestamp(run.getStartTime()))
-                        .end(formatTimestamp(run.getEndTime()))
-                        .stage(JobDetailResponse.StageWithJob.builder()
-                            .name(stage.getStageName())
-                            .status(stage.getStatus())
-                            .start(formatTimestamp(stage.getStartTime()))
-                            .end(formatTimestamp(stage.getEndTime()))
-                            .job(JobSummary.builder()
-                                .name(job.getJobName())
-                                .status(job.getStatus())
-                                .start(formatTimestamp(job.getStartTime()))
-                                .end(formatTimestamp(job.getEndTime()))
+    return findPipeline(pipelineName)
+        .flatMap(pipeline -> findPipelineRun(pipeline.getId(), runNo,
+            pipelineName)
+            .flatMap(run -> findStageRun(run.getId(), stageName,
+                pipelineName, runNo)
+                .flatMap(stage -> findJobRun(stage.getId(), jobName,
+                    stageName, runNo, pipelineName)
+                    .map(job -> JobDetailResponse.builder()
+                        .pipeline(JobDetailResponse.PipelineJobData
+                            .builder()
+                            .name(pipelineName)
+                            .runNo(run.getRunNo())
+                            .status(run.getStatus())
+                            .start(formatTimestamp(run.getStartTime()))
+                            .end(formatTimestamp(run.getEndTime()))
+                            .stage(JobDetailResponse.StageWithJob
+                                .builder()
+                                .name(stage.getStageName())
+                                .status(stage.getStatus())
+                                .start(formatTimestamp(
+                                    stage.getStartTime()))
+                                .end(formatTimestamp(
+                                    stage.getEndTime()))
+                                .job(JobSummary.builder()
+                                    .name(job.getJobName())
+                                    .status(job.getStatus())
+                                    .start(formatTimestamp(
+                                        job.getStartTime()))
+                                    .end(formatTimestamp(
+                                        job.getEndTime()))
+                                    .build())
                                 .build())
                             .build())
-                        .build())
-                    .build())));
+                        .build()))));
   }
 
-  private Mono<PipelineRun> findPipelineRun(String pipelineName, int runNo) {
-    return pipelineRunRepository
-        .findByPipelineNameAndRunNumber(pipelineName, runNo)
+  private Mono<Pipeline> findPipeline(String pipelineName) {
+    return pipelineRepository.findByPipelineName(pipelineName)
+        .next()
         .switchIfEmpty(Mono.error(new ResourceNotFoundException(
-            "Run " + runNo + " not found for pipeline '" + pipelineName + "'"
-        )));
+            "Pipeline '" + pipelineName + "' not found")));
   }
 
-  private Mono<StageExecution> findStageExecution(
+  private Mono<PipelineRun> findPipelineRun(
+      Long pipelineId, int runNo, String pipelineName) {
+    return pipelineRunRepository.findByPipelineIdAndRunNo(pipelineId, runNo)
+        .switchIfEmpty(Mono.error(new ResourceNotFoundException(
+            "Run " + runNo + " not found for pipeline '"
+                + pipelineName + "'")));
+  }
+
+  private Mono<StageRun> findStageRun(
       Long pipelineRunId, String stageName,
       String pipelineName, int runNo) {
-    return stageExecutionRepository
+    return stageRunRepository
         .findByPipelineRunIdAndStageName(pipelineRunId, stageName)
         .switchIfEmpty(Mono.error(new ResourceNotFoundException(
             "Stage '" + stageName + "' not found in run " + runNo
-                + " of pipeline '" + pipelineName + "'"
-        )));
+                + " of pipeline '" + pipelineName + "'")));
   }
 
-  private Mono<JobExecution> findJobExecution(
-      Long stageExecutionId, String jobName,
+  private Mono<JobRun> findJobRun(
+      Long stageRunId, String jobName,
       String stageName, int runNo, String pipelineName) {
-    return jobExecutionRepository
-        .findByStageExecutionIdAndJobName(stageExecutionId, jobName)
+    return jobRunRepository
+        .findByStageRunIdAndJobName(stageRunId, jobName)
         .switchIfEmpty(Mono.error(new ResourceNotFoundException(
             "Job '" + jobName + "' not found in stage '" + stageName
-                + "' of run " + runNo + " of pipeline '" + pipelineName + "'"
-        )));
+                + "' of run " + runNo + " of pipeline '"
+                + pipelineName + "'")));
   }
 
-  private RunSummary toRunSummary(PipelineRun run) {
+  private RunSummary toRunSummary(PipelineRun run, Pipeline pipeline) {
     return RunSummary.builder()
-        .runNo(run.getRunNumber())
+        .runNo(run.getRunNo())
         .status(run.getStatus())
-        .gitRepo(run.getGitRepo())
+        .gitRepo(pipeline.getGitRepo())
         .gitBranch(run.getGitBranch())
         .gitHash(run.getGitHash())
         .start(formatTimestamp(run.getStartTime()))
@@ -260,7 +284,7 @@ public class ReportService {
         .build();
   }
 
-  private StageSummary toStageSummary(StageExecution stage) {
+  private StageSummary toStageSummary(StageRun stage) {
     return StageSummary.builder()
         .name(stage.getStageName())
         .status(stage.getStatus())
@@ -269,7 +293,7 @@ public class ReportService {
         .build();
   }
 
-  private JobSummary toJobSummary(JobExecution job) {
+  private JobSummary toJobSummary(JobRun job) {
     return JobSummary.builder()
         .name(job.getJobName())
         .status(job.getStatus())

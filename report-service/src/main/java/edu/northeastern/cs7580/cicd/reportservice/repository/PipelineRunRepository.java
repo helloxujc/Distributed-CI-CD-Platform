@@ -16,8 +16,8 @@ import reactor.core.publisher.Mono;
  *
  * <p>Supported queries:
  * <ul>
- *   <li>Find all runs for a given pipeline name (ordered by run number).</li>
- *   <li>Find a specific run by pipeline name and run number.</li>
+ *   <li>Find all runs for a given pipeline ID.</li>
+ *   <li>Find a specific run by pipeline ID and run number.</li>
  * </ul>
  */
 @Repository
@@ -25,20 +25,19 @@ public interface PipelineRunRepository
     extends ReactiveCrudRepository<PipelineRun, Long> {
 
   /**
-   * Finds all pipeline runs matching the given pipeline name.
+   * Finds all pipeline runs belonging to a pipeline.
    *
-   * @param pipelineName the pipeline name to search for
+   * @param pipelineId the ID of the parent pipeline
    * @return a {@link Flux} of matching pipeline runs
    */
-  Flux<PipelineRun> findByPipelineName(String pipelineName);
+  Flux<PipelineRun> findByPipelineId(Long pipelineId);
 
   /**
-   * Finds a single pipeline run by its pipeline name and run number.
+   * Finds a single pipeline run by its pipeline ID and run number.
    *
-   * @param pipelineName the pipeline name
-   * @param runNumber    the sequential run number
+   * @param pipelineId the ID of the parent pipeline
+   * @param runNo      the sequential run number
    * @return a {@link Mono} containing the matching run, or empty if not found
    */
-  Mono<PipelineRun> findByPipelineNameAndRunNumber(
-      String pipelineName, int runNumber);
+  Mono<PipelineRun> findByPipelineIdAndRunNo(Long pipelineId, int runNo);
 }

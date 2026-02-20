@@ -3,14 +3,9 @@ spring:
     name: cicd-report-service
 
   r2dbc:
-    url: r2dbc:postgresql://localhost:5432/cicd_db
-    username: cicd
+    url: r2dbc:postgresql://localhost:5432/cicd
+    username: postgres
     password: cicd
-
-  sql:
-    init:
-      mode: always
-      schema-locations: classpath:schema.sql
 
 server:
   port: 8082

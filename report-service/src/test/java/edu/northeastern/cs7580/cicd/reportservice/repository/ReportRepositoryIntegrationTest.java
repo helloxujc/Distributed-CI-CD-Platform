@@ -3,9 +3,10 @@ package edu.northeastern.cs7580.cicd.reportservice.repository;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import edu.northeastern.cs7580.cicd.reportservice.entity.JobExecution;
+import edu.northeastern.cs7580.cicd.reportservice.entity.JobRun;
+import edu.northeastern.cs7580.cicd.reportservice.entity.Pipeline;
 import edu.northeastern.cs7580.cicd.reportservice.entity.PipelineRun;
-import edu.northeastern.cs7580.cicd.reportservice.entity.StageExecution;
+import edu.northeastern.cs7580.cicd.reportservice.entity.StageRun;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +29,7 @@ class ReportRepositoryIntegrationTest {
 
   @Container
   static PostgreSQLContainer<?> postgres =
-      new PostgreSQLContainer<>("postgres:13")
+      new PostgreSQLContainer<>("postgres:17")
           .withDatabaseName("cicd_test_db")
           .withUsername("test")
           .withPassword("test");
@@ -43,13 +44,16 @@ class ReportRepositoryIntegrationTest {
   }
 
   @Autowired
+  private PipelineRepository pipelineRepository;
+
+  @Autowired
   private PipelineRunRepository pipelineRunRepository;
 
   @Autowired
-  private StageExecutionRepository stageExecutionRepository;
+  private StageRunRepository stageRunRepository;
 
   @Autowired
-  private JobExecutionRepository jobExecutionRepository;
+  private JobRunRepository jobRunRepository;
 
   @Autowired
   private DatabaseClient databaseClient;
@@ -61,32 +65,27 @@ class ReportRepositoryIntegrationTest {
 
   @BeforeEach
   void setUp() {
-    databaseClient.sql("DELETE FROM job_executions").then().block();
-    databaseClient.sql("DELETE FROM stage_executions").then().block();
+    databaseClient.sql("DELETE FROM job_runs").then().block();
+    databaseClient.sql("DELETE FROM stage_runs").then().block();
     databaseClient.sql("DELETE FROM pipeline_runs").then().block();
+    databaseClient.sql("DELETE FROM pipelines").then().block();
   }
 
   @Test
-  void findByPipelineName_returnsMatchingRuns() {
-    PipelineRun run = PipelineRun.builder()
+  void findByPipelineName_returnsMatchingPipelines() {
+    Pipeline pipeline = pipelineRepository.save(Pipeline.builder()
+        .repoId("abc123hash")
         .pipelineName("default")
-        .runNumber(1)
-        .status("success")
         .gitRepo("git@github.com:user/repo.git")
-        .gitBranch("main")
-        .gitHash("abc123")
-        .startTime(start)
-        .endTime(end)
-        .build();
+        .build()).block();
 
-    pipelineRunRepository.save(run).block();
+    assertNotNull(pipeline);
 
-    StepVerifier.create(pipelineRunRepository.findByPipelineName("default"))
+    StepVerifier.create(pipelineRepository.findByPipelineName("default"))
         .assertNext(found -> {
           assertNotNull(found.getId());
           assertEquals("default", found.getPipelineName());
-          assertEquals(1, found.getRunNumber());
-          assertEquals("success", found.getStatus());
+          assertEquals("git@github.com:user/repo.git", found.getGitRepo());
         })
         .verifyComplete();
   }
@@ -94,70 +93,91 @@ class ReportRepositoryIntegrationTest {
   @Test
   void findByPipelineName_emptyForNonexistent() {
     StepVerifier.create(
-        pipelineRunRepository.findByPipelineName("nonexistent"))
+        pipelineRepository.findByPipelineName("nonexistent"))
         .verifyComplete();
   }
 
   @Test
-  void findByPipelineNameAndRunNumber_returnsExactMatch() {
-    PipelineRun run = PipelineRun.builder()
+  void findByPipelineIdAndRunNo_returnsExactMatch() {
+    Pipeline pipeline = pipelineRepository.save(Pipeline.builder()
+        .repoId("abc123hash")
         .pipelineName("default")
-        .runNumber(1)
-        .status("success")
         .gitRepo("git@github.com:user/repo.git")
-        .gitBranch("main")
-        .gitHash("abc123")
-        .startTime(start)
-        .endTime(end)
-        .build();
+        .build()).block();
 
-    pipelineRunRepository.save(run).block();
+    assertNotNull(pipeline);
 
-    StepVerifier.create(
-        pipelineRunRepository.findByPipelineNameAndRunNumber("default", 1))
-        .assertNext(found -> {
-          assertEquals("default", found.getPipelineName());
-          assertEquals(1, found.getRunNumber());
-        })
-        .verifyComplete();
-  }
-
-  @Test
-  void findByPipelineNameAndRunNumber_emptyForWrongRun() {
-    PipelineRun run = PipelineRun.builder()
-        .pipelineName("default")
-        .runNumber(1)
-        .status("success")
-        .gitRepo("git@github.com:user/repo.git")
-        .gitBranch("main")
-        .gitHash("abc123")
-        .startTime(start)
-        .endTime(end)
-        .build();
-
-    pipelineRunRepository.save(run).block();
-
-    StepVerifier.create(
-        pipelineRunRepository.findByPipelineNameAndRunNumber("default", 99))
-        .verifyComplete();
-  }
-
-  @Test
-  void findStagesByPipelineRunId_returnsMatchingStages() {
     PipelineRun run = pipelineRunRepository.save(PipelineRun.builder()
-        .pipelineName("default")
-        .runNumber(1)
+        .pipelineId(pipeline.getId())
+        .runNo(1)
         .status("success")
-        .gitRepo("git@github.com:user/repo.git")
         .gitBranch("main")
-        .gitHash("abc123")
+        .gitHash("c3aefdaaabbccddee11223344556677889900aab")
         .startTime(start)
         .endTime(end)
         .build()).block();
 
     assertNotNull(run);
 
-    stageExecutionRepository.save(StageExecution.builder()
+    StepVerifier.create(
+        pipelineRunRepository.findByPipelineIdAndRunNo(
+            pipeline.getId(), 1))
+        .assertNext(found -> {
+          assertEquals(pipeline.getId(), found.getPipelineId());
+          assertEquals(1, found.getRunNo());
+        })
+        .verifyComplete();
+  }
+
+  @Test
+  void findByPipelineIdAndRunNo_emptyForWrongRun() {
+    Pipeline pipeline = pipelineRepository.save(Pipeline.builder()
+        .repoId("abc123hash")
+        .pipelineName("default")
+        .gitRepo("git@github.com:user/repo.git")
+        .build()).block();
+
+    assertNotNull(pipeline);
+
+    pipelineRunRepository.save(PipelineRun.builder()
+        .pipelineId(pipeline.getId())
+        .runNo(1)
+        .status("success")
+        .gitBranch("main")
+        .gitHash("c3aefdaaabbccddee11223344556677889900aab")
+        .startTime(start)
+        .endTime(end)
+        .build()).block();
+
+    StepVerifier.create(
+        pipelineRunRepository.findByPipelineIdAndRunNo(
+            pipeline.getId(), 99))
+        .verifyComplete();
+  }
+
+  @Test
+  void findStagesByPipelineRunId_returnsMatchingStages() {
+    Pipeline pipeline = pipelineRepository.save(Pipeline.builder()
+        .repoId("abc123hash")
+        .pipelineName("default")
+        .gitRepo("git@github.com:user/repo.git")
+        .build()).block();
+
+    assertNotNull(pipeline);
+
+    PipelineRun run = pipelineRunRepository.save(PipelineRun.builder()
+        .pipelineId(pipeline.getId())
+        .runNo(1)
+        .status("success")
+        .gitBranch("main")
+        .gitHash("c3aefdaaabbccddee11223344556677889900aab")
+        .startTime(start)
+        .endTime(end)
+        .build()).block();
+
+    assertNotNull(run);
+
+    stageRunRepository.save(StageRun.builder()
         .pipelineRunId(run.getId())
         .stageName("build")
         .status("success")
@@ -166,7 +186,7 @@ class ReportRepositoryIntegrationTest {
         .build()).block();
 
     StepVerifier.create(
-        stageExecutionRepository.findByPipelineRunId(run.getId()))
+        stageRunRepository.findByPipelineRunId(run.getId()))
         .assertNext(found -> {
           assertEquals("build", found.getStageName());
           assertEquals("success", found.getStatus());
@@ -177,20 +197,27 @@ class ReportRepositoryIntegrationTest {
 
   @Test
   void findStageByPipelineRunIdAndName_returnsExactMatch() {
-    PipelineRun run = pipelineRunRepository.save(PipelineRun.builder()
+    Pipeline pipeline = pipelineRepository.save(Pipeline.builder()
+        .repoId("abc123hash")
         .pipelineName("default")
-        .runNumber(1)
-        .status("success")
         .gitRepo("git@github.com:user/repo.git")
+        .build()).block();
+
+    assertNotNull(pipeline);
+
+    PipelineRun run = pipelineRunRepository.save(PipelineRun.builder()
+        .pipelineId(pipeline.getId())
+        .runNo(1)
+        .status("success")
         .gitBranch("main")
-        .gitHash("abc123")
+        .gitHash("c3aefdaaabbccddee11223344556677889900aab")
         .startTime(start)
         .endTime(end)
         .build()).block();
 
     assertNotNull(run);
 
-    stageExecutionRepository.save(StageExecution.builder()
+    stageRunRepository.save(StageRun.builder()
         .pipelineRunId(run.getId())
         .stageName("build")
         .status("success")
@@ -198,40 +225,46 @@ class ReportRepositoryIntegrationTest {
         .endTime(end.minusMinutes(3))
         .build()).block();
 
-    StepVerifier.create(stageExecutionRepository
+    StepVerifier.create(stageRunRepository
         .findByPipelineRunIdAndStageName(run.getId(), "build"))
         .assertNext(found -> assertEquals("build", found.getStageName()))
         .verifyComplete();
   }
 
   @Test
-  void findJobsByStageExecutionId_returnsMatchingJobs() {
-    PipelineRun run = pipelineRunRepository.save(PipelineRun.builder()
+  void findJobsByStageRunId_returnsMatchingJobs() {
+    Pipeline pipeline = pipelineRepository.save(Pipeline.builder()
+        .repoId("abc123hash")
         .pipelineName("default")
-        .runNumber(1)
-        .status("success")
         .gitRepo("git@github.com:user/repo.git")
+        .build()).block();
+
+    assertNotNull(pipeline);
+
+    PipelineRun run = pipelineRunRepository.save(PipelineRun.builder()
+        .pipelineId(pipeline.getId())
+        .runNo(1)
+        .status("success")
         .gitBranch("main")
-        .gitHash("abc123")
+        .gitHash("c3aefdaaabbccddee11223344556677889900aab")
         .startTime(start)
         .endTime(end)
         .build()).block();
 
     assertNotNull(run);
 
-    StageExecution stage = stageExecutionRepository.save(
-        StageExecution.builder()
-            .pipelineRunId(run.getId())
-            .stageName("build")
-            .status("success")
-            .startTime(start.plusMinutes(1))
-            .endTime(end.minusMinutes(3))
-            .build()).block();
+    StageRun stage = stageRunRepository.save(StageRun.builder()
+        .pipelineRunId(run.getId())
+        .stageName("build")
+        .status("success")
+        .startTime(start.plusMinutes(1))
+        .endTime(end.minusMinutes(3))
+        .build()).block();
 
     assertNotNull(stage);
 
-    jobExecutionRepository.save(JobExecution.builder()
-        .stageExecutionId(stage.getId())
+    jobRunRepository.save(JobRun.builder()
+        .stageRunId(stage.getId())
         .jobName("compile")
         .status("success")
         .startTime(start.plusMinutes(1))
@@ -239,51 +272,57 @@ class ReportRepositoryIntegrationTest {
         .build()).block();
 
     StepVerifier.create(
-        jobExecutionRepository.findByStageExecutionId(stage.getId()))
+        jobRunRepository.findByStageRunId(stage.getId()))
         .assertNext(found -> {
           assertEquals("compile", found.getJobName());
           assertEquals("success", found.getStatus());
-          assertEquals(stage.getId(), found.getStageExecutionId());
+          assertEquals(stage.getId(), found.getStageRunId());
         })
         .verifyComplete();
   }
 
   @Test
-  void findJobByStageExecutionIdAndName_returnsExactMatch() {
-    PipelineRun run = pipelineRunRepository.save(PipelineRun.builder()
+  void findJobByStageRunIdAndName_returnsExactMatch() {
+    Pipeline pipeline = pipelineRepository.save(Pipeline.builder()
+        .repoId("abc123hash")
         .pipelineName("default")
-        .runNumber(1)
-        .status("success")
         .gitRepo("git@github.com:user/repo.git")
+        .build()).block();
+
+    assertNotNull(pipeline);
+
+    PipelineRun run = pipelineRunRepository.save(PipelineRun.builder()
+        .pipelineId(pipeline.getId())
+        .runNo(1)
+        .status("success")
         .gitBranch("main")
-        .gitHash("abc123")
+        .gitHash("c3aefdaaabbccddee11223344556677889900aab")
         .startTime(start)
         .endTime(end)
         .build()).block();
 
     assertNotNull(run);
 
-    StageExecution stage = stageExecutionRepository.save(
-        StageExecution.builder()
-            .pipelineRunId(run.getId())
-            .stageName("build")
-            .status("success")
-            .startTime(start.plusMinutes(1))
-            .endTime(end.minusMinutes(3))
-            .build()).block();
+    StageRun stage = stageRunRepository.save(StageRun.builder()
+        .pipelineRunId(run.getId())
+        .stageName("build")
+        .status("success")
+        .startTime(start.plusMinutes(1))
+        .endTime(end.minusMinutes(3))
+        .build()).block();
 
     assertNotNull(stage);
 
-    jobExecutionRepository.save(JobExecution.builder()
-        .stageExecutionId(stage.getId())
+    jobRunRepository.save(JobRun.builder()
+        .stageRunId(stage.getId())
         .jobName("compile")
         .status("success")
         .startTime(start.plusMinutes(1))
         .endTime(end.minusMinutes(3))
         .build()).block();
 
-    StepVerifier.create(jobExecutionRepository
-        .findByStageExecutionIdAndJobName(stage.getId(), "compile"))
+    StepVerifier.create(jobRunRepository
+        .findByStageRunIdAndJobName(stage.getId(), "compile"))
         .assertNext(found -> assertEquals("compile", found.getJobName()))
         .verifyComplete();
   }

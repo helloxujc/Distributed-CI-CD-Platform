@@ -11,21 +11,21 @@ import org.springframework.data.relational.core.mapping.Table;
 
 /**
  * R2DBC entity representing a single stage execution record stored in the
- * {@code stage_executions} database table.
+ * {@code stage_runs} database table.
  *
- * <p>Each row in this table corresponds to one stage within a pipeline run.
- * A stage groups related jobs (e.g. build, test, deploy) and executes them
- * according to the pipeline's defined order.
+ * <p>Each row corresponds to one stage within a pipeline run. A stage groups
+ * related jobs (e.g. build, test, deploy) and executes them according to the
+ * pipeline's defined order.
  *
  * <p>The entity is linked to its parent pipeline run via
  * {@code pipelineRunId}, which references the {@code pipeline_runs} table.
  *
- * <p>Fields in this entity map to the project requirement's stage execution
- * information table:
+ * <p>Fields in this entity:
  * <ul>
  *   <li>{@code pipelineRunId} — foreign key to the owning pipeline run</li>
  *   <li>{@code stageName} — the name of this stage</li>
- *   <li>{@code status} — {@code "success"} or {@code "failed"}</li>
+ *   <li>{@code status} — execution status (pending, running, success, failed,
+ *       cancelled)</li>
  *   <li>{@code startTime}, {@code endTime} — execution timestamps</li>
  * </ul>
  */
@@ -33,8 +33,8 @@ import org.springframework.data.relational.core.mapping.Table;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table("stage_executions")
-public class StageExecution {
+@Table("stage_runs")
+public class StageRun {
 
   @Id
   private Long id;
@@ -52,4 +52,10 @@ public class StageExecution {
 
   @Column("end_time")
   private OffsetDateTime endTime;
+
+  @Column("created_at")
+  private OffsetDateTime createdAt;
+
+  @Column("updated_at")
+  private OffsetDateTime updatedAt;
 }
