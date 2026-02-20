@@ -5,6 +5,7 @@ import edu.northeastern.cs7580.cicd.executionservice.entity.JobRunEntity;
 import edu.northeastern.cs7580.cicd.executionservice.entity.PipelineEntity;
 import edu.northeastern.cs7580.cicd.executionservice.entity.PipelineRunEntity;
 import edu.northeastern.cs7580.cicd.executionservice.entity.StageRunEntity;
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import edu.northeastern.cs7580.cicd.executionservice.repository.JobRunRepository;
 import edu.northeastern.cs7580.cicd.executionservice.repository.PipelineRepository;
 import edu.northeastern.cs7580.cicd.executionservice.repository.PipelineRunRepository;
@@ -28,7 +29,8 @@ import org.springframework.stereotype.Service;
  * <p><b>Typical call sequence per execution:</b>
  * <ol>
  *   <li>{@link #upsertPipeline} — find or create the pipeline definition row</li>
- *   <li>{@link #createPipelineRun} — open a run record with {@code status=running}</li>
+ *   <li>{@link #createPipelineRun} — open a run record with {@code status=RUNNING},
+ *       returns the saved entity with {@code run_no} populated via {@code @Generated}</li>
  *   <li>For each stage: {@link #createStageRun} → jobs execute → {@link #updateStageRun}</li>
  *   <li>For each job: {@link #createJobRun} → job executes → {@link #updateJobRun}</li>
  *   <li>{@link #updatePipelineRun} — close the run record with final status</li>
@@ -99,18 +101,21 @@ public class ExecutionPersistenceService {
   }
 
   /**
-   * Inserts a new {@code pipeline_runs} row with {@code status=running}.
+   * Inserts a new {@code pipeline_runs} row with {@code status=RUNNING} and returns
+   * the saved entity.
    *
-   * <p>The {@code run_no} column is intentionally omitted from the INSERT;
-   * it is assigned automatically by a PostgreSQL trigger that increments
-   * the counter per pipeline.
+   * <p>The {@code run_no} column is omitted from the INSERT and assigned automatically
+   * by a PostgreSQL trigger scoped per pipeline. The {@code @Generated} annotation on
+   * {@link PipelineRunEntity#runNo} causes Hibernate to issue a SELECT after INSERT,
+   * so the returned entity already has {@code runNo} populated — no extra query needed.
    *
    * @param pipelineId surrogate ID of the parent pipeline; if {@code null} this
    *                   method is a no-op and returns {@code null}
    * @param git        Git metadata (branch and commit hash) to record on the run
-   * @return the surrogate ID of the newly created run row, or {@code null} on failure
+   * @return the saved {@link PipelineRunEntity} with {@code id} and {@code runNo}
+   *         populated, or {@code null} on DB failure
    */
-  public Long createPipelineRun(Long pipelineId, GitMetadata git) {
+  public PipelineRunEntity createPipelineRun(Long pipelineId, GitMetadata git) {
     if (pipelineId == null) {
       return null;
     }
@@ -118,14 +123,14 @@ public class ExecutionPersistenceService {
       OffsetDateTime now = OffsetDateTime.now();
       PipelineRunEntity entity = PipelineRunEntity.builder()
           .pipelineId(pipelineId)
-          .status("running")
+          .status(ExecutionStatus.RUNNING.name())
           .gitBranch(git.getBranch())
           .gitHash(git.getCommitHash())
           .startTime(now)
           .createdAt(now)
           .updatedAt(now)
           .build();
-      return pipelineRunRepo.save(entity).getId();
+      return pipelineRunRepo.save(entity);
     } catch (Exception e) {
       log.warn("DB: failed to create pipeline_run — {}", e.getMessage());
       return null;
@@ -141,7 +146,7 @@ public class ExecutionPersistenceService {
    *
    * @param runId  surrogate ID of the run row to update; if {@code null} this
    *               method is a no-op
-   * @param status final status string — {@code "success"} or {@code "failed"}
+   * @param status final status string — {@code "SUCCESS"} or {@code "FAILED"}
    */
   public void updatePipelineRun(Long runId, String status) {
     if (runId == null) {
@@ -160,7 +165,7 @@ public class ExecutionPersistenceService {
   }
 
   /**
-   * Inserts a new {@code stage_runs} row with {@code status=running}.
+   * Inserts a new {@code stage_runs} row with {@code status=RUNNING}.
    *
    * @param pipelineRunId surrogate ID of the parent pipeline run; if {@code null}
    *                      this method is a no-op and returns {@code null}
@@ -176,7 +181,7 @@ public class ExecutionPersistenceService {
       StageRunEntity entity = StageRunEntity.builder()
           .pipelineRunId(pipelineRunId)
           .stageName(stageName)
-          .status("running")
+          .status(ExecutionStatus.RUNNING.name())
           .startTime(now)
           .createdAt(now)
           .updatedAt(now)
@@ -193,7 +198,7 @@ public class ExecutionPersistenceService {
    *
    * @param stageRunId surrogate ID of the stage run row to update; if {@code null}
    *                   this method is a no-op
-   * @param status     final status string — {@code "success"} or {@code "failed"}
+   * @param status     final status string — {@code "SUCCESS"} or {@code "FAILED"}
    */
   public void updateStageRun(Long stageRunId, String status) {
     if (stageRunId == null) {
@@ -212,7 +217,7 @@ public class ExecutionPersistenceService {
   }
 
   /**
-   * Inserts a new {@code job_runs} row with {@code status=running}.
+   * Inserts a new {@code job_runs} row with {@code status=RUNNING}.
    *
    * <p>A row is created for every job — including jobs that will ultimately be
    * skipped — so the Report Service always has a complete record of every job
@@ -232,7 +237,7 @@ public class ExecutionPersistenceService {
       JobRunEntity entity = JobRunEntity.builder()
           .stageRunId(stageRunId)
           .jobName(jobName)
-          .status("running")
+          .status(ExecutionStatus.RUNNING.name())
           .startTime(now)
           .createdAt(now)
           .updatedAt(now)
@@ -249,7 +254,7 @@ public class ExecutionPersistenceService {
    *
    * @param jobRunId surrogate ID of the job run row to update; if {@code null}
    *                 this method is a no-op
-   * @param status   final status string — {@code "success"} or {@code "failed"}
+   * @param status   final status string — {@code "SUCCESS"} or {@code "FAILED"}
    */
   public void updateJobRun(Long jobRunId, String status) {
     if (jobRunId == null) {
@@ -275,8 +280,7 @@ public class ExecutionPersistenceService {
    *
    * @param input the string to hash (e.g. {@code "https://github.com/org/repo.git"})
    * @return lowercase hex-encoded SHA-256 digest
-   * @throws IllegalStateException if the SHA-256 algorithm is unavailable (should never happen
-   *                               on a standard JVM)
+   * @throws IllegalStateException if the SHA-256 algorithm is unavailable
    */
   private static String sha256(String input) {
     try {

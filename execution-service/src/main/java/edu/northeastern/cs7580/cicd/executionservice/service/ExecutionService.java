@@ -1,8 +1,10 @@
 package edu.northeastern.cs7580.cicd.executionservice.service;
 
 import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
+import edu.northeastern.cs7580.cicd.executionservice.entity.PipelineRunEntity;
 import edu.northeastern.cs7580.cicd.executionservice.executor.DockerExecutor;
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
@@ -28,7 +30,7 @@ import org.springframework.stereotype.Service;
  * <p><b>Execution Flow:</b>
  * <ol>
  *   <li>Upsert the pipeline definition row in {@code pipelines}</li>
- *   <li>Insert a {@code pipeline_runs} row with {@code status=running}</li>
+ *   <li>Insert a {@code pipeline_runs} row with {@code status=RUNNING}</li>
  *   <li>For each stage: insert a {@code stage_runs} row</li>
  *   <li>For each job: insert a {@code job_runs} row, execute, then update status</li>
  *   <li>Update the {@code stage_runs} row with final status</li>
@@ -79,11 +81,12 @@ public class ExecutionService {
    *
    * <p>Before execution begins, the pipeline definition is upserted in the
    * {@code pipelines} table and a {@code pipeline_runs} row is created with
-   * {@code status=running}. After execution completes (regardless of outcome),
-   * the run row is updated with the final status and {@code end_time}.
+   * {@code status=RUNNING}. The {@code run_no} is read directly from the saved
+   * entity (populated by {@code @Generated} after INSERT) — no extra query needed.
    *
-   * <p>The workspace is always cleaned up in a {@code finally} block, even if
-   * execution throws an unexpected exception.
+   * <p>After execution completes (regardless of outcome), the run row is updated
+   * with the final status and {@code end_time}. The workspace is always cleaned up
+   * in a {@code finally} block.
    *
    * @param plan         validated execution plan produced by the pipeline library
    * @param gitMetadata  repository metadata (URL, branch, commit hash)
@@ -96,7 +99,9 @@ public class ExecutionService {
                                            GitMetadata gitMetadata,
                                            String pipelineName) {
     Long pipelineId = persistenceService.upsertPipeline(pipelineName, gitMetadata);
-    Long pipelineRunId = persistenceService.createPipelineRun(pipelineId, gitMetadata);
+    PipelineRunEntity pipelineRun = persistenceService.createPipelineRun(pipelineId, gitMetadata);
+    Long pipelineRunId = pipelineRun != null ? pipelineRun.getId() : null;
+    Integer runNo = pipelineRun != null ? pipelineRun.getRunNo() : 0;
 
     var workspacePath = workspaceService.prepareWorkspace(gitMetadata);
     ExecutionResult result;
@@ -106,10 +111,17 @@ public class ExecutionService {
       workspaceService.cleanupWorkspace(workspacePath);
     }
 
-    String finalStatus = result.isSuccess() ? "success" : "failed";
+    String finalStatus = result.isSuccess()
+        ? ExecutionStatus.SUCCESS.name()
+        : ExecutionStatus.FAILED.name();
     persistenceService.updatePipelineRun(pipelineRunId, finalStatus);
 
-    return result;
+    return ExecutionResult.builder()
+        .jobResults(result.getJobResults())
+        .success(result.isSuccess())
+        .failedJobName(result.getFailedJobName())
+        .runNumber(runNo)
+        .build();
   }
 
   /**
@@ -186,7 +198,9 @@ public class ExecutionService {
         persistenceService.updateJobRun(jobRunId, toDbStatus(jobResult.getStatus()));
       }
 
-      String stageStatus = stageFailed ? "failed" : (failed ? "failed" : "success");
+      String stageStatus = stageFailed
+          ? ExecutionStatus.FAILED.name()
+          : ExecutionStatus.SUCCESS.name();
       persistenceService.updateStageRun(stageRunId, stageStatus);
     }
 
@@ -225,14 +239,16 @@ public class ExecutionService {
   /**
    * Converts a {@link JobStatus} to the string value stored in the database.
    *
-   * <p>{@link JobStatus#SKIPPED} is mapped to {@code "failed"} because a skipped job
+   * <p>{@link JobStatus#SKIPPED} is mapped to {@code "FAILED"} because a skipped job
    * indicates that something earlier in the pipeline failed; treating it as a success
    * would misrepresent the stage outcome.
    *
    * @param status the job status to convert
-   * @return {@code "success"} if the job completed, {@code "failed"} otherwise
+   * @return {@code "SUCCESS"} if the job completed, {@code "FAILED"} otherwise
    */
   private String toDbStatus(JobStatus status) {
-    return status == JobStatus.COMPLETED ? "success" : "failed";
+    return status == JobStatus.COMPLETED
+        ? ExecutionStatus.SUCCESS.name()
+        : ExecutionStatus.FAILED.name();
   }
 }

@@ -8,6 +8,7 @@ import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
 import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -55,7 +56,6 @@ public class ExecutionController {
 
   private static final Logger logger = LoggerFactory.getLogger(ExecutionController.class);
   private static final String TEMP_CONFIG_DIR = "tmp/pipeline-configs";
-
   private final ExecutionService executionService;
   private final PipelineService pipelineService;
 
@@ -163,7 +163,8 @@ public class ExecutionController {
             .body(PipelineExecutionResponse.builder()
                 .executionId(executionId)
                 .pipelineName(request.getPipelineName())
-                .status("SUCCESS")
+                .runNumber(result.getRunNumber())
+                .status(ExecutionStatus.SUCCESS)
                 .message(String.format("Pipeline completed successfully. All %d jobs passed.",
                     result.getJobResults().size()))
                 .build());
@@ -176,7 +177,8 @@ public class ExecutionController {
           .body(PipelineExecutionResponse.builder()
               .executionId(executionId)
               .pipelineName(request.getPipelineName())
-              .status("FAILED")
+              .runNumber(result.getRunNumber())
+              .status(ExecutionStatus.FAILED)
               .message(String.format("Pipeline failed at job '%s'", result.getFailedJobName()))
               .build());
 
@@ -188,7 +190,7 @@ public class ExecutionController {
               .executionId(executionId)
               .pipelineName(request.getPipelineName())
               .runNumber(0)
-              .status("VALIDATION_FAILED")
+              .status(ExecutionStatus.VALIDATION_FAILED)
               .message("Pipeline validation failed: " + e.getMessage())
               .build());
 
@@ -200,7 +202,7 @@ public class ExecutionController {
               .executionId(executionId)
               .pipelineName(request.getPipelineName())
               .runNumber(0)
-              .status("FAILED")
+              .status(ExecutionStatus.FAILED)
               .message("Internal error: " + e.getMessage())
               .build());
 
