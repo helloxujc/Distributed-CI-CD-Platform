@@ -304,8 +304,8 @@ This separation ensures developers can validate configurations quickly while gua
 
 | Endpoint | Routes To | Target URL | Purpose |
 |----------|-----------|------------|---------|
-| `POST /api/v1/pipelines/execute` | Execution Service | `http://localhost:8081/api/v1/executions` | Start pipeline execution |
-| `GET /api/v1/pipelines/reports` | Report Service | `http://localhost:8082/api/v1/reports` | Query execution history |
+| `POST /api/v1/pipelines/execute` | Execution Service | `http://localhost:8081/api/v1/execution` | Start pipeline execution |
+| `GET /api/v1/pipelines/report` | Report Service | `http://localhost:8082/api/v1/report` | Query execution history |
 
 **Configuration (application.yml):**
 
