@@ -1,10 +1,10 @@
-package edu.northeastern.cs7580.cicd.apigateway.controllers;
+package edu.northeastern.cs7580.cicd.apigateway.controller;
 
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
-import edu.northeastern.cs7580.cicd.apigateway.services.ReportServiceClient;
+import edu.northeastern.cs7580.cicd.apigateway.service.ReportServiceClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

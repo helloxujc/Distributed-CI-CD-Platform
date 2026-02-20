@@ -1,4 +1,4 @@
-package edu.northeastern.cs7580.cicd.apigateway.services;
+package edu.northeastern.cs7580.cicd.apigateway.service;
 
 import java.time.Duration;
 import org.slf4j.Logger;
