@@ -1,0 +1,19 @@
+spring:
+  # Disable Flyway for unit tests — no DB migration needed
+  flyway:
+    enabled: false
+
+  # Disable JPA schema management — no DB required
+  jpa:
+    hibernate:
+      ddl-auto: none
+
+  # Disable RabbitMQ listener auto-startup
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
+
+  # Disable session store — avoids Redis connection on startup
+  session:
+    store-type: none
