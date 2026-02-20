@@ -24,7 +24,7 @@ import java.util.Map;
  */
 public final class ApiGatewayReportClient implements PipelineReportClient {
 
-  private static final String REPORT_BASE = "/api/v1/report";
+  private static final String REPORT_BASE = "/api/v1/pipelines/report";
   private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
   private final String baseUrl;
