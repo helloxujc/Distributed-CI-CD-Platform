@@ -181,11 +181,10 @@ subprojects {
         }
     }
 
-    tasks.named('check') {
+    tasks.register('verify') {
         group = 'verification'
-        description = 'Runs all quality checks on all subprojects'
-        dependsOn 'checkstyle', 'spotbugs', 'jacocoTestCoverageVerification', 'jacocoTestReport'
-        dependsOn subprojects.collect { it.tasks.named('test') }
+        description = 'Runs all quality checks for this subproject'
+        dependsOn 'checkstyle', 'spotbugs', 'jacocoTestCoverageVerification'
     }
 }
 
@@ -205,13 +204,32 @@ tasks.named('clean') {
     }
 }
 
-tasks.register('checkstyleAll') {
+tasks.register('compile') {
+    group = 'build'
+    description = 'Compiles main and test sources for all subprojects'
+    dependsOn subprojects.collect { it.tasks.named('classes') }
+    dependsOn subprojects.collect { it.tasks.named('testClasses') }
+}
+
+tasks.register('javadoc') {
+    group = 'documentation'
+    description = 'Generates Javadoc for all subprojects'
+    dependsOn subprojects.collect { it.tasks.named('javadoc') }
+}
+
+tasks.register('test') {
+    group = 'verification'
+    description = 'Runs tests for all subprojects'
+    dependsOn subprojects.collect { it.tasks.named('test') }
+}
+
+tasks.register('checkstyle') {
     group = 'verification'
     description = 'Runs Checkstyle on all subprojects'
     dependsOn subprojects.collect { it.tasks.matching { it.name.startsWith('checkstyle') } }
 }
 
-tasks.register('spotbugsAll') {
+tasks.register('spotbugs') {
     group = 'verification'
     description = 'Runs SpotBugs on all subprojects'
     dependsOn subprojects.collect { it.tasks.matching { it.name.startsWith('spotbugs') } }
@@ -221,7 +239,7 @@ tasks.register('jacocoTestReport', JacocoReport) {
     group = 'verification'
     description = 'Generates aggregate JaCoCo coverage report for all subprojects'
 
-    dependsOn subprojects.collect { it.tasks.named('test') }
+    dependsOn 'test'
 
     // Collect execution data from all subprojects
     executionData.from = files(subprojects.collect {
@@ -247,10 +265,16 @@ tasks.register('jacocoTestReport', JacocoReport) {
     }
 }
 
-tasks.named('check') {
+tasks.register('jacocoTestCoverageVerification') {
     group = 'verification'
-    description = 'Runs all quality checks on all subprojects'
-    dependsOn 'checkstyleAll', 'spotbugsAll', 'jacocoTestReport'
-    dependsOn subprojects.collect { it.tasks.named('test') }
-    dependsOn subprojects.collect { it.tasks.named('jacocoTestCoverageVerification') }
+    description = 'Verifies JaCoCo coverage thresholds for all subprojects'
+    dependsOn subprojects
+        .findAll { it.tasks.findByName('jacocoTestCoverageVerification') != null }
+        .collect { it.tasks.named('jacocoTestCoverageVerification') }
+}
+
+tasks.register('verify') {
+    group = 'verification'
+    description = 'Runs all quality checks on all subprojects (used by CI)'
+    dependsOn 'checkstyle', 'spotbugs', 'jacocoTestCoverageVerification'
 }
