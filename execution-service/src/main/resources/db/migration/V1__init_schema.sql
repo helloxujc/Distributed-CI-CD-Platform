@@ -17,11 +17,11 @@
 -- ENUM: execution_status
 -- ---------------------------------------------------------------------------
 CREATE TYPE execution_status AS ENUM (
-    'pending',
-    'running',
-    'success',
-    'failed',
-    'cancelled'
+    'PENDING',
+    'RUNNING',
+    'SUCCESS',
+    'FAILED',
+    'CANCELLED'
     );
 
 
@@ -40,7 +40,7 @@ CREATE TYPE execution_status AS ENUM (
 -- ---------------------------------------------------------------------------
 CREATE TABLE pipelines (
                            id            BIGSERIAL     PRIMARY KEY,
-                           repo_id       VARCHAR(64)      NOT NULL,
+                           repo_id       CHAR(64)      NOT NULL,
                            pipeline_name VARCHAR(255)  NOT NULL,
                            git_repo      VARCHAR(1024) NOT NULL,
                            created_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
@@ -75,7 +75,7 @@ CREATE TABLE pipeline_runs (
                                pipeline_id   BIGINT           NOT NULL
                                    REFERENCES pipelines (id) ON DELETE CASCADE,
                                run_no        INTEGER          NOT NULL,
-                               status        execution_status NOT NULL DEFAULT 'pending',
+                               status        execution_status NOT NULL DEFAULT 'RUNNING',
                                git_branch    VARCHAR(255)     NOT NULL,
                                git_hash      CHAR(40)         NOT NULL,
                                start_time    TIMESTAMPTZ      NOT NULL,
@@ -132,7 +132,7 @@ CREATE TABLE stage_runs (
                             pipeline_run_id  BIGINT           NOT NULL
                                 REFERENCES pipeline_runs (id) ON DELETE CASCADE,
                             stage_name       VARCHAR(255)     NOT NULL,
-                            status           execution_status NOT NULL DEFAULT 'pending',
+                            status           execution_status NOT NULL DEFAULT 'RUNNING',
                             start_time       TIMESTAMPTZ      NOT NULL,
                             end_time         TIMESTAMPTZ      ,
                             created_at       TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
@@ -156,7 +156,7 @@ CREATE TABLE job_runs (
                           stage_run_id  BIGINT           NOT NULL
                               REFERENCES stage_runs (id) ON DELETE CASCADE,
                           job_name      VARCHAR(255)     NOT NULL,
-                          status        execution_status NOT NULL DEFAULT 'pending',
+                          status        execution_status NOT NULL DEFAULT 'RUNNING',
                           start_time    TIMESTAMPTZ      NOT NULL,
                           end_time      TIMESTAMPTZ      ,
                           created_at    TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
