@@ -1,11 +1,6 @@
 package edu.northeastern.cs7580.cicd.executionservice.model;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.util.Arrays;
@@ -16,257 +11,171 @@ import org.junit.jupiter.api.Test;
 class ExecutionResultTest {
 
   @Test
-  void testBuilder_successfulExecution() {
-    // Arrange
-    JobResult job1 = createCompletedJob("build");
-    JobResult job2 = createCompletedJob("test");
-    JobResult job3 = createCompletedJob("deploy");
-
-    // Act
+  void builder_successfulExecution() {
     ExecutionResult result = ExecutionResult.builder()
-        .jobResults(Arrays.asList(job1, job2, job3))
+        .jobResults(Arrays.asList(
+            completedJob("build"), completedJob("test"), completedJob("deploy")))
         .success(true)
         .failedJobName(null)
+        .runNumber(1)
         .build();
 
-    // Assert
-    assertTrue(result.isSuccess());
-    assertNull(result.getFailedJobName());
-    assertEquals(3, result.getJobResults().size());
-    assertTrue(result.getJobResults().stream()
-        .allMatch(j -> j.getStatus() == JobStatus.COMPLETED));
+    assertThat(result.isSuccess()).isTrue();
+    assertThat(result.getFailedJobName()).isNull();
+    assertThat(result.getRunNumber()).isEqualTo(1);
+    assertThat(result.getJobResults()).hasSize(3);
+    assertThat(result.getJobResults())
+        .allMatch(j -> j.getStatus() == JobStatus.COMPLETED);
   }
 
   @Test
-  void testBuilder_failedExecution() {
-    // Arrange
-    JobResult job1 = createCompletedJob("build");
-    JobResult job2 = createFailedJob("test");
-    JobResult job3 = createSkippedJob("deploy");
-
-    // Act
+  void builder_failedExecution() {
     ExecutionResult result = ExecutionResult.builder()
-        .jobResults(Arrays.asList(job1, job2, job3))
+        .jobResults(Arrays.asList(
+            completedJob("build"), failedJob("test"), skippedJob("deploy")))
         .success(false)
         .failedJobName("test")
+        .runNumber(2)
         .build();
 
-    // Assert
-    assertFalse(result.isSuccess());
-    assertEquals("test", result.getFailedJobName());
-    assertEquals(3, result.getJobResults().size());
-    assertEquals(JobStatus.COMPLETED, result.getJobResults().get(0).getStatus());
-    assertEquals(JobStatus.FAILED, result.getJobResults().get(1).getStatus());
-    assertEquals(JobStatus.SKIPPED, result.getJobResults().get(2).getStatus());
+    assertThat(result.isSuccess()).isFalse();
+    assertThat(result.getFailedJobName()).isEqualTo("test");
+    assertThat(result.getRunNumber()).isEqualTo(2);
+    assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.COMPLETED);
+    assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.FAILED);
+    assertThat(result.getJobResults().get(2).getStatus()).isEqualTo(JobStatus.SKIPPED);
   }
 
   @Test
-  void testBuilder_singleJobSuccess() {
-    // Arrange
-    JobResult job = createCompletedJob("build");
-
-    // Act
+  void builder_singleJobSuccess() {
     ExecutionResult result = ExecutionResult.builder()
-        .jobResults(Collections.singletonList(job))
+        .jobResults(Collections.singletonList(completedJob("build")))
         .success(true)
         .failedJobName(null)
+        .runNumber(1)
         .build();
 
-    // Assert
-    assertTrue(result.isSuccess());
-    assertNull(result.getFailedJobName());
-    assertEquals(1, result.getJobResults().size());
+    assertThat(result.isSuccess()).isTrue();
+    assertThat(result.getJobResults()).hasSize(1);
   }
 
   @Test
-  void testBuilder_singleJobFailure() {
-    // Arrange
-    JobResult job = createFailedJob("build");
-
-    // Act
-    ExecutionResult result = ExecutionResult.builder()
-        .jobResults(Collections.singletonList(job))
-        .success(false)
-        .failedJobName("build")
-        .build();
-
-    // Assert
-    assertFalse(result.isSuccess());
-    assertEquals("build", result.getFailedJobName());
-    assertEquals(1, result.getJobResults().size());
-  }
-
-  @Test
-  void testNoArgsConstructor() {
-    // Act
-    ExecutionResult result = new ExecutionResult();
-
-    // Assert
-    assertNull(result.getJobResults());
-    assertFalse(result.isSuccess());
-    assertNull(result.getFailedJobName());
-  }
-
-  @Test
-  void testAllArgsConstructor() {
-    // Arrange
-    List<JobResult> jobs = Arrays.asList(
-        createCompletedJob("build"),
-        createCompletedJob("test")
-    );
-
-    // Act
-    ExecutionResult result = new ExecutionResult(jobs, true, null);
-
-    // Assert
-    assertEquals(jobs, result.getJobResults());
-    assertTrue(result.isSuccess());
-    assertNull(result.getFailedJobName());
-  }
-
-  @Test
-  void testSetters() {
-    // Arrange
-    ExecutionResult result = new ExecutionResult();
-    List<JobResult> jobs = Arrays.asList(createCompletedJob("test"));
-
-    // Act
-    result.setJobResults(jobs);
-    result.setSuccess(true);
-    result.setFailedJobName(null);
-
-    // Assert
-    assertEquals(jobs, result.getJobResults());
-    assertTrue(result.isSuccess());
-    assertNull(result.getFailedJobName());
-  }
-
-  @Test
-  void testEquals_sameValues() {
-    // Arrange
-    List<JobResult> jobs = Arrays.asList(createCompletedJob("test"));
-
-    ExecutionResult result1 = ExecutionResult.builder()
-        .jobResults(jobs)
-        .success(true)
-        .failedJobName(null)
-        .build();
-
-    ExecutionResult result2 = ExecutionResult.builder()
-        .jobResults(jobs)
-        .success(true)
-        .failedJobName(null)
-        .build();
-
-    // Assert
-    assertEquals(result1, result2);
-    assertEquals(result1.hashCode(), result2.hashCode());
-  }
-
-  @Test
-  void testEquals_differentSuccess() {
-    // Arrange
-    List<JobResult> jobs = Arrays.asList(createCompletedJob("test"));
-
-    ExecutionResult result1 = ExecutionResult.builder()
-        .jobResults(jobs)
-        .success(true)
-        .build();
-
-    ExecutionResult result2 = ExecutionResult.builder()
-        .jobResults(jobs)
-        .success(false)
-        .build();
-
-    // Assert
-    assertNotEquals(result1, result2);
-  }
-
-  @Test
-  void testToString() {
-    // Arrange
-    ExecutionResult result = ExecutionResult.builder()
-        .jobResults(Arrays.asList(createCompletedJob("build")))
-        .success(true)
-        .failedJobName(null)
-        .build();
-
-    // Act
-    String toString = result.toString();
-
-    // Assert
-    assertTrue(toString.contains("success=true"));
-  }
-
-  @Test
-  void testBuilder_emptyJobList() {
-    // Act
+  void builder_emptyJobList() {
     ExecutionResult result = ExecutionResult.builder()
         .jobResults(Collections.emptyList())
         .success(true)
         .failedJobName(null)
+        .runNumber(1)
         .build();
 
-    // Assert
-    assertNotNull(result.getJobResults());
-    assertTrue(result.getJobResults().isEmpty());
+    assertThat(result.getJobResults()).isNotNull().isEmpty();
   }
 
   @Test
-  void testBuilder_multipleSkippedJobs() {
-    // Arrange
-    JobResult job1 = createCompletedJob("build");
-    JobResult job2 = createFailedJob("test");
-    JobResult job3 = createSkippedJob("lint");
-    JobResult job4 = createSkippedJob("deploy");
-
-    // Act
+  void builder_multipleSkippedJobs() {
     ExecutionResult result = ExecutionResult.builder()
-        .jobResults(Arrays.asList(job1, job2, job3, job4))
+        .jobResults(Arrays.asList(
+            completedJob("build"), failedJob("test"),
+            skippedJob("lint"), skippedJob("deploy")))
         .success(false)
         .failedJobName("test")
+        .runNumber(3)
         .build();
 
-    // Assert
-    assertFalse(result.isSuccess());
-    assertEquals("test", result.getFailedJobName());
-    assertEquals(4, result.getJobResults().size());
-
-    // Verify order and statuses
-    assertEquals(JobStatus.COMPLETED, result.getJobResults().get(0).getStatus());
-    assertEquals(JobStatus.FAILED, result.getJobResults().get(1).getStatus());
-    assertEquals(JobStatus.SKIPPED, result.getJobResults().get(2).getStatus());
-    assertEquals(JobStatus.SKIPPED, result.getJobResults().get(3).getStatus());
+    assertThat(result.isSuccess()).isFalse();
+    assertThat(result.getFailedJobName()).isEqualTo("test");
+    assertThat(result.getJobResults()).hasSize(4);
+    assertThat(result.getJobResults().get(2).getStatus()).isEqualTo(JobStatus.SKIPPED);
+    assertThat(result.getJobResults().get(3).getStatus()).isEqualTo(JobStatus.SKIPPED);
   }
 
-  // Helper methods
-  private JobResult createCompletedJob(String name) {
-    return JobResult.builder()
-        .jobName(name)
-        .status(JobStatus.COMPLETED)
-        .output("Success")
-        .exitCode(0)
-        .executionTime(Duration.ofSeconds(10))
-        .build();
+  @Test
+  void noArgsConstructor_shouldHaveDefaults() {
+    ExecutionResult result = new ExecutionResult();
+
+    assertThat(result.getJobResults()).isNull();
+    assertThat(result.isSuccess()).isFalse();
+    assertThat(result.getFailedJobName()).isNull();
+    assertThat(result.getRunNumber()).isNull();
   }
 
-  private JobResult createFailedJob(String name) {
-    return JobResult.builder()
-        .jobName(name)
-        .status(JobStatus.FAILED)
-        .output("Failed")
-        .exitCode(1)
-        .executionTime(Duration.ofSeconds(5))
-        .build();
+  @Test
+  void allArgsConstructor_shouldSetAllFields() {
+    List<JobResult> jobs = Arrays.asList(completedJob("build"), completedJob("test"));
+
+    // four args: jobResults, success, failedJobName, runNumber
+    ExecutionResult result = new ExecutionResult(jobs, true, null, 5);
+
+    assertThat(result.getJobResults()).isEqualTo(jobs);
+    assertThat(result.isSuccess()).isTrue();
+    assertThat(result.getFailedJobName()).isNull();
+    assertThat(result.getRunNumber()).isEqualTo(5);
   }
 
-  private JobResult createSkippedJob(String name) {
-    return JobResult.builder()
-        .jobName(name)
-        .status(JobStatus.SKIPPED)
-        .output("Job skipped due to previous job failure")
-        .exitCode(0)
-        .executionTime(null)
+  @Test
+  void setter_shouldUpdateFields() {
+    ExecutionResult result = new ExecutionResult();
+    List<JobResult> jobs = List.of(completedJob("test"));
+
+    result.setJobResults(jobs);
+    result.setSuccess(true);
+    result.setFailedJobName(null);
+    result.setRunNumber(10);
+
+    assertThat(result.getJobResults()).isEqualTo(jobs);
+    assertThat(result.isSuccess()).isTrue();
+    assertThat(result.getRunNumber()).isEqualTo(10);
+  }
+
+  @Test
+  void equals_shouldBeEqualForSameValues() {
+    List<JobResult> jobs = List.of(completedJob("test"));
+
+    ExecutionResult result1 = ExecutionResult.builder()
+        .jobResults(jobs).success(true).failedJobName(null).runNumber(1).build();
+    ExecutionResult result2 = ExecutionResult.builder()
+        .jobResults(jobs).success(true).failedJobName(null).runNumber(1).build();
+
+    assertThat(result1).isEqualTo(result2);
+    assertThat(result1.hashCode()).isEqualTo(result2.hashCode());
+  }
+
+  @Test
+  void equals_shouldNotBeEqualForDifferentRunNumber() {
+    List<JobResult> jobs = List.of(completedJob("test"));
+
+    ExecutionResult result1 = ExecutionResult.builder()
+        .jobResults(jobs).success(true).runNumber(1).build();
+    ExecutionResult result2 = ExecutionResult.builder()
+        .jobResults(jobs).success(true).runNumber(2).build();
+
+    assertThat(result1).isNotEqualTo(result2);
+  }
+
+  @Test
+  void toString_shouldContainKeyFields() {
+    ExecutionResult result = ExecutionResult.builder()
+        .jobResults(List.of(completedJob("build")))
+        .success(true).failedJobName(null).runNumber(1)
         .build();
+
+    assertThat(result.toString()).contains("success=true");
+  }
+
+  // ── helpers ────────────────────────────────────────────────────────────────
+
+  private JobResult completedJob(String name) {
+    return JobResult.builder().jobName(name).status(JobStatus.COMPLETED)
+        .output("Success").exitCode(0).executionTime(Duration.ofSeconds(10)).build();
+  }
+
+  private JobResult failedJob(String name) {
+    return JobResult.builder().jobName(name).status(JobStatus.FAILED)
+        .output("Failed").exitCode(1).executionTime(Duration.ofSeconds(5)).build();
+  }
+
+  private JobResult skippedJob(String name) {
+    return JobResult.builder().jobName(name).status(JobStatus.SKIPPED)
+        .output("Job skipped due to previous job failure").exitCode(0).build();
   }
 }

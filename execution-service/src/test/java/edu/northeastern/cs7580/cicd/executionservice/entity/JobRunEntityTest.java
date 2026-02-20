@@ -1,0 +1,146 @@
+package edu.northeastern.cs7580.cicd.executionservice.entity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.OffsetDateTime;
+import org.junit.jupiter.api.Test;
+
+class JobRunEntityTest {
+
+  @Test
+  void builder_shouldSetAllFields() {
+    OffsetDateTime now = OffsetDateTime.now();
+
+    JobRunEntity entity = JobRunEntity.builder()
+        .id(1L)
+        .stageRunId(10L)
+        .jobName("build")
+        .status("RUNNING")
+        .startTime(now)
+        .endTime(null)
+        .createdAt(now)
+        .updatedAt(now)
+        .build();
+
+    assertThat(entity.getId()).isEqualTo(1L);
+    assertThat(entity.getStageRunId()).isEqualTo(10L);
+    assertThat(entity.getJobName()).isEqualTo("build");
+    assertThat(entity.getStatus()).isEqualTo("RUNNING");
+    assertThat(entity.getStartTime()).isEqualTo(now);
+    assertThat(entity.getEndTime()).isNull();
+    assertThat(entity.getCreatedAt()).isEqualTo(now);
+    assertThat(entity.getUpdatedAt()).isEqualTo(now);
+  }
+
+  @Test
+  void noArgsConstructor_shouldCreateEmptyEntity() {
+    JobRunEntity entity = new JobRunEntity();
+
+    assertThat(entity.getId()).isNull();
+    assertThat(entity.getStageRunId()).isNull();
+    assertThat(entity.getJobName()).isNull();
+    assertThat(entity.getStatus()).isNull();
+    assertThat(entity.getStartTime()).isNull();
+    assertThat(entity.getEndTime()).isNull();
+  }
+
+  @Test
+  void setter_shouldUpdateStatus() {
+    JobRunEntity entity = JobRunEntity.builder()
+        .stageRunId(1L)
+        .jobName("test")
+        .status("RUNNING")
+        .startTime(OffsetDateTime.now())
+        .createdAt(OffsetDateTime.now())
+        .updatedAt(OffsetDateTime.now())
+        .build();
+
+    OffsetDateTime endTime = OffsetDateTime.now();
+    entity.setStatus("SUCCESS");
+    entity.setEndTime(endTime);
+
+    assertThat(entity.getStatus()).isEqualTo("SUCCESS");
+    assertThat(entity.getEndTime()).isEqualTo(endTime);
+  }
+
+  @Test
+  void setter_shouldUpdateStatusToFailed() {
+    JobRunEntity entity = JobRunEntity.builder()
+        .stageRunId(1L)
+        .jobName("test")
+        .status("RUNNING")
+        .startTime(OffsetDateTime.now())
+        .createdAt(OffsetDateTime.now())
+        .updatedAt(OffsetDateTime.now())
+        .build();
+
+    entity.setStatus("FAILED");
+    entity.setEndTime(OffsetDateTime.now());
+
+    assertThat(entity.getStatus()).isEqualTo("FAILED");
+    assertThat(entity.getEndTime()).isNotNull();
+  }
+
+  @Test
+  void equals_shouldBeEqualForSameFields() {
+    OffsetDateTime now = OffsetDateTime.now();
+
+    JobRunEntity entity1 = JobRunEntity.builder()
+        .id(1L)
+        .stageRunId(10L)
+        .jobName("build")
+        .status("SUCCESS")
+        .startTime(now)
+        .createdAt(now)
+        .updatedAt(now)
+        .build();
+
+    JobRunEntity entity2 = JobRunEntity.builder()
+        .id(1L)
+        .stageRunId(10L)
+        .jobName("build")
+        .status("SUCCESS")
+        .startTime(now)
+        .createdAt(now)
+        .updatedAt(now)
+        .build();
+
+    assertThat(entity1).isEqualTo(entity2);
+    assertThat(entity1.hashCode()).isEqualTo(entity2.hashCode());
+  }
+
+  @Test
+  void equals_shouldNotBeEqualForDifferentJobName() {
+    OffsetDateTime now = OffsetDateTime.now();
+
+    JobRunEntity entity1 = JobRunEntity.builder()
+        .id(1L).stageRunId(10L).jobName("build")
+        .status("SUCCESS").startTime(now).createdAt(now).updatedAt(now)
+        .build();
+
+    JobRunEntity entity2 = JobRunEntity.builder()
+        .id(1L).stageRunId(10L).jobName("test")
+        .status("SUCCESS").startTime(now).createdAt(now).updatedAt(now)
+        .build();
+
+    assertThat(entity1).isNotEqualTo(entity2);
+  }
+
+  @Test
+  void toString_shouldContainKeyFields() {
+    JobRunEntity entity = JobRunEntity.builder()
+        .id(1L)
+        .stageRunId(10L)
+        .jobName("deploy")
+        .status("FAILED")
+        .startTime(OffsetDateTime.now())
+        .createdAt(OffsetDateTime.now())
+        .updatedAt(OffsetDateTime.now())
+        .build();
+
+    String result = entity.toString();
+
+    assertThat(result).contains("deploy");
+    assertThat(result).contains("FAILED");
+  }
+}

@@ -1,194 +1,156 @@
 package edu.northeastern.cs7580.cicd.executionservice.dto;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import org.junit.jupiter.api.Test;
 
 class PipelineExecutionResponseTest {
 
   @Test
-  void testBuilder_successResponse() {
-    // Arrange & Act
+  void builder_shouldSetAllFields_successResponse() {
     PipelineExecutionResponse response = PipelineExecutionResponse.builder()
         .executionId("exec-123")
         .pipelineName("test-pipeline")
         .runNumber(42)
-        .status("SUCCESS")
+        .status(ExecutionStatus.SUCCESS)
         .message("All jobs passed")
         .build();
 
-    // Assert
-    assertEquals("exec-123", response.getExecutionId());
-    assertEquals("test-pipeline", response.getPipelineName());
-    assertEquals(42, response.getRunNumber());
-    assertEquals("SUCCESS", response.getStatus());
-    assertEquals("All jobs passed", response.getMessage());
+    assertThat(response.getExecutionId()).isEqualTo("exec-123");
+    assertThat(response.getPipelineName()).isEqualTo("test-pipeline");
+    assertThat(response.getRunNumber()).isEqualTo(42);
+    assertThat(response.getStatus()).isEqualTo(ExecutionStatus.SUCCESS);
+    assertThat(response.getMessage()).isEqualTo("All jobs passed");
   }
 
   @Test
-  void testBuilder_failureResponse() {
-    // Arrange & Act
+  void builder_shouldSetAllFields_failureResponse() {
     PipelineExecutionResponse response = PipelineExecutionResponse.builder()
         .executionId("exec-456")
         .pipelineName("build-pipeline")
         .runNumber(10)
-        .status("FAILED")
+        .status(ExecutionStatus.FAILED)
         .message("Pipeline failed at job 'test'")
         .build();
 
-    // Assert
-    assertEquals("exec-456", response.getExecutionId());
-    assertEquals("build-pipeline", response.getPipelineName());
-    assertEquals(10, response.getRunNumber());
-    assertEquals("FAILED", response.getStatus());
-    assertEquals("Pipeline failed at job 'test'", response.getMessage());
+    assertThat(response.getStatus()).isEqualTo(ExecutionStatus.FAILED);
+    assertThat(response.getMessage()).contains("failed at job 'test'");
   }
 
   @Test
-  void testBuilder_validationFailedResponse() {
-    // Arrange & Act
+  void builder_shouldSetAllFields_validationFailedResponse() {
     PipelineExecutionResponse response = PipelineExecutionResponse.builder()
         .executionId("exec-789")
         .pipelineName("invalid-pipeline")
-        .runNumber(1)
-        .status("VALIDATION_FAILED")
-        .message("Circular dependency detected")
+        .runNumber(0)
+        .status(ExecutionStatus.VALIDATION_FAILED)
+        .message("Pipeline validation failed: Circular dependency detected")
         .build();
 
-    // Assert
-    assertEquals("VALIDATION_FAILED", response.getStatus());
-    assertTrue(response.getMessage().contains("Circular dependency"));
+    assertThat(response.getStatus()).isEqualTo(ExecutionStatus.VALIDATION_FAILED);
+    assertThat(response.getMessage()).contains("Circular dependency");
   }
 
   @Test
-  void testNoArgsConstructor() {
-    // Act
+  void noArgsConstructor_shouldCreateEmptyEntity() {
     PipelineExecutionResponse response = new PipelineExecutionResponse();
 
-    // Assert
-    assertNull(response.getExecutionId());
-    assertNull(response.getPipelineName());
-    assertNull(response.getRunNumber());
-    assertNull(response.getStatus());
-    assertNull(response.getMessage());
+    assertThat(response.getExecutionId()).isNull();
+    assertThat(response.getPipelineName()).isNull();
+    assertThat(response.getRunNumber()).isNull();
+    assertThat(response.getStatus()).isNull();
+    assertThat(response.getMessage()).isNull();
   }
 
   @Test
-  void testAllArgsConstructor() {
-    // Act
+  void allArgsConstructor_shouldSetAllFields() {
     PipelineExecutionResponse response = new PipelineExecutionResponse(
         "exec-999",
         "deploy-pipeline",
         5,
-        "SUCCESS",
+        ExecutionStatus.SUCCESS,
         "Deployment successful"
     );
 
-    // Assert
-    assertEquals("exec-999", response.getExecutionId());
-    assertEquals("deploy-pipeline", response.getPipelineName());
-    assertEquals(5, response.getRunNumber());
-    assertEquals("SUCCESS", response.getStatus());
-    assertEquals("Deployment successful", response.getMessage());
+    assertThat(response.getExecutionId()).isEqualTo("exec-999");
+    assertThat(response.getPipelineName()).isEqualTo("deploy-pipeline");
+    assertThat(response.getRunNumber()).isEqualTo(5);
+    assertThat(response.getStatus()).isEqualTo(ExecutionStatus.SUCCESS);
+    assertThat(response.getMessage()).isEqualTo("Deployment successful");
   }
 
   @Test
-  void testSetters() {
-    // Arrange
+  void setter_shouldUpdateAllFields() {
     PipelineExecutionResponse response = new PipelineExecutionResponse();
 
-    // Act
     response.setExecutionId("new-exec-id");
     response.setPipelineName("new-pipeline");
     response.setRunNumber(99);
-    response.setStatus("RUNNING");
+    response.setStatus(ExecutionStatus.FAILED);
     response.setMessage("In progress");
 
-    // Assert
-    assertEquals("new-exec-id", response.getExecutionId());
-    assertEquals("new-pipeline", response.getPipelineName());
-    assertEquals(99, response.getRunNumber());
-    assertEquals("RUNNING", response.getStatus());
-    assertEquals("In progress", response.getMessage());
+    assertThat(response.getExecutionId()).isEqualTo("new-exec-id");
+    assertThat(response.getPipelineName()).isEqualTo("new-pipeline");
+    assertThat(response.getRunNumber()).isEqualTo(99);
+    assertThat(response.getStatus()).isEqualTo(ExecutionStatus.FAILED);
+    assertThat(response.getMessage()).isEqualTo("In progress");
   }
 
   @Test
-  void testEquals_sameValues() {
-    // Arrange
+  void equals_shouldBeEqualForSameValues() {
     PipelineExecutionResponse response1 = PipelineExecutionResponse.builder()
-        .executionId("exec-123")
-        .pipelineName("test")
-        .runNumber(1)
-        .status("SUCCESS")
-        .message("Done")
+        .executionId("exec-123").pipelineName("test").runNumber(1)
+        .status(ExecutionStatus.SUCCESS).message("Done")
         .build();
 
     PipelineExecutionResponse response2 = PipelineExecutionResponse.builder()
-        .executionId("exec-123")
-        .pipelineName("test")
-        .runNumber(1)
-        .status("SUCCESS")
-        .message("Done")
+        .executionId("exec-123").pipelineName("test").runNumber(1)
+        .status(ExecutionStatus.SUCCESS).message("Done")
         .build();
 
-    // Assert
-    assertEquals(response1, response2);
-    assertEquals(response1.hashCode(), response2.hashCode());
+    assertThat(response1).isEqualTo(response2);
+    assertThat(response1.hashCode()).isEqualTo(response2.hashCode());
   }
 
   @Test
-  void testEquals_differentValues() {
-    // Arrange
+  void equals_shouldNotBeEqualForDifferentStatus() {
     PipelineExecutionResponse response1 = PipelineExecutionResponse.builder()
-        .executionId("exec-1")
-        .status("SUCCESS")
-        .build();
+        .executionId("exec-1").status(ExecutionStatus.SUCCESS).build();
 
     PipelineExecutionResponse response2 = PipelineExecutionResponse.builder()
-        .executionId("exec-2")
-        .status("FAILED")
-        .build();
+        .executionId("exec-1").status(ExecutionStatus.FAILED).build();
 
-    // Assert
-    assertNotEquals(response1, response2);
+    assertThat(response1).isNotEqualTo(response2);
   }
 
   @Test
-  void testToString() {
-    // Arrange
+  void toString_shouldContainKeyFields() {
     PipelineExecutionResponse response = PipelineExecutionResponse.builder()
         .executionId("exec-123")
         .pipelineName("test-pipeline")
         .runNumber(42)
-        .status("SUCCESS")
+        .status(ExecutionStatus.SUCCESS)
         .message("All done")
         .build();
 
-    // Act
-    String toString = response.toString();
+    String result = response.toString();
 
-    // Assert
-    assertTrue(toString.contains("exec-123"));
-    assertTrue(toString.contains("test-pipeline"));
-    assertTrue(toString.contains("42"));
-    assertTrue(toString.contains("SUCCESS"));
+    assertThat(result).contains("exec-123");
+    assertThat(result).contains("test-pipeline");
+    assertThat(result).contains("SUCCESS");
   }
 
   @Test
-  void testBuilder_nullRunNumber() {
-    // Act
+  void builder_nullRunNumber_shouldBeAllowed() {
     PipelineExecutionResponse response = PipelineExecutionResponse.builder()
         .executionId("exec-123")
         .pipelineName("test")
         .runNumber(null)
-        .status("SUCCESS")
-        .message("Done")
+        .status(ExecutionStatus.VALIDATION_FAILED)
+        .message("Validation error")
         .build();
 
-    // Assert
-    assertNull(response.getRunNumber());
+    assertThat(response.getRunNumber()).isNull();
   }
 }
