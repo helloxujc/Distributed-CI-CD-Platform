@@ -1,4 +1,4 @@
-package edu.northeastern.cs7580.cicd.apigateway.exceptions;
+package edu.northeastern.cs7580.cicd.apigateway.exception;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;

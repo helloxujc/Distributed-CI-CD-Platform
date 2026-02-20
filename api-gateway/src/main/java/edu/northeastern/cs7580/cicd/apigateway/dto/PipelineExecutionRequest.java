@@ -1,4 +1,4 @@
-package edu.northeastern.cs7580.cicd.apigateway.dtos;
+package edu.northeastern.cs7580.cicd.apigateway.dto;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;

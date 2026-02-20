@@ -1,10 +1,10 @@
-package edu.northeastern.cs7580.cicd.apigateway.controllers;
+package edu.northeastern.cs7580.cicd.apigateway.controller;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionRequest;
-import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionResponse;
-import edu.northeastern.cs7580.cicd.apigateway.services.ExecutionServiceClient;
+import edu.northeastern.cs7580.cicd.apigateway.dto.PipelineExecutionRequest;
+import edu.northeastern.cs7580.cicd.apigateway.dto.PipelineExecutionResponse;
+import edu.northeastern.cs7580.cicd.apigateway.service.ExecutionServiceClient;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;

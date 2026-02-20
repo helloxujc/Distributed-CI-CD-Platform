@@ -1,11 +1,11 @@
-package edu.northeastern.cs7580.cicd.apigateway.controllers;
+package edu.northeastern.cs7580.cicd.apigateway.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionRequest;
-import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionResponse;
-import edu.northeastern.cs7580.cicd.apigateway.services.ExecutionServiceClient;
+import edu.northeastern.cs7580.cicd.apigateway.dto.PipelineExecutionRequest;
+import edu.northeastern.cs7580.cicd.apigateway.dto.PipelineExecutionResponse;
+import edu.northeastern.cs7580.cicd.apigateway.service.ExecutionServiceClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

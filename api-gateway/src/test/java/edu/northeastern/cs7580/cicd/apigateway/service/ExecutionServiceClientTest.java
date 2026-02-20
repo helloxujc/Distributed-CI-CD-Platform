@@ -1,15 +1,14 @@
-package edu.northeastern.cs7580.cicd.apigateway.services;
+package edu.northeastern.cs7580.cicd.apigateway.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import edu.northeastern.cs7580.cicd.apigateway.dtos.GitMetadata;
-import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionRequest;
-import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionResponse;
+import edu.northeastern.cs7580.cicd.apigateway.dto.GitMetadata;
+import edu.northeastern.cs7580.cicd.apigateway.dto.PipelineExecutionRequest;
+import edu.northeastern.cs7580.cicd.apigateway.dto.PipelineExecutionResponse;
 import java.io.IOException;
-import java.time.Duration;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;

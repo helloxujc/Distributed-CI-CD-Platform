@@ -1,8 +1,8 @@
-package edu.northeastern.cs7580.cicd.apigateway.services;
+package edu.northeastern.cs7580.cicd.apigateway.service;
 
-import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionRequest;
-import edu.northeastern.cs7580.cicd.apigateway.dtos.PipelineExecutionResponse;
-import edu.northeastern.cs7580.cicd.apigateway.exceptions.GlobalExceptionHandler;
+import edu.northeastern.cs7580.cicd.apigateway.dto.PipelineExecutionRequest;
+import edu.northeastern.cs7580.cicd.apigateway.dto.PipelineExecutionResponse;
+import edu.northeastern.cs7580.cicd.apigateway.exception.GlobalExceptionHandler;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

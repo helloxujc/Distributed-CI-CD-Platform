@@ -1,4 +1,4 @@
-package edu.northeastern.cs7580.cicd.apigateway.exceptions;
+package edu.northeastern.cs7580.cicd.apigateway.exception;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
