@@ -21,12 +21,12 @@ import reactor.core.publisher.Mono;
  * <p>This controller provides four GET endpoints corresponding to the
  * project specification's {@code cicd report} sub-command options:
  * <ul>
- *   <li>{@code GET /report/{pipeline}} — all runs for a pipeline</li>
- *   <li>{@code GET /report/{pipeline}/{runNo}} — a specific run with
- *       its stages</li>
- *   <li>{@code GET /report/{pipeline}/{runNo}/stage/{stage}} — a specific
- *       stage with its jobs</li>
- *   <li>{@code GET /report/{pipeline}/{runNo}/stage/{stage}/job/{job}}
+ *   <li>{@code GET /api/v1/report/pipelines/{pipeline}} — all runs for a pipeline</li>
+ *   <li>{@code GET /api/v1/report/pipelines/{pipeline}/runs/{runNo}} — a specific run
+ *       with its stages</li>
+ *   <li>{@code GET /api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}}
+ *       — a specific stage with its jobs</li>
+ *   <li>{@code GET /api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}}
  *       — a specific job</li>
  * </ul>
  *
@@ -39,7 +39,7 @@ import reactor.core.publisher.Mono;
  * non-blocking I/O operations when querying the database via R2DBC.
  */
 @RestController
-@RequestMapping("/report")
+@RequestMapping("/api/v1/report")
 public class ReportController {
 
   private static final Logger log =
@@ -62,7 +62,7 @@ public class ReportController {
    * @param pipeline the pipeline name to query
    * @return a response containing the pipeline name and list of run summaries
    */
-  @GetMapping("/{pipeline}")
+  @GetMapping("/pipelines/{pipeline}")
   public Mono<ResponseEntity<PipelineReportResponse>> getPipelineReport(
       @PathVariable String pipeline) {
     log.info("Received report request for pipeline: {}", pipeline);
@@ -77,7 +77,7 @@ public class ReportController {
    * @param runNo    the run number
    * @return a response containing the run details and its stages
    */
-  @GetMapping("/{pipeline}/{runNo}")
+  @GetMapping("/pipelines/{pipeline}/runs/{runNo}")
   public Mono<ResponseEntity<RunDetailResponse>> getRunReport(
       @PathVariable String pipeline,
       @PathVariable int runNo) {
@@ -96,7 +96,7 @@ public class ReportController {
    * @param stage    the stage name
    * @return a response containing the stage details and its jobs
    */
-  @GetMapping("/{pipeline}/{runNo}/stage/{stage}")
+  @GetMapping("/pipelines/{pipeline}/runs/{runNo}/stages/{stage}")
   public Mono<ResponseEntity<StageDetailResponse>> getStageReport(
       @PathVariable String pipeline,
       @PathVariable int runNo,
@@ -116,7 +116,7 @@ public class ReportController {
    * @param job      the job name
    * @return a response containing the job details
    */
-  @GetMapping("/{pipeline}/{runNo}/stage/{stage}/job/{job}")
+  @GetMapping("/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}")
   public Mono<ResponseEntity<JobDetailResponse>> getJobReport(
       @PathVariable String pipeline,
       @PathVariable int runNo,
