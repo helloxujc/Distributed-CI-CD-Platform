@@ -74,7 +74,7 @@ public class PipelineRunEntity {
    * regardless of how many other pipelines exist in the table.
    */
   @Generated(event = EventType.INSERT)
-  @Column(name = "run_no", insertable = false)
+  @Column(name = "run_no", nullable = false, insertable = false)
   private Integer runNo;
 
   /**

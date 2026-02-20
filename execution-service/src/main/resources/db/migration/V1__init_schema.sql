@@ -40,7 +40,7 @@ CREATE TYPE execution_status AS ENUM (
 -- ---------------------------------------------------------------------------
 CREATE TABLE pipelines (
                            id            BIGSERIAL     PRIMARY KEY,
-                           repo_id       CHAR(64)      NOT NULL,
+                           repo_id       VARCHAR(64)      NOT NULL,
                            pipeline_name VARCHAR(255)  NOT NULL,
                            git_repo      VARCHAR(1024) NOT NULL,
                            created_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
@@ -64,7 +64,7 @@ CREATE INDEX idx_pipelines_pipeline_name ON pipelines (pipeline_name);
 --   run_no        – monotonically increasing per pipeline (see trigger)
 --   status        – current lifecycle state
 --   git_branch    – branch that triggered the run
---   git_hash      – full 40-char commit SHA
+--   git_hash      – full 40-varchar commit SHA
 --   start_time    – when the pipeline started
 --   end_time      – when the pipeline finished (NULL while in-progress)
 --   created_at    – record insertion time
@@ -77,7 +77,7 @@ CREATE TABLE pipeline_runs (
                                run_no        INTEGER          NOT NULL,
                                status        execution_status NOT NULL DEFAULT 'RUNNING',
                                git_branch    VARCHAR(255)     NOT NULL,
-                               git_hash      CHAR(40)         NOT NULL,
+                               git_hash      VARCHAR(40)         NOT NULL,
                                start_time    TIMESTAMPTZ      NOT NULL,
                                end_time      TIMESTAMPTZ      ,
                                created_at    TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
