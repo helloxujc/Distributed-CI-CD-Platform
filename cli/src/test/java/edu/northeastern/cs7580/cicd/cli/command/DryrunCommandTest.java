@@ -9,7 +9,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import edu.northeastern.cs7580.cicd.cli.core.ExitCode;
+import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.core.PathPolicy;
 import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
 import edu.northeastern.cs7580.cicd.cli.formatter.DefaultDryrunFormatter;
@@ -88,7 +88,7 @@ class DryrunCommandTest {
 
     int code = new CommandLine(cmd).execute(".pipelines/missing.yaml");
 
-    assertEquals(ExitCode.CONFIG_VALIDATION_ERROR, code);
+    assertEquals(ExitCodes.CONFIG_VALIDATION_ERROR, code);
     assertTrue(errBuffer.toString(StandardCharsets.UTF_8).contains("ERROR"));
   }
 
@@ -206,7 +206,7 @@ class DryrunCommandTest {
 
     System.setErr(originalErr);
 
-    assertEquals(ExitCode.GIT_REPOSITORY_ERROR, exitCode);
+    assertEquals(ExitCodes.GIT_REPOSITORY_ERROR, exitCode);
     assertTrue(
         errContent.toString(StandardCharsets.UTF_8)
             .contains("cicd must be run from within a Git repository"));

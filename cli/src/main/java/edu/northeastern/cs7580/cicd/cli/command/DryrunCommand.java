@@ -1,6 +1,6 @@
 package edu.northeastern.cs7580.cicd.cli.command;
 
-import edu.northeastern.cs7580.cicd.cli.core.ExitCode;
+import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.core.PathPolicy;
 import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
 import edu.northeastern.cs7580.cicd.cli.formatter.DefaultDryrunFormatter;
@@ -90,7 +90,7 @@ public class DryrunCommand implements Callable<Integer> {
 
     if (repoRoot == null) {
       System.err.println("Error: cicd must be run from within a Git repository");
-      return ExitCode.GIT_REPOSITORY_ERROR;
+      return ExitCodes.GIT_REPOSITORY_ERROR;
     }
 
     Path resolved;
@@ -108,14 +108,14 @@ public class DryrunCommand implements Callable<Integer> {
       String formattedPlan = formatter.format(pipeline, plan);
       System.out.print(formattedPlan);
 
-      return ExitCode.OK;
+      return ExitCodes.OK;
 
     } catch (IllegalArgumentException ex) {
       System.err.println("Error: " + ex.getMessage());
-      return ExitCode.INVALID_CLI_ARGUMENTS;
+      return ExitCodes.INVALID_CLI_ARGUMENTS;
     } catch (ValidationException e) {
       System.err.println(e.getMessage());
-      return ExitCode.CONFIG_VALIDATION_ERROR;
+      return ExitCodes.CONFIG_VALIDATION_ERROR;
     }
   }
 

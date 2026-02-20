@@ -5,7 +5,7 @@ import edu.northeastern.cs7580.cicd.cli.client.PipelineExecutionClient;
 import edu.northeastern.cs7580.cicd.cli.client.dto.RunRequestDto;
 import edu.northeastern.cs7580.cicd.cli.client.dto.RunResponseDto;
 import edu.northeastern.cs7580.cicd.cli.core.DefaultGitStateValidator;
-import edu.northeastern.cs7580.cicd.cli.core.ExitCode;
+import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.core.GitStateException;
 import edu.northeastern.cs7580.cicd.cli.core.GitStateValidator;
 import edu.northeastern.cs7580.cicd.cli.core.OptionValidator;
@@ -142,7 +142,7 @@ public final class RunCommand implements Callable<Integer> {
       OptionValidator.validateRunOptions(name, file, new CommandLine(this));
     } catch (CommandLine.ParameterException e) {
       System.err.println(e.getMessage());
-      return ExitCode.INVALID_CLI_ARGUMENTS;
+      return ExitCodes.INVALID_CLI_ARGUMENTS;
     }
 
     Path repoRoot;
@@ -151,12 +151,12 @@ public final class RunCommand implements Callable<Integer> {
       repoRoot = repoRootDetector.findRepoRoot(currentDir);
       if (repoRoot == null) {
         System.err.println("Not inside a Git repository.");
-        return ExitCode.GIT_REPOSITORY_ERROR;
+        return ExitCodes.GIT_REPOSITORY_ERROR;
       }
       gitStateValidator.validate(repoRoot, branch, commit);
     } catch (GitStateException e) {
       System.err.println(e.getMessage());
-      return ExitCode.GIT_REPOSITORY_ERROR;
+      return ExitCodes.GIT_REPOSITORY_ERROR;
     }
 
     String yamlContent;
@@ -164,7 +164,7 @@ public final class RunCommand implements Callable<Integer> {
       yamlContent = resolveYamlContent(repoRoot, name, file);
     } catch (IOException e) {
       System.err.println("Failed to read pipeline configuration: " + e.getMessage());
-      return ExitCode.RUNTIME_EXECUTION_ERROR;
+      return ExitCodes.RUNTIME_EXECUTION_ERROR;
     }
 
     String repositoryUrl;
@@ -174,7 +174,7 @@ public final class RunCommand implements Callable<Integer> {
       resolvedCommit = resolveCommitHash(repoRoot, commit);
     } catch (IOException e) {
       System.err.println("Failed to read Git metadata: " + e.getMessage());
-      return ExitCode.GIT_REPOSITORY_ERROR;
+      return ExitCodes.GIT_REPOSITORY_ERROR;
     }
 
     String pipelineName;
@@ -204,9 +204,9 @@ public final class RunCommand implements Callable<Integer> {
 
       if ("FAILED".equals(response.getStatus())
           || "VALIDATION_FAILED".equals(response.getStatus())) {
-        return ExitCode.RUNTIME_EXECUTION_ERROR;
+        return ExitCodes.RUNTIME_EXECUTION_ERROR;
       }
-      return ExitCode.OK;
+      return ExitCodes.OK;
 
     } catch (Exception e) {
       String msg = e.getMessage();
@@ -215,7 +215,7 @@ public final class RunCommand implements Callable<Integer> {
       } else {
         System.err.println(msg);
       }
-      return ExitCode.RUNTIME_EXECUTION_ERROR;
+      return ExitCodes.RUNTIME_EXECUTION_ERROR;
     }
   }
 

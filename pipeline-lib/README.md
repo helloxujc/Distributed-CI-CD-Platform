@@ -60,6 +60,7 @@ dependencies {
 ## Quick Start
 
 ### Basic Validation
+
 ```java
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
@@ -70,18 +71,27 @@ import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 PipelineService service = PipelineServiceFactory.create();
 
 // Validate a single pipeline file
-try {
+try{
     Pipeline pipeline = service.validatePipeline(
         Path.of(".pipelines/default.yaml")
     );
-    System.out.println("✓ Pipeline '" + pipeline.getPipeline().getName() + "' is valid");
-} catch (ValidationException e) {
-    System.err.println("Validation failed:");
-    System.err.println(e.getMessage());
+    System.out.
+
+    println("✓ Pipeline '"+pipeline.getPipeline().
+
+    getName() +"' is valid");
+    }catch(
+    ValidationException e){
+    System.err.
+
+    println("Validation failed:");
+    System.err.
+
+    println(e.getMessage());
     // Output:
     // .pipelines/default.yaml:15:3: ERROR, Duplicate job name 'compile'
     // .pipelines/default.yaml:22:5: ERROR, Job 'test' references undefined job 'build'
-}
+    }
 ```
 
 ### Directory Validation

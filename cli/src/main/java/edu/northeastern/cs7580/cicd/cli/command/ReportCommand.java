@@ -2,15 +2,16 @@ package edu.northeastern.cs7580.cicd.cli.command;
 
 import edu.northeastern.cs7580.cicd.cli.client.ApiGatewayReportClient;
 import edu.northeastern.cs7580.cicd.cli.client.PipelineReportClient;
-import edu.northeastern.cs7580.cicd.cli.core.ExitCode;
+import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.exception.ReportNotFoundException;
-import java.net.ConnectException;
-import java.net.http.HttpConnectTimeoutException;
-import java.util.concurrent.Callable;
-import java.util.Map;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.Yaml;
 import picocli.CommandLine;
+
+import java.net.ConnectException;
+import java.net.http.HttpConnectTimeoutException;
+import java.util.Map;
+import java.util.concurrent.Callable;
 
 /**
  * Implements the {@code cicd report} subcommand for retrieving and displaying
@@ -34,12 +35,12 @@ import picocli.CommandLine;
  *
  * <p>Exit codes returned by this command:
  * <ul>
- *   <li>{@link ExitCode#OK} — report printed successfully</li>
- *   <li>{@link ExitCode#INVALID_CLI_ARGUMENTS} — option dependency violation
+ *   <li>{@link ExitCodes#OK} — report printed successfully</li>
+ *   <li>{@link ExitCodes#INVALID_CLI_ARGUMENTS} — option dependency violation
  *       (e.g. {@code --stage} without {@code --run})</li>
- *   <li>{@link ExitCode#CONFIG_VALIDATION_ERROR} — pipeline, run, stage, or job not found
+ *   <li>{@link ExitCodes#CONFIG_VALIDATION_ERROR} — pipeline, run, stage, or job not found
  *       (HTTP 404)</li>
- *   <li>{@link ExitCode#RUNTIME_EXECUTION_ERROR} — API Gateway unreachable or
+ *   <li>{@link ExitCodes#RUNTIME_EXECUTION_ERROR} — API Gateway unreachable or
  *       returned an unexpected error</li>
  * </ul>
  *
@@ -140,10 +141,10 @@ public final class ReportCommand implements Callable<Integer> {
    * API Gateway via {@link PipelineReportClient}, and prints the result as YAML
    * to {@code stdout}.
    *
-   * @return {@link ExitCode#OK} on success;
-   *         {@link ExitCode#INVALID_CLI_ARGUMENTS} on option dependency violation;
-   *         {@link ExitCode#CONFIG_VALIDATION_ERROR} if the resource is not found (HTTP 404);
-   *         {@link ExitCode#RUNTIME_EXECUTION_ERROR} if the API Gateway is unreachable
+   * @return {@link ExitCodes#OK} on success;
+   *         {@link ExitCodes#INVALID_CLI_ARGUMENTS} on option dependency violation;
+   *         {@link ExitCodes#CONFIG_VALIDATION_ERROR} if the resource is not found (HTTP 404);
+   *         {@link ExitCodes#RUNTIME_EXECUTION_ERROR} if the API Gateway is unreachable
    *         or returns an unexpected error
    */
   @Override
@@ -152,25 +153,25 @@ public final class ReportCommand implements Callable<Integer> {
       validateOptions();
     } catch (CommandLine.ParameterException e) {
       System.err.println(e.getMessage());
-      return ExitCode.INVALID_CLI_ARGUMENTS;
+      return ExitCodes.INVALID_CLI_ARGUMENTS;
     }
 
     try {
       Map<String, Object> report = fetchReport();
       System.out.print(toYaml(report));
-      return ExitCode.OK;
+      return ExitCodes.OK;
     } catch (ReportNotFoundException e) {
       System.err.println(e.getMessage());
-      return ExitCode.CONFIG_VALIDATION_ERROR;
+      return ExitCodes.CONFIG_VALIDATION_ERROR;
     } catch (ConnectException | HttpConnectTimeoutException e) {
       System.err.println("Failed to connect to the API Gateway. Is it running?");
-      return ExitCode.RUNTIME_EXECUTION_ERROR;
+      return ExitCodes.RUNTIME_EXECUTION_ERROR;
     } catch (Exception e) {
       String msg = e.getMessage();
       System.err.println(msg == null || msg.isBlank()
           ? "Failed to connect to the API Gateway. Is it running?"
           : msg);
-      return ExitCode.RUNTIME_EXECUTION_ERROR;
+      return ExitCodes.RUNTIME_EXECUTION_ERROR;
     }
   }
 

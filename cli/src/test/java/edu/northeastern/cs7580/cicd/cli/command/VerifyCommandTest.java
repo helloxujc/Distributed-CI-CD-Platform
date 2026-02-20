@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import edu.northeastern.cs7580.cicd.cli.core.DefaultPathResolver;
-import edu.northeastern.cs7580.cicd.cli.core.ExitCode;
+import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.core.PathPolicy;
 import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
@@ -56,7 +56,7 @@ class VerifyCommandTest {
 
     int exitCode = cmd.call();
 
-    assertEquals(ExitCode.GIT_REPOSITORY_ERROR, exitCode);
+    assertEquals(ExitCodes.GIT_REPOSITORY_ERROR, exitCode);
     String stderr = err.toString(StandardCharsets.UTF_8);
     assertTrue(stderr.contains("must be run from within a Git repository"), stderr);
   }
@@ -79,7 +79,7 @@ class VerifyCommandTest {
 
     int exitCode = cmd.call();
 
-    assertEquals(ExitCode.OK, exitCode);
+    assertEquals(ExitCodes.OK, exitCode);
     assertEquals(".pipelines/pipeline.yaml", policy.getLastUserInput());
 
     String stdout = out.toString(StandardCharsets.UTF_8);
@@ -99,7 +99,7 @@ class VerifyCommandTest {
 
     int exitCode = cmd.call();
 
-    assertEquals(ExitCode.INVALID_CLI_ARGUMENTS, exitCode);
+    assertEquals(ExitCodes.INVALID_CLI_ARGUMENTS, exitCode);
     String stderr = err.toString(StandardCharsets.UTF_8);
     assertTrue(stderr.contains("Error: configuration file not found: X"), stderr);
   }
@@ -117,7 +117,7 @@ class VerifyCommandTest {
     cmd.setRelativePathForTest("/tmp/abs.yaml");
     int exitCode = cmd.call();
 
-    assertEquals(ExitCode.INVALID_CLI_ARGUMENTS, exitCode);
+    assertEquals(ExitCodes.INVALID_CLI_ARGUMENTS, exitCode);
     String stderr = err.toString(StandardCharsets.UTF_8);
     assertTrue(stderr.contains("absolute paths are not allowed: /tmp/abs.yaml"), stderr);
   }
@@ -149,7 +149,7 @@ class VerifyCommandTest {
     cmd.setRelativePathForTest(".pipelines/bad.yaml");
     int exitCode = cmd.call();
 
-    assertEquals(ExitCode.CONFIG_VALIDATION_ERROR, exitCode);
+    assertEquals(ExitCodes.CONFIG_VALIDATION_ERROR, exitCode);
     String stderr = err.toString(StandardCharsets.UTF_8);
     assertTrue(stderr.contains(yamlFile.toAbsolutePath().normalize().toString()), stderr);
     assertTrue(stderr.contains(": ERROR,"), stderr);

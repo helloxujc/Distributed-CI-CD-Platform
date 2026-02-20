@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.northeastern.cs7580.cicd.cli.client.PipelineReportClient;
-import edu.northeastern.cs7580.cicd.cli.core.ExitCode;
+import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.exception.ReportNotFoundException;
 import java.lang.reflect.Field;
 import java.util.Map;
@@ -88,7 +88,7 @@ class ReportCommandTest {
   void call_stageWithoutRun_returnsInvalidCliArguments() {
     ReportCommand cmd = new ReportCommand(new FakeReportClient());
     int exitCode = new CommandLine(cmd).execute("--pipeline", "default", "--stage", "build");
-    assertEquals(ExitCode.INVALID_CLI_ARGUMENTS, exitCode);
+    assertEquals(ExitCodes.INVALID_CLI_ARGUMENTS, exitCode);
   }
 
   @Test
@@ -96,14 +96,14 @@ class ReportCommandTest {
     ReportCommand cmd = new ReportCommand(new FakeReportClient());
     int exitCode = new CommandLine(cmd).execute(
         "--pipeline", "default", "--run", "1", "--job", "compile");
-    assertEquals(ExitCode.INVALID_CLI_ARGUMENTS, exitCode);
+    assertEquals(ExitCodes.INVALID_CLI_ARGUMENTS, exitCode);
   }
 
   @Test
   void call_jobWithoutRunOrStage_returnsInvalidCliArguments() {
     ReportCommand cmd = new ReportCommand(new FakeReportClient());
     int exitCode = new CommandLine(cmd).execute("--pipeline", "default", "--job", "compile");
-    assertEquals(ExitCode.INVALID_CLI_ARGUMENTS, exitCode);
+    assertEquals(ExitCodes.INVALID_CLI_ARGUMENTS, exitCode);
   }
 
   // ── Client dispatch ──────────────────────────────────────────────────────────
@@ -114,7 +114,7 @@ class ReportCommandTest {
     int exitCode = new CommandLine(new ReportCommand(fake))
         .execute("--pipeline", "default");
 
-    assertEquals(ExitCode.OK, exitCode);
+    assertEquals(ExitCodes.OK, exitCode);
     assertEquals("getPipelineReport", fake.lastCalledMethod);
     assertEquals("default", fake.lastPipeline);
   }
@@ -125,7 +125,7 @@ class ReportCommandTest {
     int exitCode = new CommandLine(new ReportCommand(fake))
         .execute("--pipeline", "default", "--run", "1");
 
-    assertEquals(ExitCode.OK, exitCode);
+    assertEquals(ExitCodes.OK, exitCode);
     assertEquals("getRunReport", fake.lastCalledMethod);
     assertEquals(1, fake.lastRun);
   }
@@ -136,7 +136,7 @@ class ReportCommandTest {
     int exitCode = new CommandLine(new ReportCommand(fake))
         .execute("--pipeline", "default", "--run", "1", "--stage", "build");
 
-    assertEquals(ExitCode.OK, exitCode);
+    assertEquals(ExitCodes.OK, exitCode);
     assertEquals("getStageReport", fake.lastCalledMethod);
     assertEquals("build", fake.lastStage);
   }
@@ -147,7 +147,7 @@ class ReportCommandTest {
     int exitCode = new CommandLine(new ReportCommand(fake))
         .execute("--pipeline", "default", "--run", "1", "--stage", "build", "--job", "compile");
 
-    assertEquals(ExitCode.OK, exitCode);
+    assertEquals(ExitCodes.OK, exitCode);
     assertEquals("getJobReport", fake.lastCalledMethod);
     assertEquals("compile", fake.lastJob);
   }
@@ -185,7 +185,7 @@ class ReportCommandTest {
     fake.throwNotFound = true;
 
     int exitCode = new CommandLine(new ReportCommand(fake)).execute("--pipeline", "missing");
-    assertEquals(ExitCode.CONFIG_VALIDATION_ERROR, exitCode);
+    assertEquals(ExitCodes.CONFIG_VALIDATION_ERROR, exitCode);
   }
 
   @Test
@@ -194,7 +194,7 @@ class ReportCommandTest {
     fake.throwConnect = true;
 
     int exitCode = new CommandLine(new ReportCommand(fake)).execute("--pipeline", "default");
-    assertEquals(ExitCode.RUNTIME_EXECUTION_ERROR, exitCode);
+    assertEquals(ExitCodes.RUNTIME_EXECUTION_ERROR, exitCode);
   }
 
   @Test
@@ -203,7 +203,7 @@ class ReportCommandTest {
     fake.throwGeneric = true;
 
     int exitCode = new CommandLine(new ReportCommand(fake)).execute("--pipeline", "default");
-    assertEquals(ExitCode.RUNTIME_EXECUTION_ERROR, exitCode);
+    assertEquals(ExitCodes.RUNTIME_EXECUTION_ERROR, exitCode);
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────────────

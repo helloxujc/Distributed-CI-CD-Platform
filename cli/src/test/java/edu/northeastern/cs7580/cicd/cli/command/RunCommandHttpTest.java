@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import edu.northeastern.cs7580.cicd.cli.client.PipelineExecutionClient;
 import edu.northeastern.cs7580.cicd.cli.client.dto.RunRequestDto;
 import edu.northeastern.cs7580.cicd.cli.client.dto.RunResponseDto;
-import edu.northeastern.cs7580.cicd.cli.core.ExitCode;
+import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.core.GitStateValidator;
 import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
 import java.lang.reflect.Field;
@@ -56,7 +56,7 @@ class RunCommandHttpTest {
     CommandLine line = new CommandLine(cmd);
 
     int exitCode = line.execute("--name", "default");
-    assertEquals(ExitCode.OK, exitCode);
+    assertEquals(ExitCodes.OK, exitCode);
 
     RunRequestDto sent = fakeClient.lastRequest;
     assertNotNull(sent);
@@ -76,7 +76,7 @@ class RunCommandHttpTest {
 
     // Use --file since it avoids scanning by name.
     int exitCode = line.execute("--file", ".pipelines/default.yaml");
-    assertEquals(ExitCode.RUNTIME_EXECUTION_ERROR, exitCode);
+    assertEquals(ExitCodes.RUNTIME_EXECUTION_ERROR, exitCode);
   }
 
   @Test
@@ -86,7 +86,7 @@ class RunCommandHttpTest {
     CommandLine line = new CommandLine(cmd);
 
     int exitCode = line.execute();
-    assertEquals(ExitCode.INVALID_CLI_ARGUMENTS, exitCode);
+    assertEquals(ExitCodes.INVALID_CLI_ARGUMENTS, exitCode);
   }
 
   @Test
@@ -98,7 +98,7 @@ class RunCommandHttpTest {
     CommandLine line = new CommandLine(cmd);
 
     int exitCode = line.execute("--file", ".pipelines/release.yaml");
-    assertEquals(ExitCode.OK, exitCode);
+    assertEquals(ExitCodes.OK, exitCode);
 
     RunRequestDto sent = fakeClient.lastRequest;
     assertNotNull(sent);
@@ -115,7 +115,7 @@ class RunCommandHttpTest {
     CommandLine line = new CommandLine(cmd);
 
     int exitCode = line.execute("--name", "default");
-    assertEquals(ExitCode.RUNTIME_EXECUTION_ERROR, exitCode);
+    assertEquals(ExitCodes.RUNTIME_EXECUTION_ERROR, exitCode);
   }
 
   /**

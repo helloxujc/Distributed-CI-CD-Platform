@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import edu.northeastern.cs7580.cicd.cli.client.PipelineExecutionClient;
 import edu.northeastern.cs7580.cicd.cli.client.dto.RunRequestDto;
 import edu.northeastern.cs7580.cicd.cli.client.dto.RunResponseDto;
-import edu.northeastern.cs7580.cicd.cli.core.ExitCode;
+import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.core.GitStateException;
 import edu.northeastern.cs7580.cicd.cli.core.GitStateValidator;
 import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
@@ -86,7 +86,7 @@ class RunCommandTest {
     new CommandLine(cmd).parseArgs("--name", "default");
 
     int exitCode = cmd.call();
-    assertEquals(ExitCode.GIT_REPOSITORY_ERROR, exitCode);
+    assertEquals(ExitCodes.GIT_REPOSITORY_ERROR, exitCode);
   }
 
   /**

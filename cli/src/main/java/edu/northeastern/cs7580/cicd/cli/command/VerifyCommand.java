@@ -1,7 +1,7 @@
 package edu.northeastern.cs7580.cicd.cli.command;
 
 import edu.northeastern.cs7580.cicd.cli.core.DefaultPathResolver;
-import edu.northeastern.cs7580.cicd.cli.core.ExitCode;
+import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.core.PathPolicy;
 import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
@@ -106,7 +106,7 @@ public class VerifyCommand implements Callable<Integer> {
     if (repoRoot == null) {
       System.err.println(
           "Error: cicd must be run from within a Git repository");
-      return ExitCode.GIT_REPOSITORY_ERROR;
+      return ExitCodes.GIT_REPOSITORY_ERROR;
     }
 
     String pathToVerify = defaultPathResolver.resolve(relativePath);
@@ -127,14 +127,14 @@ public class VerifyCommand implements Callable<Integer> {
 
     } catch (IllegalArgumentException ex) {
       System.err.println("Error: " + ex.getMessage());
-      return ExitCode.INVALID_CLI_ARGUMENTS;
+      return ExitCodes.INVALID_CLI_ARGUMENTS;
     } catch (ValidationException ex) {
       System.err.println(ex.getMessage());
-      return ExitCode.CONFIG_VALIDATION_ERROR;
+      return ExitCodes.CONFIG_VALIDATION_ERROR;
     }
 
     System.out.println("OK: " + resolved);
-    return ExitCode.OK;
+    return ExitCodes.OK;
   }
 
   /**

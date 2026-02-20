@@ -27,7 +27,7 @@ package edu.northeastern.cs7580.cicd.cli.core;
  *     introduced using new codes rather than reusing or changing existing
  *     values.
  */
-public final class ExitCode {
+public final class ExitCodes {
 
   /**
    * Success.
@@ -64,7 +64,7 @@ public final class ExitCode {
    */
   public static final int INVALID_CLI_ARGUMENTS = 10;
 
-  private ExitCode() {
+  private ExitCodes() {
     // Prevent instantiation.
   }
 }
