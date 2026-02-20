@@ -19,8 +19,22 @@ import org.springframework.stereotype.Service;
 /**
  * Handles all database writes for pipeline execution records.
  *
- * <p>Every public method is wrapped in try/catch so that DB failures
- * never break pipeline execution (fail-open design).
+ * <p>This service is responsible for persisting every level of execution data —
+ * pipeline, stage, and job — to PostgreSQL so the Report Service can query them.
+ * It is designed with a <b>fail-open</b> strategy: every public method wraps its
+ * database call in a try/catch so that a DB outage or transient error never
+ * interrupts pipeline execution. Failures are logged as warnings instead.
+ *
+ * <p><b>Typical call sequence per execution:</b>
+ * <ol>
+ *   <li>{@link #upsertPipeline} — find or create the pipeline definition row</li>
+ *   <li>{@link #createPipelineRun} — open a run record with {@code status=running}</li>
+ *   <li>For each stage: {@link #createStageRun} → jobs execute → {@link #updateStageRun}</li>
+ *   <li>For each job: {@link #createJobRun} → job executes → {@link #updateJobRun}</li>
+ *   <li>{@link #updatePipelineRun} — close the run record with final status</li>
+ * </ol>
+ *
+ * @see ExecutionService
  */
 @Service
 public class ExecutionPersistenceService {
@@ -32,6 +46,14 @@ public class ExecutionPersistenceService {
   private final StageRunRepository stageRunRepo;
   private final JobRunRepository jobRunRepo;
 
+  /**
+   * Constructs an {@code ExecutionPersistenceService} with the required repositories.
+   *
+   * @param pipelineRepo    repository for {@code pipelines} table
+   * @param pipelineRunRepo repository for {@code pipeline_runs} table
+   * @param stageRunRepo    repository for {@code stage_runs} table
+   * @param jobRunRepo      repository for {@code job_runs} table
+   */
   public ExecutionPersistenceService(PipelineRepository pipelineRepo,
                                      PipelineRunRepository pipelineRunRepo,
                                      StageRunRepository stageRunRepo,
@@ -43,8 +65,15 @@ public class ExecutionPersistenceService {
   }
 
   /**
-   * Upserts the pipeline definition row and returns the pipeline ID.
-   * Returns null on DB failure (fail-open).
+   * Finds an existing pipeline definition row or creates one if none exists.
+   *
+   * <p>The pipeline is looked up by {@code (repo_id, pipeline_name)} where
+   * {@code repo_id} is the SHA-256 hash of the repository URL. This ensures
+   * that pipelines with the same name in different repositories do not collide.
+   *
+   * @param pipelineName logical name of the pipeline (e.g. {@code "deploy-prod"})
+   * @param git          Git metadata containing the repository URL
+   * @return the surrogate ID of the pipeline row, or {@code null} if the DB call failed
    */
   public Long upsertPipeline(String pipelineName, GitMetadata git) {
     try {
@@ -70,8 +99,16 @@ public class ExecutionPersistenceService {
   }
 
   /**
-   * Creates a pipeline_runs row with status=running and returns the run ID.
-   * Returns null on DB failure.
+   * Inserts a new {@code pipeline_runs} row with {@code status=running}.
+   *
+   * <p>The {@code run_no} column is intentionally omitted from the INSERT;
+   * it is assigned automatically by a PostgreSQL trigger that increments
+   * the counter per pipeline.
+   *
+   * @param pipelineId surrogate ID of the parent pipeline; if {@code null} this
+   *                   method is a no-op and returns {@code null}
+   * @param git        Git metadata (branch and commit hash) to record on the run
+   * @return the surrogate ID of the newly created run row, or {@code null} on failure
    */
   public Long createPipelineRun(Long pipelineId, GitMetadata git) {
     if (pipelineId == null) {
@@ -96,7 +133,15 @@ public class ExecutionPersistenceService {
   }
 
   /**
-   * Updates the pipeline_run with final status and end_time.
+   * Updates the {@code pipeline_runs} row with the final status and {@code end_time}.
+   *
+   * <p>Called once after all stages and jobs have completed (or been skipped).
+   * If the row cannot be found or the update fails, a warning is logged and
+   * execution continues normally (fail-open).
+   *
+   * @param runId  surrogate ID of the run row to update; if {@code null} this
+   *               method is a no-op
+   * @param status final status string — {@code "success"} or {@code "failed"}
    */
   public void updatePipelineRun(Long runId, String status) {
     if (runId == null) {
@@ -115,7 +160,12 @@ public class ExecutionPersistenceService {
   }
 
   /**
-   * Creates a stage_runs row with status=running and returns the stage run ID.
+   * Inserts a new {@code stage_runs} row with {@code status=running}.
+   *
+   * @param pipelineRunId surrogate ID of the parent pipeline run; if {@code null}
+   *                      this method is a no-op and returns {@code null}
+   * @param stageName     logical name of the stage (e.g. {@code "build"}, {@code "test"})
+   * @return the surrogate ID of the newly created stage run row, or {@code null} on failure
    */
   public Long createStageRun(Long pipelineRunId, String stageName) {
     if (pipelineRunId == null) {
@@ -139,7 +189,11 @@ public class ExecutionPersistenceService {
   }
 
   /**
-   * Updates the stage_run with final status and end_time.
+   * Updates the {@code stage_runs} row with the final status and {@code end_time}.
+   *
+   * @param stageRunId surrogate ID of the stage run row to update; if {@code null}
+   *                   this method is a no-op
+   * @param status     final status string — {@code "success"} or {@code "failed"}
    */
   public void updateStageRun(Long stageRunId, String status) {
     if (stageRunId == null) {
@@ -158,7 +212,16 @@ public class ExecutionPersistenceService {
   }
 
   /**
-   * Creates a job_runs row with status=running and returns the job run ID.
+   * Inserts a new {@code job_runs} row with {@code status=running}.
+   *
+   * <p>A row is created for every job — including jobs that will ultimately be
+   * skipped — so the Report Service always has a complete record of every job
+   * in the execution.
+   *
+   * @param stageRunId surrogate ID of the parent stage run; if {@code null} this
+   *                   method is a no-op and returns {@code null}
+   * @param jobName    logical name of the job (e.g. {@code "compile"}, {@code "lint"})
+   * @return the surrogate ID of the newly created job run row, or {@code null} on failure
    */
   public Long createJobRun(Long stageRunId, String jobName) {
     if (stageRunId == null) {
@@ -182,7 +245,11 @@ public class ExecutionPersistenceService {
   }
 
   /**
-   * Updates the job_run with final status and end_time.
+   * Updates the {@code job_runs} row with the final status and {@code end_time}.
+   *
+   * @param jobRunId surrogate ID of the job run row to update; if {@code null}
+   *                 this method is a no-op
+   * @param status   final status string — {@code "success"} or {@code "failed"}
    */
   public void updateJobRun(Long jobRunId, String status) {
     if (jobRunId == null) {
@@ -200,8 +267,17 @@ public class ExecutionPersistenceService {
     }
   }
 
-  // ── helpers ──────────────────────────────────────────────────────────────
-
+  /**
+   * Computes the SHA-256 hash of the given string and returns it as a 64-character hex string.
+   *
+   * <p>Used to derive a fixed-width {@code repo_id} from a Git repository URL,
+   * regardless of how long the URL is.
+   *
+   * @param input the string to hash (e.g. {@code "https://github.com/org/repo.git"})
+   * @return lowercase hex-encoded SHA-256 digest
+   * @throws IllegalStateException if the SHA-256 algorithm is unavailable (should never happen
+   *                               on a standard JVM)
+   */
   private static String sha256(String input) {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
