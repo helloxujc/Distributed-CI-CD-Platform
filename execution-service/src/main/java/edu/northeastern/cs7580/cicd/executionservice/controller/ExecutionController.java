@@ -142,7 +142,11 @@ public class ExecutionController {
           plan.getStages().size(),
           plan.getStages().stream().mapToInt(s -> s.getJobs().size()).sum());
 
-      ExecutionResult result = executionService.executeSequential(plan, request.getGitMetadata());
+      ExecutionResult result = executionService.executeSequential(
+          plan,
+          request.getGitMetadata(),
+          request.getPipelineName()
+      );
 
       if (result.isSuccess()) {
         logger.info("Pipeline execution completed successfully (ID: {})", executionId);
