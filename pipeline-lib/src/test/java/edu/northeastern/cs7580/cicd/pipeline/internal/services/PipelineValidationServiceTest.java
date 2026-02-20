@@ -5,12 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.PipelineValidationService;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.JobValidator;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.NeedValidator;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.StageValidator;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.YamlValidator;
+import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.service.PipelineValidationService;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validator.JobValidator;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validator.NeedValidator;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validator.StageValidator;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validator.YamlValidator;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 import java.nio.file.Files;

@@ -1,7 +1,7 @@
 package edu.northeastern.cs7580.cicd.pipelinelib.internal.parser;
 
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.PipelineValidationService;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.ValidationErrorCollector;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.service.PipelineValidationService;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.service.ValidationErrorCollector;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;

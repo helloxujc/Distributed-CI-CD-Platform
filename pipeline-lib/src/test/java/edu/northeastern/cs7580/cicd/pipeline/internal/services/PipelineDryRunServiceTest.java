@@ -11,10 +11,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.builder.ExecutionPlanBuilder;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.PipelineDryRunService;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.PipelineValidationService;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.service.PipelineDryRunService;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.service.PipelineValidationService;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;

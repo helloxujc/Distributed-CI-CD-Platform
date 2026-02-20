@@ -1,6 +1,6 @@
-package edu.northeastern.cs7580.cicd.pipelinelib.internal.services;
+package edu.northeastern.cs7580.cicd.pipelinelib.internal.service;
 
-import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.parser.PositionAwareYamlParser;
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.parser.PositionAwareYamlParser.Position;
 import java.nio.file.Path;

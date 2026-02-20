@@ -8,7 +8,7 @@
  * <ul>
  *   <li>{@link edu.northeastern.cs7580.cicd.pipelinelib.api} - Main service interface</li>
  *   <li>{@link edu.northeastern.cs7580.cicd.pipelinelib.model} - Data models (DTOs)</li>
- *   <li>{@link edu.northeastern.cs7580.cicd.pipelinelib.exceptions} - Public exceptions</li>
+ *   <li>{@link edu.northeastern.cs7580.cicd.pipelinelib.exception} - Public exceptions</li>
  * </ul>
  *
  * <p><b>Internal packages</b> (not exported):
@@ -20,7 +20,7 @@ module edu.northeastern.cs7580.cicd.pipelinelib {
   // ========== EXPORTS (Public API) ==========
   exports edu.northeastern.cs7580.cicd.pipelinelib.api;
   exports edu.northeastern.cs7580.cicd.pipelinelib.model;
-  exports edu.northeastern.cs7580.cicd.pipelinelib.exceptions;
+  exports edu.northeastern.cs7580.cicd.pipelinelib.exception;
 
   // ========== REQUIRES (Dependencies) ==========
   // External libraries this module depends on
