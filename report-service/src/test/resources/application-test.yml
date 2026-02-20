@@ -1,0 +1,10 @@
+spring:
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+logging:
+  level:
+    root: WARN
+    edu.northeastern.cs7580.cicd: DEBUG
