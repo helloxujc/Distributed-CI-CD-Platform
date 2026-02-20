@@ -11,6 +11,8 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 
 /**
  * JPA entity representing a single pipeline execution record in the {@code pipeline_runs} table.
@@ -21,9 +23,9 @@ import lombok.NoArgsConstructor;
  *
  * <p>The lifecycle of a {@code PipelineRunEntity} follows this pattern:
  * <ol>
- *   <li>INSERT with {@code status=running}, {@code start_time=now}, {@code end_time=null}</li>
+ *   <li>INSERT with {@code status=RUNNING}, {@code start_time=now}, {@code end_time=null}</li>
  *   <li>Stages and jobs execute sequentially</li>
- *   <li>UPDATE with {@code status=success|failed}, {@code end_time=now}</li>
+ *   <li>UPDATE with {@code status=SUCCESS|FAILED}, {@code end_time=now}</li>
  * </ol>
  *
  * <p>{@code run_no} is automatically assigned by a PostgreSQL trigger on INSERT,
@@ -71,18 +73,21 @@ public class PipelineRunEntity {
    * <p>Example: the third execution of a given pipeline will have {@code run_no=3},
    * regardless of how many other pipelines exist in the table.
    */
+  @Generated(event = EventType.INSERT)
   @Column(name = "run_no", insertable = false)
   private Integer runNo;
 
   /**
    * Current execution status of this pipeline run.
    *
-   * <p>Valid values are:
+   * <p>Valid values mirror the {@code execution_status} PostgreSQL ENUM:
    * <ul>
-   *   <li>{@code "running"} — pipeline is currently executing</li>
-   *   <li>{@code "success"} — all jobs completed successfully</li>
-   *   <li>{@code "failed"}  — one or more jobs failed or were skipped</li>
+   *   <li>{@code "RUNNING"} — pipeline is currently executing</li>
+   *   <li>{@code "SUCCESS"} — all jobs completed successfully</li>
+   *   <li>{@code "FAILED"}  — one or more jobs failed or were skipped</li>
    * </ul>
+   *
+   * @see edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus
    */
   @Column(name = "status", nullable = false)
   private String status;

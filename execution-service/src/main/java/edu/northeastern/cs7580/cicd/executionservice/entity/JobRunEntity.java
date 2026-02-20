@@ -21,13 +21,13 @@ import lombok.NoArgsConstructor;
  *
  * <p>The lifecycle of a {@code JobRunEntity} follows this pattern:
  * <ol>
- *   <li>INSERT with {@code status=running}, {@code start_time=now}, {@code end_time=null}</li>
+ *   <li>INSERT with {@code status=RUNNING}, {@code start_time=now}, {@code end_time=null}</li>
  *   <li>Job executes inside a Docker container</li>
- *   <li>UPDATE with {@code status=success|failed}, {@code end_time=now}</li>
+ *   <li>UPDATE with {@code status=SUCCESS|FAILED}, {@code end_time=now}</li>
  * </ol>
  *
  * <p>Jobs that are skipped due to a prior failure are also recorded with
- * {@code status=failed} so the Report Service always has a complete picture
+ * {@code status=FAILED} so the Report Service always has a complete picture
  * of every job in the run.
  *
  * @see StageRunEntity
@@ -67,13 +67,15 @@ public class JobRunEntity {
   /**
    * Current execution status of this job.
    *
-   * <p>Valid values are:
+   * <p>Valid values mirror the {@code execution_status} PostgreSQL ENUM:
    * <ul>
-   *   <li>{@code "running"} — job is currently executing</li>
-   *   <li>{@code "success"} — job completed with exit code 0</li>
-   *   <li>{@code "failed"}  — job exited with a non-zero code, threw an exception,
+   *   <li>{@code "RUNNING"} — job is currently executing</li>
+   *   <li>{@code "SUCCESS"} — job completed with exit code 0</li>
+   *   <li>{@code "FAILED"}  — job exited with a non-zero code, threw an exception,
    *       or was skipped due to a prior failure</li>
    * </ul>
+   *
+   * @see edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus
    */
   @Column(name = "status", nullable = false)
   private String status;
