@@ -1,0 +1,201 @@
+package edu.northeastern.cs7580.cicd.cli.command;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+import edu.northeastern.cs7580.cicd.cli.client.PipelineExecutionClient;
+import edu.northeastern.cs7580.cicd.cli.client.dto.RunRequestDto;
+import edu.northeastern.cs7580.cicd.cli.client.dto.RunResponseDto;
+import edu.northeastern.cs7580.cicd.cli.core.ExitCode;
+import edu.northeastern.cs7580.cicd.cli.core.GitStateValidator;
+import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.eclipse.jgit.api.Git;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import picocli.CommandLine;
+
+/**
+ * Tests for the HTTP execution path of {@link RunCommand}.
+ */
+class RunCommandHttpTest {
+
+  @TempDir
+  Path tempDir;
+
+  @BeforeEach
+  void setUp() throws Exception {
+    // Initialize a bare-minimum Git repo with a commit and remote URL.
+    Git git = Git.init().setDirectory(tempDir.toFile()).call();
+    git.getRepository().getConfig().setString("remote", "origin", "url",
+        "https://github.com/test/repo.git");
+    git.getRepository().getConfig().save();
+
+    Path pipelinesDir = tempDir.resolve(".pipelines");
+    Files.createDirectories(pipelinesDir);
+    Files.writeString(pipelinesDir.resolve("default.yaml"),
+        "pipeline:\n  name: default\nstages:\n  - build\n");
+    Files.writeString(pipelinesDir.resolve("release.yaml"),
+        "pipeline:\n  name: release\nstages:\n  - deploy\n");
+
+    // Create an initial commit so HEAD is resolvable.
+    git.add().addFilepattern(".").call();
+    git.commit().setMessage("initial commit").call();
+    git.close();
+  }
+
+  @Test
+  void run_success_returnsOk() throws Exception {
+    FakeExecutionClient fakeClient = new FakeExecutionClient();
+    fakeClient.nextResponse = createResponse("exec-7", "SUCCESS", "ok");
+
+    RunCommand cmd = createCommand(fakeClient);
+    CommandLine line = new CommandLine(cmd);
+
+    int exitCode = line.execute("--name", "default");
+    assertEquals(ExitCode.OK, exitCode);
+
+    RunRequestDto sent = fakeClient.lastRequest;
+    assertNotNull(sent);
+    assertEquals("default", sent.getName());
+    assertNotNull(sent.getPipelineConfig());
+    assertNotNull(sent.getRepositoryUrl());
+    assertNotNull(sent.getResolvedCommitHash());
+  }
+
+  @Test
+  void run_httpFailure_returnsRuntimeExecutionError() {
+    FakeExecutionClient fakeClient = new FakeExecutionClient();
+    fakeClient.throwOnExecute = new RuntimeException("boom");
+
+    RunCommand cmd = createCommand(fakeClient);
+    CommandLine line = new CommandLine(cmd);
+
+    // Use --file since it avoids scanning by name.
+    int exitCode = line.execute("--file", ".pipelines/default.yaml");
+    assertEquals(ExitCode.RUNTIME_EXECUTION_ERROR, exitCode);
+  }
+
+  @Test
+  void run_missingNameAndFile_returnsInvalidCliArguments() {
+    FakeExecutionClient fakeClient = new FakeExecutionClient();
+    RunCommand cmd = createCommand(fakeClient);
+    CommandLine line = new CommandLine(cmd);
+
+    int exitCode = line.execute();
+    assertEquals(ExitCode.INVALID_CLI_ARGUMENTS, exitCode);
+  }
+
+  @Test
+  void run_withFile_sendsFilePathToRequest() throws Exception {
+    FakeExecutionClient fakeClient = new FakeExecutionClient();
+    fakeClient.nextResponse = createResponse("exec-10", "SUCCESS", "ok");
+
+    RunCommand cmd = createCommand(fakeClient);
+    CommandLine line = new CommandLine(cmd);
+
+    int exitCode = line.execute("--file", ".pipelines/release.yaml");
+    assertEquals(ExitCode.OK, exitCode);
+
+    RunRequestDto sent = fakeClient.lastRequest;
+    assertNotNull(sent);
+    assertEquals(".pipelines/release.yaml", sent.getFile());
+    assertNotNull(sent.getPipelineConfig());
+  }
+
+  @Test
+  void run_failedStatus_returnsRuntimeExecutionError() throws Exception {
+    FakeExecutionClient fakeClient = new FakeExecutionClient();
+    fakeClient.nextResponse = createResponse("exec-1", "FAILED", "Pipeline failed");
+
+    RunCommand cmd = createCommand(fakeClient);
+    CommandLine line = new CommandLine(cmd);
+
+    int exitCode = line.execute("--name", "default");
+    assertEquals(ExitCode.RUNTIME_EXECUTION_ERROR, exitCode);
+  }
+
+  /**
+   * Creates a {@link RunCommand} with Git validation bypassed.
+   *
+   * @param client execution client to inject
+   * @return configured run command
+   */
+  private RunCommand createCommand(PipelineExecutionClient client) {
+    RepoRootDetector fixedRepoRootDetector = new FixedRepoRootDetector(tempDir);
+    GitStateValidator noOpValidator = new NoOpGitStateValidator();
+    return new RunCommand(client, fixedRepoRootDetector, noOpValidator);
+  }
+
+  private static RunResponseDto createResponse(
+      String executionId, String status, String message) throws Exception {
+    RunResponseDto resp = new RunResponseDto();
+    setField(resp, "executionId", executionId);
+    setField(resp, "status", status);
+    setField(resp, "message", message);
+    return resp;
+  }
+
+  private static final class FakeExecutionClient implements PipelineExecutionClient {
+    private RunRequestDto lastRequest;
+    private RunResponseDto nextResponse;
+    private RuntimeException throwOnExecute;
+
+    @Override
+    public RunResponseDto executePipeline(RunRequestDto request) {
+      this.lastRequest = request;
+      if (throwOnExecute != null) {
+        throw throwOnExecute;
+      }
+      return nextResponse;
+    }
+  }
+
+  /**
+   * Implements a repository root detector that always returns a fixed path.
+   */
+  private static final class FixedRepoRootDetector extends RepoRootDetector {
+
+    private final Path repoRoot;
+
+    /**
+     * Creates a detector that always returns the given repository root.
+     *
+     * @param repoRoot repository root
+     */
+    private FixedRepoRootDetector(Path repoRoot) {
+      this.repoRoot = repoRoot;
+    }
+
+    @Override
+    public Path findRepoRoot(Path start) {
+      return repoRoot;
+    }
+  }
+
+  /**
+   * Implements a Git state validator that always passes.
+   */
+  private static final class NoOpGitStateValidator implements GitStateValidator {
+
+    @Override
+    public void validate(Path repoRoot, String requestedBranch, String requestedCommit) {
+      // No-op for HTTP path tests.
+    }
+  }
+
+  private static <T> T getField(Object target, String fieldName, Class<T> type) throws Exception {
+    Field f = target.getClass().getDeclaredField(fieldName);
+    f.setAccessible(true);
+    return type.cast(f.get(target));
+  }
+
+  private static void setField(Object target, String fieldName, Object value) throws Exception {
+    Field f = target.getClass().getDeclaredField(fieldName);
+    f.setAccessible(true);
+    f.set(target, value);
+  }
+}
