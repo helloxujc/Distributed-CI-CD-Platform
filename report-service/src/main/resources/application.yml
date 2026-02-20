@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: cicd-report-service
+
+  r2dbc:
+    url: r2dbc:postgresql://localhost:5432/cicd_db
+    username: cicd
+    password: cicd
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+server:
+  port: 8082
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    root: INFO
+    edu.northeastern.cs7580.cicd: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
