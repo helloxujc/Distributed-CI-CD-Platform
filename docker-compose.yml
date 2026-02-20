@@ -3,19 +3,19 @@ version: '3.8'
 services:
   # PostgreSQL Database
   postgres:
-    image: postgres:13
+    image: postgres:17
     container_name: cicd-postgres
     environment:
-      POSTGRES_USER: cicd
+      POSTGRES_USER: postgres
       POSTGRES_PASSWORD: cicd
-      POSTGRES_DB: cicd_db
+      POSTGRES_DB: cicd
       PGDATA: /var/lib/postgresql/data/pgdata
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U cicd -d cicd_db"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cicd"]
       interval: 10s
       timeout: 5s
       retries: 5
