@@ -1,6 +1,6 @@
 package edu.northeastern.cs7580.cicd.pipelinelib.api;
 
-import edu.northeastern.cs7580.cicd.pipelinelib.exceptions.ValidationException;
+import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 import java.nio.file.Path;

@@ -54,9 +54,8 @@ class ExecutionControllerTest {
 
     ExecutionPlan mockPlan = mockExecutionPlan();
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
-
-    // MINIMAL CHANGE: new signature
-    when(executionService.executeSequential(any(ExecutionPlan.class), any(GitMetadata.class)))
+    when(executionService.executeSequential(
+        any(ExecutionPlan.class), any(GitMetadata.class), anyString()))
         .thenReturn(executionResult);
 
     webTestClient.post()
@@ -68,7 +67,7 @@ class ExecutionControllerTest {
         .expectBody()
         .jsonPath("$.executionId").exists()
         .jsonPath("$.pipelineName").isEqualTo("test-pipeline")
-        .jsonPath("$.runNumber").isNumber()
+        .jsonPath("$.runNumber").isEqualTo(1)
         .jsonPath("$.status").isEqualTo("SUCCESS")
         .jsonPath("$.message").value(msg -> {
           assert ((String) msg).contains("Pipeline completed successfully");
@@ -76,7 +75,7 @@ class ExecutionControllerTest {
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
   }
 
   @Test
@@ -86,9 +85,8 @@ class ExecutionControllerTest {
 
     ExecutionPlan mockPlan = mockExecutionPlan();
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
-
-    // MINIMAL CHANGE: new signature
-    when(executionService.executeSequential(any(ExecutionPlan.class), any(GitMetadata.class)))
+    when(executionService.executeSequential(
+        any(ExecutionPlan.class), any(GitMetadata.class), anyString()))
         .thenReturn(executionResult);
 
     webTestClient.post()
@@ -105,7 +103,7 @@ class ExecutionControllerTest {
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
   }
 
   @Test
@@ -125,7 +123,7 @@ class ExecutionControllerTest {
 
     verify(pipelineService, never()).createExecutionPlan(any(Path.class));
     verify(executionService, never())
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
   }
 
   @Test
@@ -145,20 +143,23 @@ class ExecutionControllerTest {
 
     verify(pipelineService, never()).createExecutionPlan(any(Path.class));
     verify(executionService, never())
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
   }
 
   @Test
-  void testExecutePipeline_incrementsRunNumber() throws Exception {
+  void testExecutePipeline_runNumberFromDb() throws Exception {
+    // run_no now comes from the DB (via ExecutionResult), not an AtomicLong
     PipelineExecutionRequest request = createValidRequest();
-    ExecutionResult successResult = createSuccessExecutionResult();
+
+    ExecutionResult firstResult = createSuccessExecutionResultWithRunNumber(1);
+    ExecutionResult secondResult = createSuccessExecutionResultWithRunNumber(2);
 
     ExecutionPlan mockPlan = mockExecutionPlan();
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
-
-    // MINIMAL CHANGE: new signature
-    when(executionService.executeSequential(any(ExecutionPlan.class), any(GitMetadata.class)))
-        .thenReturn(successResult);
+    when(executionService.executeSequential(
+        any(ExecutionPlan.class), any(GitMetadata.class), anyString()))
+        .thenReturn(firstResult)
+        .thenReturn(secondResult);
 
     webTestClient.post()
         .uri("/api/v1/execution/execute")
@@ -180,7 +181,7 @@ class ExecutionControllerTest {
 
     verify(pipelineService, times(2)).createExecutionPlan(any(Path.class));
     verify(executionService, times(2))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
   }
 
   @Test
@@ -203,9 +204,8 @@ class ExecutionControllerTest {
 
     ExecutionPlan mockPlan = mockExecutionPlan();
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
-
-    // MINIMAL CHANGE: new signature
-    when(executionService.executeSequential(any(ExecutionPlan.class), any(GitMetadata.class)))
+    when(executionService.executeSequential(
+        any(ExecutionPlan.class), any(GitMetadata.class), anyString()))
         .thenReturn(result);
 
     webTestClient.post()
@@ -222,7 +222,7 @@ class ExecutionControllerTest {
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
   }
 
   @Test
@@ -243,9 +243,8 @@ class ExecutionControllerTest {
 
     ExecutionPlan mockPlan = mockExecutionPlan();
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
-
-    // MINIMAL CHANGE: new signature
-    when(executionService.executeSequential(any(ExecutionPlan.class), any(GitMetadata.class)))
+    when(executionService.executeSequential(
+        any(ExecutionPlan.class), any(GitMetadata.class), anyString()))
         .thenReturn(result);
 
     webTestClient.post()
@@ -262,7 +261,7 @@ class ExecutionControllerTest {
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
   }
 
   @Test
@@ -271,21 +270,9 @@ class ExecutionControllerTest {
 
     ExecutionResult result = ExecutionResult.builder()
         .jobResults(Arrays.asList(
-            JobResult.builder()
-                .jobName("build")
-                .status(JobStatus.COMPLETED)
-                .exitCode(0)
-                .build(),
-            JobResult.builder()
-                .jobName("test")
-                .status(JobStatus.FAILED)
-                .exitCode(1)
-                .build(),
-            JobResult.builder()
-                .jobName("deploy")
-                .status(JobStatus.SKIPPED)
-                .exitCode(0)
-                .build()
+            JobResult.builder().jobName("build").status(JobStatus.COMPLETED).exitCode(0).build(),
+            JobResult.builder().jobName("test").status(JobStatus.FAILED).exitCode(1).build(),
+            JobResult.builder().jobName("deploy").status(JobStatus.SKIPPED).exitCode(0).build()
         ))
         .success(false)
         .failedJobName("test")
@@ -293,9 +280,8 @@ class ExecutionControllerTest {
 
     ExecutionPlan mockPlan = mockExecutionPlan();
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
-
-    // MINIMAL CHANGE: new signature
-    when(executionService.executeSequential(any(ExecutionPlan.class), any(GitMetadata.class)))
+    when(executionService.executeSequential(
+        any(ExecutionPlan.class), any(GitMetadata.class), anyString()))
         .thenReturn(result);
 
     webTestClient.post()
@@ -310,8 +296,10 @@ class ExecutionControllerTest {
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class));
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
   }
+
+  // ── helpers ────────────────────────────────────────────────────────────────
 
   private ExecutionPlan mockExecutionPlan() {
     ExecutionPlan mockPlan = org.mockito.Mockito.mock(ExecutionPlan.class);
@@ -352,6 +340,10 @@ class ExecutionControllerTest {
   }
 
   private ExecutionResult createSuccessExecutionResult() {
+    return createSuccessExecutionResultWithRunNumber(1);
+  }
+
+  private ExecutionResult createSuccessExecutionResultWithRunNumber(int runNumber) {
     return ExecutionResult.builder()
         .jobResults(Arrays.asList(
             createJobResult("build"),
@@ -360,38 +352,27 @@ class ExecutionControllerTest {
         ))
         .success(true)
         .failedJobName(null)
+        .runNumber(runNumber)
         .build();
   }
 
   private ExecutionResult createFailedExecutionResult() {
-    JobResult job1 = JobResult.builder()
-        .jobName("build")
-        .status(JobStatus.COMPLETED)
-        .output("Success")
-        .exitCode(0)
-        .executionTime(Duration.ofSeconds(10))
-        .build();
-
-    JobResult job2 = JobResult.builder()
-        .jobName("test")
-        .status(JobStatus.FAILED)
-        .output("Failed")
-        .exitCode(1)
-        .executionTime(Duration.ofSeconds(5))
-        .build();
-
-    JobResult job3 = JobResult.builder()
-        .jobName("deploy")
-        .status(JobStatus.SKIPPED)
-        .output("Job skipped due to previous job failure")
-        .exitCode(0)
-        .executionTime(null)
-        .build();
-
     return ExecutionResult.builder()
-        .jobResults(Arrays.asList(job1, job2, job3))
+        .jobResults(Arrays.asList(
+            JobResult.builder()
+                .jobName("build").status(JobStatus.COMPLETED)
+                .output("Success").exitCode(0).executionTime(Duration.ofSeconds(10)).build(),
+            JobResult.builder()
+                .jobName("test").status(JobStatus.FAILED)
+                .output("Failed").exitCode(1).executionTime(Duration.ofSeconds(5)).build(),
+            JobResult.builder()
+                .jobName("deploy").status(JobStatus.SKIPPED)
+                .output("Job skipped due to previous job failure")
+                .exitCode(0).executionTime(null).build()
+        ))
         .success(false)
         .failedJobName("test")
+        .runNumber(1)
         .build();
   }
 

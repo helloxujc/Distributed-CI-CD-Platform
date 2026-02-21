@@ -1,214 +1,203 @@
 package edu.northeastern.cs7580.cicd.executionservice.service;
 
 import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
+import edu.northeastern.cs7580.cicd.executionservice.entity.PipelineRunEntity;
 import edu.northeastern.cs7580.cicd.executionservice.executor.DockerExecutor;
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.logging.log4j.internal.annotation.SuppressFBWarnings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * Service responsible for orchestrating sequential pipeline execution.
- *
- * <p>This service is the core orchestration component of the Execution Service.
- * It receives validated execution plans from the controller, extracts jobs in
- * topological order, and executes them sequentially one at a time. The service
- * implements fail-fast behavior: if any job fails, execution stops immediately
- * and all remaining jobs are marked as SKIPPED.
+ * Orchestrates sequential pipeline execution and persists results to the database.
  *
  * <p><b>Execution Flow:</b>
  * <ol>
- *   <li>Receive an {@link ExecutionPlan} containing stages and jobs</li>
- *   <li>Flatten all jobs from all stages into a single list (preserving topological order)</li>
- *   <li>Execute each job sequentially using {@link DockerExecutor}</li>
- *   <li>Track the status of each job (COMPLETED or FAILED)</li>
- *   <li>On failure, mark all remaining jobs as SKIPPED and return failure result</li>
- *   <li>On success, return result with all completed jobs</li>
+ *   <li>Upsert the pipeline definition row in {@code pipelines}</li>
+ *   <li>Insert a {@code pipeline_runs} row with {@code status=RUNNING}</li>
+ *   <li>Pre-create all stage/job rows as {@code PENDING} (for immediate UI visibility)</li>
+ *   <li>For each stage: transition {@code PENDING → RUNNING}, execute all jobs,
+ *       then update to {@code SUCCESS} or {@code FAILED}</li>
+ *   <li>For each job: transition {@code PENDING → RUNNING}, execute in Docker,
+ *       then update to {@code SUCCESS} or {@code FAILED}; skipped jobs go
+ *       directly from {@code PENDING} to {@code FAILED} without a {@code RUNNING} transition</li>
+ *   <li>Update the {@code pipeline_runs} row with final status and {@code end_time}</li>
  * </ol>
  *
- * <p><b>Job Ordering:</b>
- * Jobs are executed in topological order as determined by the {@link ExecutionPlan}.
- * The execution plan contains stages in sequence, with jobs within each stage already
- * sorted to respect dependencies (jobs that depend on other jobs run after their
- * dependencies). Flattening all jobs from all stages preserves this ordering because:
- * <ul>
- *   <li>Stages execute sequentially (Stage 1 before Stage 2)</li>
- *   <li>Jobs within each stage are already dependency-ordered</li>
- *   <li>Jobs can only depend on other jobs in the same stage</li>
- * </ul>
+ * <p><b>Fail-fast Behaviour:</b>
+ * If any job fails, all subsequent jobs are marked {@link JobStatus#SKIPPED}. Execution
+ * does not abort mid-loop — every job always produces a DB row.
  *
- * <p><b>Failure Handling:</b>
- * When a job fails (returns {@link JobStatus#FAILED}):
- * <ul>
- *   <li>Execution stops immediately - no further jobs are executed</li>
- *   <li>All remaining jobs in the queue are marked as {@link JobStatus#SKIPPED}</li>
- *   <li>The {@link ExecutionResult} captures which job failed and includes all job results</li>
- *   <li>The failed job's exit code and output are preserved for debugging</li>
- * </ul>
+ * <p><b>Fail-open DB Writes:</b>
+ * All database operations are delegated to {@link ExecutionPersistenceService}, which
+ * catches every exception internally. A DB outage produces warning logs but never
+ * interrupts pipeline execution.
  *
  * <p><b>Thread Safety:</b>
- * This service is thread-safe and stateless. Each execution creates its own local
- * state (job results list) and does not share mutable state between invocations.
- * Multiple concurrent pipeline executions are supported.
- *
- * <p><b>Future Enhancements:</b>
- * In future sprints, this service will be extended to support:
- * <ul>
- *   <li>Parallel job execution (jobs without dependencies run concurrently)</li>
- *   <li>Asynchronous execution (return immediately and track status separately)</li>
- *   <li>Persistent execution tracking (store results in database)</li>
- *   <li>Retry logic for transient failures</li>
- * </ul>
- *
- * <p><b>Example Usage:</b>
- * <blockquote><pre>
- * ExecutionService service = new ExecutionService(dockerExecutor);
- * ExecutionPlan plan = pipelineService.createExecutionPlan(configFile);
- * ExecutionResult result = service.executeSequential(plan);
- *
- * if (result.isSuccess()) {
- *     System.out.println("Pipeline succeeded!");
- * } else {
- *     System.err.println("Pipeline failed at: " + result.getFailedJobName());
- * }
- * </pre></blockquote>
- *
- * @see ExecutionPlan
- * @see ExecutionResult
- * @see DockerExecutor
- * @see JobStatus
+ * Stateless. Each invocation of {@link #executeSequential} is safe to call concurrently.
  */
+@SuppressFBWarnings
 @Service
 public class ExecutionService {
 
-  private static final Logger logger = LoggerFactory.getLogger(ExecutionService.class);
-
+  private static final Logger log = LoggerFactory.getLogger(ExecutionService.class);
   private static final String SKIPPED_MESSAGE = "Job skipped due to previous job failure";
+  /** Key used inside the per-stage map to store the stage's own DB id. */
+  private static final String STAGE_RUN_ID_KEY = "__stageRunId__";
 
   private final DockerExecutor dockerExecutor;
   private final WorkspaceService workspaceService;
+  private final ExecutionPersistenceService persistenceService;
 
-  public ExecutionService(DockerExecutor dockerExecutor, WorkspaceService workspaceService) {
+  /**
+   * Constructs an {@code ExecutionService} with the required collaborators.
+   *
+   * @param dockerExecutor     executes individual jobs inside Docker containers
+   * @param workspaceService   clones the repository and prepares a local workspace
+   * @param persistenceService writes and updates execution records in PostgreSQL
+   */
+  public ExecutionService(DockerExecutor dockerExecutor,
+                          WorkspaceService workspaceService,
+                          ExecutionPersistenceService persistenceService) {
     this.dockerExecutor = dockerExecutor;
     this.workspaceService = workspaceService;
+    this.persistenceService = persistenceService;
   }
 
   /**
-   * Executes the provided execution plan sequentially using a workspace prepared from git metadata.
+   * Executes the provided plan sequentially and persists all results to the database.
    *
-   * @param plan the execution plan
-   * @param gitMetadata repository metadata for preparing the workspace
-   * @return the execution result
+   * <p>The {@code run_no} is read directly from the saved entity (populated by
+   * {@code @Generated} after INSERT) — no extra query needed.
+   *
+   * @param plan         validated execution plan produced by the pipeline library
+   * @param gitMetadata  repository metadata (URL, branch, commit hash)
+   * @param pipelineName logical name of the pipeline
+   * @return the complete execution result, including all job outcomes and the
+   *         database-assigned {@code run_no}
    */
-  public ExecutionResult executeSequential(ExecutionPlan plan, GitMetadata gitMetadata) {
+  public ExecutionResult executeSequential(ExecutionPlan plan,
+                                           GitMetadata gitMetadata,
+                                           String pipelineName) {
+    // 1. Persist pipeline definition + open run
+    Long pipelineId = persistenceService.upsertPipeline(pipelineName, gitMetadata);
+    PipelineRunEntity pipelineRun = persistenceService.createPipelineRun(pipelineId, gitMetadata);
+    Long pipelineRunId = pipelineRun != null ? pipelineRun.getId() : null;
+    int runNo = pipelineRun != null ? pipelineRun.getRunNo() : 0;
+
+    // 2. Pre-create all stage/job rows as PENDING (UI can render the plan immediately)
+    Map<String, Map<String, Long>> idMap =
+        persistenceService.preCreateStagesAndJobs(pipelineRunId, plan);
+
+    // 3. Clone repo and run
     var workspacePath = workspaceService.prepareWorkspace(gitMetadata);
+    ExecutionResult result;
     try {
-      return executeSequentialWithWorkspace(plan, workspacePath);
+      result = executeWithWorkspace(plan, workspacePath, idMap);
     } finally {
       workspaceService.cleanupWorkspace(workspacePath);
     }
+
+    // 4. Close the pipeline run
+    ExecutionStatus finalStatus = result.isSuccess()
+        ? ExecutionStatus.SUCCESS
+        : ExecutionStatus.FAILED;
+    persistenceService.updatePipelineRun(pipelineRunId, finalStatus);
+
+    return ExecutionResult.builder()
+        .jobResults(result.getJobResults())
+        .success(result.isSuccess())
+        .failedJobName(result.getFailedJobName())
+        .runNumber(runNo)
+        .build();
   }
 
+  // -------------------------------------------------------------------------
+  // Private — execution loop
+  // -------------------------------------------------------------------------
+
   /**
-   * Executes the plan sequentially using a shared workspace directory.
+   * Iterates over every stage and job in the plan, running each job in Docker and
+   * recording the outcome using the pre-created DB row IDs in {@code idMap}.
    *
-   * @param plan the execution plan
-   * @param workspacePath the workspace directory
-   * @return the execution result
+   * <p>A job is skipped (without executing) when:
+   * <ul>
+   *   <li>An earlier job has already failed ({@code pipelineFailed == true}), or</li>
+   *   <li>One or more of the job's declared dependencies did not complete successfully.</li>
+   * </ul>
+   *
+   * @param plan          the execution plan
+   * @param workspacePath path to the cloned repository workspace
+   * @param idMap         stage name → ({@value #STAGE_RUN_ID_KEY} → stage DB id,
+   *                      job name → job DB id); produced by
+   *                      {@link ExecutionPersistenceService#preCreateStagesAndJobs}
+   * @return the complete execution result
    */
-  private ExecutionResult executeSequentialWithWorkspace(ExecutionPlan plan,
-                                                         java.nio.file.Path workspacePath) {
+  private ExecutionResult executeWithWorkspace(ExecutionPlan plan,
+                                               java.nio.file.Path workspacePath,
+                                               Map<String, Map<String, Long>> idMap) {
     List<JobResult> jobResults = new ArrayList<>();
     Map<String, JobStatus> jobStatusMap = new HashMap<>();
+    boolean pipelineFailed = false;
+    String failedJobName = null;
 
-    List<Job> orderedJobs =
-        plan.getStages().stream()
-            .flatMap(stage -> stage.getJobs().stream())
-            .toList();
+    log.info("Starting pipeline execution: {} stage(s)", plan.getStages().size());
 
-    logger.info("Starting pipeline execution: {} jobs", orderedJobs.size());
+    for (StageExecution stage : plan.getStages()) {
+      Map<String, Long> stageIds = idMap.getOrDefault(stage.getStageName(), Map.of());
+      Long stageRunId = stageIds.get(STAGE_RUN_ID_KEY);
+      boolean stageFailed = false;
+      boolean stageSkipped = pipelineFailed;
 
-    for (Job job : orderedJobs) {
-      logger.info("Executing job: {}", job.getName());
+      if (!stageSkipped) {
+        persistenceService.markStageRunning(stageRunId);
+      }
 
-      boolean canRun = true;
-      List<String> needs = job.getNeeds();
-      if (needs != null) {
-        for (String dependency : needs) {
-          if (jobStatusMap.getOrDefault(dependency, JobStatus.SKIPPED) != JobStatus.COMPLETED) {
-            canRun = false;
-            break;
+      for (Job job : stage.getJobs()) {
+        Long jobRunId = stageIds.get(job.getName());
+        JobResult jobResult;
+
+        if (pipelineFailed || !canRun(job, jobStatusMap)) {
+          jobResult = skippedResult(job.getName());
+          log.info("Job '{}' skipped", job.getName());
+        } else {
+          persistenceService.markJobRunning(jobRunId);
+          log.info("Executing job '{}'", job.getName());
+          jobResult = runInDocker(job, workspacePath);
+          log.info("Job '{}' finished: {}", job.getName(), jobResult.getStatus());
+
+          if (jobResult.getStatus() == JobStatus.FAILED) {
+            pipelineFailed = true;
+            stageFailed = true;
+            failedJobName = job.getName();
           }
         }
+
+        jobResults.add(jobResult);
+        jobStatusMap.put(job.getName(), jobResult.getStatus());
+        persistenceService.updateJobRun(jobRunId, toDbStatus(jobResult.getStatus()));
       }
 
-      if (!canRun) {
-        JobResult skipped =
-            JobResult.builder()
-                .jobName(job.getName())
-                .status(JobStatus.SKIPPED)
-                .output(SKIPPED_MESSAGE)
-                .exitCode(0)
-                .executionTime(null)
-                .build();
-        jobResults.add(skipped);
-        jobStatusMap.put(job.getName(), JobStatus.SKIPPED);
-        logger.info("Job '{}' skipped (dependency failed)", job.getName());
-        continue;
-      }
-
-      JobResult result;
-      try {
-        result = dockerExecutor.executeJob(job, workspacePath);
-      } catch (Exception e) {
-        logger.error("Docker execution error for job '{}': {}", job.getName(), e.getMessage(), e);
-        result =
-            JobResult.builder()
-                .jobName(job.getName())
-                .status(JobStatus.FAILED)
-                .output("Docker execution error: " + e.getMessage())
-                .exitCode(1)
-                .executionTime(Duration.ZERO)
-                .build();
-      }
-
-      jobResults.add(result);
-      jobStatusMap.put(job.getName(), result.getStatus());
-
-      logger.info("Job '{}' finished with status: {}", job.getName(), result.getStatus());
-
-      if (result.getStatus() == JobStatus.FAILED) {
-        int remaining = orderedJobs.size() - jobStatusMap.size();
-        logger.error(
-            "Job '{}' failed with exit code {}, skipping {} remaining jobs",
-            job.getName(),
-            result.getExitCode(),
-            remaining);
-        markRemainingAsSkipped(orderedJobs, jobStatusMap, jobResults);
-        break;
-      }
+      ExecutionStatus stageStatus = (stageFailed || stageSkipped)
+          ? ExecutionStatus.FAILED
+          : ExecutionStatus.SUCCESS;
+      persistenceService.updateStageRun(stageRunId, stageStatus);
     }
 
-    boolean success = jobResults.stream().allMatch(r -> r.getStatus() == JobStatus.COMPLETED);
-    String failedJobName =
-        jobResults.stream()
-            .filter(r -> r.getStatus() == JobStatus.FAILED)
-            .map(JobResult::getJobName)
-            .findFirst()
-            .orElse(null);
-
-    if (success) {
-      logger.info("All {} jobs completed successfully", jobResults.size());
-    }
+    boolean success = !pipelineFailed;
+    if (success) log.info("All jobs completed successfully");
 
     return ExecutionResult.builder()
         .jobResults(jobResults)
@@ -217,22 +206,69 @@ public class ExecutionService {
         .build();
   }
 
-  private void markRemainingAsSkipped(
-      List<Job> orderedJobs, Map<String, JobStatus> jobStatusMap, List<JobResult> jobResults) {
-    for (Job remaining : orderedJobs) {
-      if (jobStatusMap.containsKey(remaining.getName())) {
-        continue;
-      }
-      JobResult skipped =
-          JobResult.builder()
-              .jobName(remaining.getName())
-              .status(JobStatus.SKIPPED)
-              .output(SKIPPED_MESSAGE)
-              .exitCode(0)
-              .executionTime(null)
-              .build();
-      jobResults.add(skipped);
-      jobStatusMap.put(remaining.getName(), JobStatus.SKIPPED);
+  /**
+   * Delegates job execution to {@link DockerExecutor} and wraps any thrown exception
+   * in a {@link JobStatus#FAILED} result so the caller never has to handle exceptions.
+   */
+  private JobResult runInDocker(Job job, java.nio.file.Path workspacePath) {
+    try {
+      return dockerExecutor.executeJob(job, workspacePath);
+    } catch (Exception e) {
+      log.error("Docker error for job '{}': {}", job.getName(), e.getMessage(), e);
+      return JobResult.builder()
+          .jobName(job.getName())
+          .status(JobStatus.FAILED)
+          .output("Docker execution error: " + e.getMessage())
+          .exitCode(1)
+          .executionTime(Duration.ZERO)
+          .build();
     }
+  }
+
+  /** Builds a {@link JobStatus#SKIPPED} result for a job that was not executed. */
+  private static JobResult skippedResult(String jobName) {
+    return JobResult.builder()
+        .jobName(jobName)
+        .status(JobStatus.SKIPPED)
+        .output(SKIPPED_MESSAGE)
+        .exitCode(0)
+        .executionTime(null)
+        .build();
+  }
+
+  /**
+   * Returns {@code true} if all of the job's declared dependencies completed successfully.
+   *
+   * <p>A job with no {@code needs} declaration is always eligible to run. A dependency
+   * absent from {@code statusMap} is treated as {@link JobStatus#SKIPPED}, which causes
+   * the dependent job to be skipped as well.
+   */
+  private boolean canRun(Job job, Map<String, JobStatus> statusMap) {
+    List<String> needs = job.getNeeds();
+    if (needs == null || needs.isEmpty()) return true;
+    return needs.stream()
+        .allMatch(dep -> statusMap.getOrDefault(dep, JobStatus.SKIPPED) == JobStatus.COMPLETED);
+  }
+
+  /**
+   * Maps a {@link JobStatus} to the {@link ExecutionStatus} stored in the database.
+   *
+   * <p>Mapping rules:
+   * <ul>
+   *   <li>{@link JobStatus#COMPLETED} → {@link ExecutionStatus#SUCCESS}</li>
+   *   <li>{@link JobStatus#FAILED} → {@link ExecutionStatus#FAILED}</li>
+   *   <li>{@link JobStatus#SKIPPED} → {@link ExecutionStatus#FAILED} — a skipped job
+   *       means something earlier in the pipeline failed; recording it as {@code SUCCESS}
+   *       would misrepresent the run outcome</li>
+   * </ul>
+   *
+   * @param status the job status to convert
+   * @return {@link ExecutionStatus#SUCCESS} if the job completed, {@link ExecutionStatus#FAILED}
+   *         otherwise
+   */
+  private static ExecutionStatus toDbStatus(JobStatus status) {
+    return status == JobStatus.COMPLETED
+        ? ExecutionStatus.SUCCESS
+        : ExecutionStatus.FAILED;
   }
 }

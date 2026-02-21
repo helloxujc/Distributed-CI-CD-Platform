@@ -1,9 +1,9 @@
 package edu.northeastern.cs7580.cicd.cli;
 
-import edu.northeastern.cs7580.cicd.cli.commands.DryrunCommand;
-import edu.northeastern.cs7580.cicd.cli.commands.ReportCommand;
-import edu.northeastern.cs7580.cicd.cli.commands.RunCommand;
-import edu.northeastern.cs7580.cicd.cli.commands.VerifyCommand;
+import edu.northeastern.cs7580.cicd.cli.command.DryrunCommand;
+import edu.northeastern.cs7580.cicd.cli.command.ReportCommand;
+import edu.northeastern.cs7580.cicd.cli.command.RunCommand;
+import edu.northeastern.cs7580.cicd.cli.command.VerifyCommand;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 

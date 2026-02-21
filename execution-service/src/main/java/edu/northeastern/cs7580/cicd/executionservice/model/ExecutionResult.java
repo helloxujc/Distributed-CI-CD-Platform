@@ -2,6 +2,7 @@ package edu.northeastern.cs7580.cicd.executionservice.model;
 
 import edu.northeastern.cs7580.cicd.executionservice.controller.ExecutionController;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionResponse;
+import edu.northeastern.cs7580.cicd.executionservice.entity.PipelineRunEntity;
 import edu.northeastern.cs7580.cicd.executionservice.service.ExecutionService;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -124,4 +125,6 @@ public class ExecutionResult {
    * <p>Example: {@code "test"}, {@code "deploy"}, or {@code null}
    */
   private String failedJobName;
+
+  private Integer runNumber;
 }

@@ -1,13 +1,13 @@
 package edu.northeastern.cs7580.cicd.pipelinelib.api;
 
 import edu.northeastern.cs7580.cicd.pipelinelib.internal.builder.ExecutionPlanBuilder;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.PipelineDryRunService;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.PipelineServiceImpl;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.services.PipelineValidationService;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.JobValidator;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.NeedValidator;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.StageValidator;
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.validators.YamlValidator;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.service.PipelineDryRunService;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.service.PipelineServiceImpl;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.service.PipelineValidationService;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validator.JobValidator;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validator.NeedValidator;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validator.StageValidator;
+import edu.northeastern.cs7580.cicd.pipelinelib.internal.validator.YamlValidator;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Pipeline;
 
