@@ -126,7 +126,10 @@ public class ExecutionPersistenceService {
    *         populated, or {@code null} on DB failure
    */
   public PipelineRunEntity createPipelineRun(Long pipelineId, GitMetadata git) {
-    if (pipelineId == null) return null;
+    if (pipelineId == null) {
+      return null;
+    }
+
     try {
       OffsetDateTime now = OffsetDateTime.now();
       PipelineRunEntity entity = PipelineRunEntity.builder()
@@ -152,7 +155,10 @@ public class ExecutionPersistenceService {
    * @param status final status — {@link ExecutionStatus#SUCCESS} or {@link ExecutionStatus#FAILED}
    */
   public void updatePipelineRun(Long runId, ExecutionStatus status) {
-    if (runId == null) return;
+    if (runId == null) {
+      return;
+    }
+
     try {
       pipelineRunRepo.findById(runId).ifPresent(entity -> {
         entity.setStatus(status);
@@ -187,7 +193,10 @@ public class ExecutionPersistenceService {
   public Map<String, Map<String, Long>> preCreateStagesAndJobs(Long pipelineRunId,
                                                                ExecutionPlan plan) {
     Map<String, Map<String, Long>> result = new LinkedHashMap<>();
-    if (pipelineRunId == null) return result;
+    if (pipelineRunId == null) {
+      return result;
+    }
+
     try {
       for (StageExecution stage : plan.getStages()) {
         Long stageRunId = insertStageRun(pipelineRunId, stage.getStageName(),
@@ -216,7 +225,10 @@ public class ExecutionPersistenceService {
    * @param stageRunId DB id of the row; {@code null} is a no-op
    */
   public void markStageRunning(Long stageRunId) {
-    if (stageRunId == null) return;
+    if (stageRunId == null) {
+      return;
+    }
+
     try {
       stageRunRepo.findById(stageRunId).ifPresent(entity -> {
         entity.setStatus(ExecutionStatus.RUNNING);
@@ -237,7 +249,10 @@ public class ExecutionPersistenceService {
    *                   {@link ExecutionStatus#FAILED}
    */
   public void updateStageRun(Long stageRunId, ExecutionStatus status) {
-    if (stageRunId == null) return;
+    if (stageRunId == null) {
+      return;
+    }
+
     try {
       stageRunRepo.findById(stageRunId).ifPresent(entity -> {
         entity.setStatus(status);
@@ -260,7 +275,10 @@ public class ExecutionPersistenceService {
    * @param jobRunId DB id of the row; {@code null} is a no-op
    */
   public void markJobRunning(Long jobRunId) {
-    if (jobRunId == null) return;
+    if (jobRunId == null) {
+      return;
+    }
+
     try {
       jobRunRepo.findById(jobRunId).ifPresent(entity -> {
         entity.setStatus(ExecutionStatus.RUNNING);
@@ -281,7 +299,10 @@ public class ExecutionPersistenceService {
    *                 {@link ExecutionStatus#FAILED}
    */
   public void updateJobRun(Long jobRunId, ExecutionStatus status) {
-    if (jobRunId == null) return;
+    if (jobRunId == null) {
+      return;
+    }
+
     try {
       jobRunRepo.findById(jobRunId).ifPresent(entity -> {
         entity.setStatus(status);
