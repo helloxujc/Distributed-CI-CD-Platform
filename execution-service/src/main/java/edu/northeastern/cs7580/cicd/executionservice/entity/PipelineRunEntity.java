@@ -1,7 +1,10 @@
 package edu.northeastern.cs7580.cicd.executionservice.entity;
 
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -12,13 +15,15 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Generated;
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import org.hibernate.generator.EventType;
 
 /**
  * JPA entity representing a single pipeline execution record in the {@code pipeline_runs} table.
  *
  * <p>Each row corresponds to one execution of a pipeline. Records are created with
- * {@code status=running} before execution begins and updated with the final status
+ * {@code status=RUNNING} before execution begins and updated with the final status
  * and {@code end_time} once the pipeline completes.
  *
  * <p>The lifecycle of a {@code PipelineRunEntity} follows this pattern:
@@ -28,9 +33,15 @@ import org.hibernate.generator.EventType;
  *   <li>UPDATE with {@code status=SUCCESS|FAILED}, {@code end_time=now}</li>
  * </ol>
  *
+ * <p>Unlike {@link StageRunEntity} and {@link JobRunEntity}, pipeline runs are not
+ * pre-created as {@code PENDING} — they are inserted directly as {@code RUNNING}
+ * because the pipeline has already started by the time the row is written.
+ *
  * <p>{@code run_no} is automatically assigned by a PostgreSQL trigger on INSERT,
  * incrementing per {@code pipeline_id}. JPA is configured with
  * {@code insertable=false} on this column so the trigger can take ownership.
+ * The {@code @Generated} annotation causes Hibernate to issue a SELECT after INSERT
+ * so the returned entity already has {@code runNo} populated — no extra query needed.
  *
  * @see PipelineEntity
  * @see StageRunEntity
@@ -67,8 +78,8 @@ public class PipelineRunEntity {
    *
    * <p>This value is automatically assigned by a PostgreSQL trigger on INSERT
    * ({@code trg_pipeline_runs_set_run_no}). JPA does not write this column
-   * ({@code insertable=false}); it is populated by the DB and readable after
-   * the entity is refreshed or re-fetched.
+   * ({@code insertable=false}); it is populated by the DB and read back via
+   * {@code @Generated(event = EventType.INSERT)} — no extra query needed.
    *
    * <p>Example: the third execution of a given pipeline will have {@code run_no=3},
    * regardless of how many other pipelines exist in the table.
@@ -82,15 +93,18 @@ public class PipelineRunEntity {
    *
    * <p>Valid values mirror the {@code execution_status} PostgreSQL ENUM:
    * <ul>
-   *   <li>{@code "RUNNING"} — pipeline is currently executing</li>
-   *   <li>{@code "SUCCESS"} — all jobs completed successfully</li>
-   *   <li>{@code "FAILED"}  — one or more jobs failed or were skipped</li>
+   *   <li>{@link ExecutionStatus#RUNNING} — pipeline is currently executing</li>
+   *   <li>{@link ExecutionStatus#SUCCESS} — all jobs completed successfully</li>
+   *   <li>{@link ExecutionStatus#FAILED}  — one or more jobs failed or were skipped</li>
    * </ul>
    *
-   * @see edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus
+   * <p>Pipeline runs are never in {@link ExecutionStatus#PENDING} state — they are
+   * inserted directly as {@code RUNNING}.
    */
-  @Column(name = "status", nullable = false)
-  private String status;
+  @Enumerated(EnumType.STRING)
+  @JdbcType(PostgreSQLEnumJdbcType.class)
+  @Column(name = "status", nullable = false, columnDefinition = "execution_status")
+  private ExecutionStatus status;
 
   /**
    * Git branch that triggered this pipeline run.

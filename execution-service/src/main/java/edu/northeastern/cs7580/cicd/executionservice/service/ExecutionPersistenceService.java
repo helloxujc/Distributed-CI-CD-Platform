@@ -10,9 +10,14 @@ import edu.northeastern.cs7580.cicd.executionservice.repository.JobRunRepository
 import edu.northeastern.cs7580.cicd.executionservice.repository.PipelineRepository;
 import edu.northeastern.cs7580.cicd.executionservice.repository.PipelineRunRepository;
 import edu.northeastern.cs7580.cicd.executionservice.repository.StageRunRepository;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -20,19 +25,24 @@ import org.springframework.stereotype.Service;
 /**
  * Handles all database writes for pipeline execution records.
  *
- * <p>This service is responsible for persisting every level of execution data —
- * pipeline, stage, and job — to PostgreSQL so the Report Service can query them.
- * It is designed with a <b>fail-open</b> strategy: every public method wraps its
- * database call in a try/catch so that a DB outage or transient error never
- * interrupts pipeline execution. Failures are logged as warnings instead.
+ * <p>This service persists every level of execution data — pipeline, stage, and job —
+ * to PostgreSQL so the Report Service can query them. It uses a <b>fail-open</b>
+ * strategy: every public method wraps its database call in a try/catch so that a DB
+ * outage or transient error never interrupts pipeline execution. Failures are logged
+ * as warnings instead.
  *
  * <p><b>Typical call sequence per execution:</b>
  * <ol>
  *   <li>{@link #upsertPipeline} — find or create the pipeline definition row</li>
- *   <li>{@link #createPipelineRun} — open a run record with {@code status=RUNNING},
- *       returns the saved entity with {@code run_no} populated via {@code @Generated}</li>
- *   <li>For each stage: {@link #createStageRun} → jobs execute → {@link #updateStageRun}</li>
- *   <li>For each job: {@link #createJobRun} → job executes → {@link #updateJobRun}</li>
+ *   <li>{@link #createPipelineRun} — open a run record with {@code status=RUNNING}</li>
+ *   <li>{@link #preCreateStagesAndJobs} — insert all stage/job rows as {@code PENDING}
+ *       so the UI can display the full plan immediately; returns a map of name → DB id</li>
+ *   <li>For each stage: {@link #markStageRunning} ({@code PENDING → RUNNING}), execute
+ *       all jobs, then {@link #updateStageRun} ({@code RUNNING → SUCCESS | FAILED});
+ *       skipped stages go directly {@code PENDING → FAILED}</li>
+ *   <li>For each job: {@link #markJobRunning} ({@code PENDING → RUNNING}), execute in
+ *       Docker, then {@link #updateJobRun} ({@code RUNNING → SUCCESS | FAILED});
+ *       skipped jobs go directly {@code PENDING → FAILED}</li>
  *   <li>{@link #updatePipelineRun} — close the run record with final status</li>
  * </ol>
  *
@@ -66,16 +76,19 @@ public class ExecutionPersistenceService {
     this.jobRunRepo = jobRunRepo;
   }
 
+  // -------------------------------------------------------------------------
+  // Pipeline
+  // -------------------------------------------------------------------------
+
   /**
    * Finds an existing pipeline definition row or creates one if none exists.
    *
-   * <p>The pipeline is looked up by {@code (repo_id, pipeline_name)} where
-   * {@code repo_id} is the SHA-256 hash of the repository URL. This ensures
-   * that pipelines with the same name in different repositories do not collide.
+   * <p>The pipeline is keyed by {@code (repo_id, pipeline_name)} where {@code repo_id}
+   * is the SHA-256 hash of the repository URL.
    *
-   * @param pipelineName logical name of the pipeline (e.g. {@code "deploy-prod"})
+   * @param pipelineName logical name of the pipeline
    * @param git          Git metadata containing the repository URL
-   * @return the surrogate ID of the pipeline row, or {@code null} if the DB call failed
+   * @return surrogate ID of the pipeline row, or {@code null} on DB failure
    */
   public Long upsertPipeline(String pipelineName, GitMetadata git) {
     try {
@@ -104,26 +117,21 @@ public class ExecutionPersistenceService {
    * Inserts a new {@code pipeline_runs} row with {@code status=RUNNING} and returns
    * the saved entity.
    *
-   * <p>The {@code run_no} column is omitted from the INSERT and assigned automatically
-   * by a PostgreSQL trigger scoped per pipeline. The {@code @Generated} annotation on
-   * {@link PipelineRunEntity#runNo} causes Hibernate to issue a SELECT after INSERT,
-   * so the returned entity already has {@code runNo} populated — no extra query needed.
+   * <p>The {@code run_no} column is assigned automatically by a PostgreSQL trigger
+   * and read back via {@code @Generated} — no extra query needed.
    *
-   * @param pipelineId surrogate ID of the parent pipeline; if {@code null} this
-   *                   method is a no-op and returns {@code null}
+   * @param pipelineId surrogate ID of the parent pipeline; {@code null} is a no-op
    * @param git        Git metadata (branch and commit hash) to record on the run
    * @return the saved {@link PipelineRunEntity} with {@code id} and {@code runNo}
    *         populated, or {@code null} on DB failure
    */
   public PipelineRunEntity createPipelineRun(Long pipelineId, GitMetadata git) {
-    if (pipelineId == null) {
-      return null;
-    }
+    if (pipelineId == null) return null;
     try {
       OffsetDateTime now = OffsetDateTime.now();
       PipelineRunEntity entity = PipelineRunEntity.builder()
           .pipelineId(pipelineId)
-          .status(ExecutionStatus.RUNNING.name())
+          .status(ExecutionStatus.RUNNING)
           .gitBranch(git.getBranch())
           .gitHash(git.getCommitHash())
           .startTime(now)
@@ -140,18 +148,11 @@ public class ExecutionPersistenceService {
   /**
    * Updates the {@code pipeline_runs} row with the final status and {@code end_time}.
    *
-   * <p>Called once after all stages and jobs have completed (or been skipped).
-   * If the row cannot be found or the update fails, a warning is logged and
-   * execution continues normally (fail-open).
-   *
-   * @param runId  surrogate ID of the run row to update; if {@code null} this
-   *               method is a no-op
-   * @param status final status string — {@code "SUCCESS"} or {@code "FAILED"}
+   * @param runId  surrogate ID of the row to update; {@code null} is a no-op
+   * @param status final status — {@link ExecutionStatus#SUCCESS} or {@link ExecutionStatus#FAILED}
    */
-  public void updatePipelineRun(Long runId, String status) {
-    if (runId == null) {
-      return;
-    }
+  public void updatePipelineRun(Long runId, ExecutionStatus status) {
+    if (runId == null) return;
     try {
       pipelineRunRepo.findById(runId).ifPresent(entity -> {
         entity.setStatus(status);
@@ -164,46 +165,79 @@ public class ExecutionPersistenceService {
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Stage / Job — pre-creation (PENDING rows for immediate UI visibility)
+  // -------------------------------------------------------------------------
+
   /**
-   * Inserts a new {@code stage_runs} row with {@code status=RUNNING}.
+   * Pre-creates all stage and job rows as {@code PENDING} so the UI can render the
+   * full execution plan before any job starts running.
    *
-   * @param pipelineRunId surrogate ID of the parent pipeline run; if {@code null}
-   *                      this method is a no-op and returns {@code null}
-   * @param stageName     logical name of the stage (e.g. {@code "build"}, {@code "test"})
-   * @return the surrogate ID of the newly created stage run row, or {@code null} on failure
+   * <p>Returns a two-level map:
+   * <pre>
+   *   stageName → { "__stageRunId__" → id, jobName → id, … }
+   * </pre>
+   * The caller must pass these IDs to {@link #markStageRunning}, {@link #updateStageRun},
+   * and {@link #updateJobRun} instead of creating new rows during execution.
+   *
+   * @param pipelineRunId parent pipeline run ID; {@code null} is a no-op (returns empty map)
+   * @param plan          execution plan containing all stages and jobs
+   * @return map of stage name → (key → DB id); never {@code null}
    */
-  public Long createStageRun(Long pipelineRunId, String stageName) {
-    if (pipelineRunId == null) {
-      return null;
-    }
+  public Map<String, Map<String, Long>> preCreateStagesAndJobs(Long pipelineRunId,
+                                                               ExecutionPlan plan) {
+    Map<String, Map<String, Long>> result = new LinkedHashMap<>();
+    if (pipelineRunId == null) return result;
     try {
-      OffsetDateTime now = OffsetDateTime.now();
-      StageRunEntity entity = StageRunEntity.builder()
-          .pipelineRunId(pipelineRunId)
-          .stageName(stageName)
-          .status(ExecutionStatus.RUNNING.name())
-          .startTime(now)
-          .createdAt(now)
-          .updatedAt(now)
-          .build();
-      return stageRunRepo.save(entity).getId();
+      for (StageExecution stage : plan.getStages()) {
+        Long stageRunId = insertStageRun(pipelineRunId, stage.getStageName(),
+            ExecutionStatus.PENDING);
+        Map<String, Long> stageEntry = new LinkedHashMap<>();
+        stageEntry.put("__stageRunId__", stageRunId);
+        for (Job job : stage.getJobs()) {
+          Long jobRunId = insertJobRun(stageRunId, job.getName(), ExecutionStatus.PENDING);
+          stageEntry.put(job.getName(), jobRunId);
+        }
+        result.put(stage.getStageName(), stageEntry);
+      }
     } catch (Exception e) {
-      log.warn("DB: failed to create stage_run '{}' — {}", stageName, e.getMessage());
-      return null;
+      log.warn("DB: failed to pre-create stages/jobs — {}", e.getMessage());
+    }
+    return result;
+  }
+
+  // -------------------------------------------------------------------------
+  // Stage
+  // -------------------------------------------------------------------------
+
+  /**
+   * Transitions a {@code stage_runs} row from {@code PENDING} to {@code RUNNING}.
+   *
+   * @param stageRunId DB id of the row; {@code null} is a no-op
+   */
+  public void markStageRunning(Long stageRunId) {
+    if (stageRunId == null) return;
+    try {
+      stageRunRepo.findById(stageRunId).ifPresent(entity -> {
+        entity.setStatus(ExecutionStatus.RUNNING);
+        entity.setStartTime(OffsetDateTime.now());
+        entity.setUpdatedAt(OffsetDateTime.now());
+        stageRunRepo.save(entity);
+      });
+    } catch (Exception e) {
+      log.warn("DB: failed to mark stage_run id={} as RUNNING — {}", stageRunId, e.getMessage());
     }
   }
 
   /**
-   * Updates the {@code stage_runs} row with the final status and {@code end_time}.
+   * Updates a {@code stage_runs} row with the final status and {@code end_time}.
    *
-   * @param stageRunId surrogate ID of the stage run row to update; if {@code null}
-   *                   this method is a no-op
-   * @param status     final status string — {@code "SUCCESS"} or {@code "FAILED"}
+   * @param stageRunId DB id of the row; {@code null} is a no-op
+   * @param status     final status — {@link ExecutionStatus#SUCCESS} or
+   *                   {@link ExecutionStatus#FAILED}
    */
-  public void updateStageRun(Long stageRunId, String status) {
-    if (stageRunId == null) {
-      return;
-    }
+  public void updateStageRun(Long stageRunId, ExecutionStatus status) {
+    if (stageRunId == null) return;
     try {
       stageRunRepo.findById(stageRunId).ifPresent(entity -> {
         entity.setStatus(status);
@@ -216,50 +250,38 @@ public class ExecutionPersistenceService {
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Job
+  // -------------------------------------------------------------------------
+
   /**
-   * Inserts a new {@code job_runs} row with {@code status=RUNNING}.
+   * Transitions a {@code job_runs} row from {@code PENDING} to {@code RUNNING}.
    *
-   * <p>A row is created for every job — including jobs that will ultimately be
-   * skipped — so the Report Service always has a complete record of every job
-   * in the execution.
-   *
-   * @param stageRunId surrogate ID of the parent stage run; if {@code null} this
-   *                   method is a no-op and returns {@code null}
-   * @param jobName    logical name of the job (e.g. {@code "compile"}, {@code "lint"})
-   * @return the surrogate ID of the newly created job run row, or {@code null} on failure
+   * @param jobRunId DB id of the row; {@code null} is a no-op
    */
-  public Long createJobRun(Long stageRunId, String jobName) {
-    if (stageRunId == null) {
-      return null;
-    }
+  public void markJobRunning(Long jobRunId) {
+    if (jobRunId == null) return;
     try {
-      OffsetDateTime now = OffsetDateTime.now();
-      JobRunEntity entity = JobRunEntity.builder()
-          .stageRunId(stageRunId)
-          .jobName(jobName)
-          .status(ExecutionStatus.RUNNING.name())
-          .startTime(now)
-          .createdAt(now)
-          .updatedAt(now)
-          .build();
-      return jobRunRepo.save(entity).getId();
+      jobRunRepo.findById(jobRunId).ifPresent(entity -> {
+        entity.setStatus(ExecutionStatus.RUNNING);
+        entity.setStartTime(OffsetDateTime.now());
+        entity.setUpdatedAt(OffsetDateTime.now());
+        jobRunRepo.save(entity);
+      });
     } catch (Exception e) {
-      log.warn("DB: failed to create job_run '{}' — {}", jobName, e.getMessage());
-      return null;
+      log.warn("DB: failed to mark job_run id={} as RUNNING — {}", jobRunId, e.getMessage());
     }
   }
 
   /**
-   * Updates the {@code job_runs} row with the final status and {@code end_time}.
+   * Updates a {@code job_runs} row with the final status and {@code end_time}.
    *
-   * @param jobRunId surrogate ID of the job run row to update; if {@code null}
-   *                 this method is a no-op
-   * @param status   final status string — {@code "SUCCESS"} or {@code "FAILED"}
+   * @param jobRunId DB id of the row; {@code null} is a no-op
+   * @param status   final status — {@link ExecutionStatus#SUCCESS} or
+   *                 {@link ExecutionStatus#FAILED}
    */
-  public void updateJobRun(Long jobRunId, String status) {
-    if (jobRunId == null) {
-      return;
-    }
+  public void updateJobRun(Long jobRunId, ExecutionStatus status) {
+    if (jobRunId == null) return;
     try {
       jobRunRepo.findById(jobRunId).ifPresent(entity -> {
         entity.setStatus(status);
@@ -272,21 +294,64 @@ public class ExecutionPersistenceService {
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Internal helpers
+  // -------------------------------------------------------------------------
+
   /**
-   * Computes the SHA-256 hash of the given string and returns it as a 64-character hex string.
+   * Inserts a {@code stage_runs} row with the given initial status; returns its id.
    *
-   * <p>Used to derive a fixed-width {@code repo_id} from a Git repository URL,
-   * regardless of how long the URL is.
+   * @param pipelineRunId surrogate ID of the parent pipeline run
+   * @param stageName     logical name of the stage (e.g. {@code "build"}, {@code "test"})
+   * @param status        initial status — typically {@link ExecutionStatus#PENDING}
+   * @return surrogate ID of the newly inserted row
+   */
+  private Long insertStageRun(Long pipelineRunId, String stageName, ExecutionStatus status) {
+    OffsetDateTime now = OffsetDateTime.now();
+    StageRunEntity entity = StageRunEntity.builder()
+        .pipelineRunId(pipelineRunId)
+        .stageName(stageName)
+        .status(status)
+        .startTime(now)
+        .createdAt(now)
+        .updatedAt(now)
+        .build();
+    return stageRunRepo.save(entity).getId();
+  }
+
+  /**
+   * Inserts a {@code job_runs} row with the given initial status; returns its id.
+   *
+   * @param stageRunId surrogate ID of the parent stage run
+   * @param jobName    logical name of the job (e.g. {@code "compile"}, {@code "lint"})
+   * @param status     initial status — typically {@link ExecutionStatus#PENDING}
+   * @return surrogate ID of the newly inserted row
+   */
+  private Long insertJobRun(Long stageRunId, String jobName, ExecutionStatus status) {
+    OffsetDateTime now = OffsetDateTime.now();
+    JobRunEntity entity = JobRunEntity.builder()
+        .stageRunId(stageRunId)
+        .jobName(jobName)
+        .status(status)
+        .startTime(now)
+        .createdAt(now)
+        .updatedAt(now)
+        .build();
+    return jobRunRepo.save(entity).getId();
+  }
+
+  /**
+   * Computes the SHA-256 hash of the given string as a 64-character hex string.
    *
    * @param input the string to hash (e.g. {@code "https://github.com/org/repo.git"})
    * @return lowercase hex-encoded SHA-256 digest
-   * @throws IllegalStateException if the SHA-256 algorithm is unavailable
+   * @throws IllegalStateException if SHA-256 is unavailable on this JVM
    */
   private static String sha256(String input) {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
-      StringBuilder sb = new StringBuilder();
+      StringBuilder sb = new StringBuilder(64);
       for (byte b : hash) {
         sb.append(String.format("%02x", b));
       }

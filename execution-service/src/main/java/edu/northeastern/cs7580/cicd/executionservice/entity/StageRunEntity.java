@@ -1,7 +1,10 @@
 package edu.northeastern.cs7580.cicd.executionservice.entity;
 
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -11,23 +14,30 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 /**
  * JPA entity representing a single stage execution record in the {@code stage_runs} table.
  *
- * <p>Each row corresponds to one stage within a pipeline run. Records are created with
- * {@code status=RUNNING} before the stage begins and updated with the final status
- * and {@code end_time} once all jobs in the stage have completed.
+ * <p>Each row corresponds to one stage within a pipeline run. Records are created as
+ * {@code PENDING} before execution begins, transitioned to {@code RUNNING} when the
+ * stage starts, and updated with the final status and {@code end_time} once all jobs
+ * in the stage have completed.
  *
  * <p>The lifecycle of a {@code StageRunEntity} follows this pattern:
  * <ol>
- *   <li>INSERT with {@code status=RUNNING}, {@code start_time=now}, {@code end_time=null}</li>
+ *   <li>INSERT with {@code status=PENDING}, {@code start_time=now}, {@code end_time=null}
+ *       — row is pre-created so the UI can render the full plan immediately</li>
+ *   <li>UPDATE to {@code status=RUNNING} when the stage begins executing</li>
  *   <li>Each job in the stage executes sequentially</li>
  *   <li>UPDATE with {@code status=SUCCESS|FAILED}, {@code end_time=now}</li>
  * </ol>
  *
- * <p>A stage is marked {@code FAILED} if any of its jobs failed or were skipped
- * due to a prior failure.
+ * <p>A stage is marked {@code FAILED} if any of its jobs failed or were skipped due to
+ * a prior failure. Stages that are entirely skipped (because an earlier stage already
+ * failed) transition directly from {@code PENDING} to {@code FAILED}, bypassing the
+ * {@code RUNNING} state.
  *
  * @see PipelineRunEntity
  * @see JobRunEntity
@@ -72,15 +82,17 @@ public class StageRunEntity {
    *
    * <p>Valid values mirror the {@code execution_status} PostgreSQL ENUM:
    * <ul>
-   *   <li>{@code "RUNNING"} — stage is currently executing</li>
-   *   <li>{@code "SUCCESS"} — all jobs in the stage completed successfully</li>
-   *   <li>{@code "FAILED"}  — one or more jobs failed or were skipped</li>
+   *   <li>{@link ExecutionStatus#PENDING}  — row created, execution has not started yet</li>
+   *   <li>{@link ExecutionStatus#RUNNING}  — stage is currently executing</li>
+   *   <li>{@link ExecutionStatus#SUCCESS}  — all jobs in the stage completed successfully</li>
+   *   <li>{@link ExecutionStatus#FAILED}   — one or more jobs failed, were skipped, or
+   *       the entire stage was skipped due to a prior stage failure</li>
    * </ul>
-   *
-   * @see edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus
    */
-  @Column(name = "status", nullable = false)
-  private String status;
+  @Enumerated(EnumType.STRING)
+  @JdbcType(PostgreSQLEnumJdbcType.class)
+  @Column(name = "status", nullable = false, columnDefinition = "execution_status")
+  private ExecutionStatus status;
 
   /**
    * Timestamp when this stage started executing.

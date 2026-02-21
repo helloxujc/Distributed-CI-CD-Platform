@@ -1,7 +1,10 @@
 package edu.northeastern.cs7580.cicd.executionservice.entity;
 
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -11,24 +14,29 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 /**
  * JPA entity representing a single job execution record in the {@code job_runs} table.
  *
- * <p>Each row corresponds to one job within a stage run. Records are created with
- * {@code status=running} before the job executes and updated with the final status
- * and {@code end_time} once execution completes (or is skipped).
+ * <p>Each row corresponds to one job within a stage run. Records are created as
+ * {@code PENDING} before execution begins, transitioned to {@code RUNNING} when the
+ * job starts, and updated with the final status and {@code end_time} once execution
+ * completes.
  *
  * <p>The lifecycle of a {@code JobRunEntity} follows this pattern:
  * <ol>
- *   <li>INSERT with {@code status=RUNNING}, {@code start_time=now}, {@code end_time=null}</li>
+ *   <li>INSERT with {@code status=PENDING}, {@code start_time=now}, {@code end_time=null}
+ *       — row is pre-created so the UI can render the full plan immediately</li>
+ *   <li>UPDATE to {@code status=RUNNING} when the job begins executing</li>
  *   <li>Job executes inside a Docker container</li>
  *   <li>UPDATE with {@code status=SUCCESS|FAILED}, {@code end_time=now}</li>
  * </ol>
  *
- * <p>Jobs that are skipped due to a prior failure are also recorded with
- * {@code status=FAILED} so the Report Service always has a complete picture
- * of every job in the run.
+ * <p>Jobs that are skipped due to a prior failure transition directly from
+ * {@code PENDING} to {@code FAILED}, bypassing the {@code RUNNING} state, so the
+ * Report Service always has a complete picture of every job in the run.
  *
  * @see StageRunEntity
  */
@@ -69,16 +77,17 @@ public class JobRunEntity {
    *
    * <p>Valid values mirror the {@code execution_status} PostgreSQL ENUM:
    * <ul>
-   *   <li>{@code "RUNNING"} — job is currently executing</li>
-   *   <li>{@code "SUCCESS"} — job completed with exit code 0</li>
-   *   <li>{@code "FAILED"}  — job exited with a non-zero code, threw an exception,
-   *       or was skipped due to a prior failure</li>
+   *   <li>{@link ExecutionStatus#PENDING}  — row created, execution has not started yet</li>
+   *   <li>{@link ExecutionStatus#RUNNING}  — job is currently executing</li>
+   *   <li>{@link ExecutionStatus#SUCCESS}  — job completed with exit code 0</li>
+   *   <li>{@link ExecutionStatus#FAILED}   — job exited with a non-zero code, threw an
+   *       exception, or was skipped due to a prior failure</li>
    * </ul>
-   *
-   * @see edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus
    */
-  @Column(name = "status", nullable = false)
-  private String status;
+  @Enumerated(EnumType.STRING)
+  @JdbcType(PostgreSQLEnumJdbcType.class)
+  @Column(name = "status", nullable = false, columnDefinition = "execution_status")
+  private ExecutionStatus status;
 
   /**
    * Timestamp when this job started executing.
