@@ -14,6 +14,7 @@ import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
 import edu.northeastern.cs7580.cicd.executionservice.entity.PipelineRunEntity;
 import edu.northeastern.cs7580.cicd.executionservice.executor.DockerExecutor;
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
@@ -21,6 +22,7 @@ import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,10 +49,18 @@ class ExecutionServiceTest {
 
   private static final Path WORKSPACE = Path.of("tmp-workspace");
   private static final String PIPELINE_NAME = "test-pipeline";
+  private static final String STAGE_NAME = "stage";
+  private static final Long PIPELINE_ID = 1L;
+  private static final Long PIPELINE_RUN_ID = 10L;
+  private static final Long STAGE_RUN_ID = 100L;
+  private static final Long JOB_RUN_ID = 1000L;
 
-  @Mock private DockerExecutor dockerExecutor;
-  @Mock private WorkspaceService workspaceService;
-  @Mock private ExecutionPersistenceService persistenceService;
+  @Mock
+  private DockerExecutor dockerExecutor;
+  @Mock
+  private WorkspaceService workspaceService;
+  @Mock
+  private ExecutionPersistenceService persistenceService;
 
   private ExecutionService executionService;
 
@@ -58,12 +68,9 @@ class ExecutionServiceTest {
   void setUp() {
     executionService = new ExecutionService(dockerExecutor, workspaceService, persistenceService);
 
-    // default stubs for persistence — override per test if needed
-    when(persistenceService.upsertPipeline(anyString(), any())).thenReturn(1L);
+    when(persistenceService.upsertPipeline(anyString(), any())).thenReturn(PIPELINE_ID);
     when(persistenceService.createPipelineRun(any(), any())).thenReturn(
-        PipelineRunEntity.builder().id(10L).runNo(1).build());
-    when(persistenceService.createStageRun(any(), any())).thenReturn(100L);
-    when(persistenceService.createJobRun(any(), any())).thenReturn(1000L);
+        PipelineRunEntity.builder().id(PIPELINE_RUN_ID).runNo(1).build());
   }
 
   // ── success scenarios ──────────────────────────────────────────────────────
@@ -77,6 +84,7 @@ class ExecutionServiceTest {
     Job job2 = job("test");
     Job job3 = job("deploy");
     ExecutionPlan plan = planWithJobs(job1, job2, job3);
+    stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
 
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
     when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(completed("test"));
@@ -88,7 +96,6 @@ class ExecutionServiceTest {
     assertThat(result.getFailedJobName()).isNull();
     assertThat(result.getJobResults()).hasSize(3);
     assertThat(result.getJobResults()).allMatch(r -> r.getStatus() == JobStatus.COMPLETED);
-
     verify(dockerExecutor, times(3)).executeJob(any(Job.class), eq(WORKSPACE));
     verify(workspaceService).cleanupWorkspace(WORKSPACE);
   }
@@ -98,9 +105,10 @@ class ExecutionServiceTest {
     GitMetadata meta = defaultMeta();
     when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
     when(persistenceService.createPipelineRun(any(), any())).thenReturn(
-        PipelineRunEntity.builder().id(10L).runNo(5).build());
+        PipelineRunEntity.builder().id(PIPELINE_RUN_ID).runNo(5).build());
 
     ExecutionPlan plan = planWithJobs(job("build"));
+    stubIdMap(plan, STAGE_NAME, "build");
     when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("build"));
 
     ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
@@ -115,6 +123,7 @@ class ExecutionServiceTest {
     when(persistenceService.createPipelineRun(any(), any())).thenReturn(null);
 
     ExecutionPlan plan = planWithJobs(job("build"));
+    when(persistenceService.preCreateStagesAndJobs(eq(null), any())).thenReturn(Map.of());
     when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("build"));
 
     ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
@@ -129,6 +138,7 @@ class ExecutionServiceTest {
 
     Job job1 = job("build");
     ExecutionPlan plan = planWithJobs(job1);
+    stubIdMap(plan, STAGE_NAME, "build");
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
 
     ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
@@ -149,7 +159,7 @@ class ExecutionServiceTest {
     Job job2 = job("test");
     Job job3 = job("deploy");
     ExecutionPlan plan = planWithJobs(job1, job2, job3);
-
+    stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(failed("build"));
 
     ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
@@ -159,7 +169,6 @@ class ExecutionServiceTest {
     assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.FAILED);
     assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.SKIPPED);
     assertThat(result.getJobResults().get(2).getStatus()).isEqualTo(JobStatus.SKIPPED);
-
     verify(dockerExecutor, times(1)).executeJob(any(), any());
     verify(dockerExecutor, never()).executeJob(job2, WORKSPACE);
     verify(dockerExecutor, never()).executeJob(job3, WORKSPACE);
@@ -175,7 +184,7 @@ class ExecutionServiceTest {
     Job job2 = job("test");
     Job job3 = job("deploy");
     ExecutionPlan plan = planWithJobs(job1, job2, job3);
-
+    stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
     when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(failed("test"));
 
@@ -186,7 +195,6 @@ class ExecutionServiceTest {
     assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.COMPLETED);
     assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.FAILED);
     assertThat(result.getJobResults().get(2).getStatus()).isEqualTo(JobStatus.SKIPPED);
-
     verify(dockerExecutor, times(2)).executeJob(any(), any());
     verify(workspaceService).cleanupWorkspace(WORKSPACE);
   }
@@ -200,7 +208,7 @@ class ExecutionServiceTest {
     Job job2 = job("test");
     Job job3 = job("deploy");
     ExecutionPlan plan = planWithJobs(job1, job2, job3);
-
+    stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
     when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(completed("test"));
     when(dockerExecutor.executeJob(job3, WORKSPACE)).thenReturn(failed("deploy"));
@@ -222,7 +230,7 @@ class ExecutionServiceTest {
     Job job1 = job("build");
     Job job2 = job("test");
     ExecutionPlan plan = planWithJobs(job1, job2);
-
+    stubIdMap(plan, STAGE_NAME, "build", "test");
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(failed("build"));
 
     ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
@@ -243,14 +251,13 @@ class ExecutionServiceTest {
 
     Job job1 = job("build");
     ExecutionPlan plan = planWithJobs(job1);
-    when(dockerExecutor.executeJob(job1, WORKSPACE))
-        .thenThrow(new RuntimeException("boom"));
+    stubIdMap(plan, STAGE_NAME, "build");
+    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenThrow(new RuntimeException("boom"));
 
     ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
 
     assertThat(result.isSuccess()).isFalse();
     assertThat(result.getFailedJobName()).isEqualTo("build");
-
     JobResult first = result.getJobResults().get(0);
     assertThat(first.getStatus()).isEqualTo(JobStatus.FAILED);
     assertThat(first.getExitCode()).isEqualTo(1);
@@ -266,16 +273,14 @@ class ExecutionServiceTest {
     Job job2 = job("test");
     Job job3 = job("deploy");
     ExecutionPlan plan = planWithJobs(job1, job2, job3);
-
-    when(dockerExecutor.executeJob(job1, WORKSPACE))
-        .thenThrow(new RuntimeException("boom"));
+    stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
+    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenThrow(new RuntimeException("boom"));
 
     ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
 
     assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.FAILED);
     assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.SKIPPED);
     assertThat(result.getJobResults().get(2).getStatus()).isEqualTo(JobStatus.SKIPPED);
-
     verify(dockerExecutor, times(1)).executeJob(any(), any());
     verify(workspaceService).cleanupWorkspace(WORKSPACE);
   }
@@ -289,8 +294,8 @@ class ExecutionServiceTest {
 
     Job job1 = job("build");
     ExecutionPlan plan = planWithJobs(job1);
-    when(dockerExecutor.executeJob(job1, WORKSPACE))
-        .thenThrow(new RuntimeException("boom"));
+    stubIdMap(plan, STAGE_NAME, "build");
+    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenThrow(new RuntimeException("boom"));
 
     executionService.executeSequential(plan, meta, PIPELINE_NAME);
 
@@ -309,6 +314,8 @@ class ExecutionServiceTest {
     Job job3 = job("deploy");
     Job job4 = job("notify");
     ExecutionPlan plan = planWithTwoStages(List.of(job1, job2), List.of(job3, job4));
+    stubIdMapTwoStages(plan, "stage1", List.of("build", "test"),
+        "stage2", List.of("deploy", "notify"));
 
     when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("job"));
 
@@ -317,6 +324,26 @@ class ExecutionServiceTest {
     assertThat(result.isSuccess()).isTrue();
     assertThat(result.getJobResults()).hasSize(4);
     verify(dockerExecutor, times(4)).executeJob(any(), any());
+  }
+
+  @Test
+  void executeSequential_secondStageSkipped_whenFirstStageFails() {
+    GitMetadata meta = defaultMeta();
+    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+
+    Job job1 = job("build");
+    Job job2 = job("deploy");
+    ExecutionPlan plan = planWithTwoStages(List.of(job1), List.of(job2));
+    stubIdMapTwoStages(plan, "stage1", List.of("build"), "stage2", List.of("deploy"));
+    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(failed("build"));
+
+    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+
+    assertThat(result.isSuccess()).isFalse();
+    assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.FAILED);
+    assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.SKIPPED);
+    // second stage was skipped — markStageRunning must NOT be called for it
+    verify(persistenceService, times(1)).markStageRunning(any());
   }
 
   // ── execution order ────────────────────────────────────────────────────────
@@ -330,7 +357,7 @@ class ExecutionServiceTest {
     Job job2 = job("test");
     Job job3 = job("deploy");
     ExecutionPlan plan = planWithJobs(job1, job2, job3);
-
+    stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
     when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("job"));
 
     executionService.executeSequential(plan, meta, PIPELINE_NAME);
@@ -350,18 +377,21 @@ class ExecutionServiceTest {
 
     Job job1 = job("build");
     ExecutionPlan plan = planWithJobs(job1);
+    stubIdMap(plan, STAGE_NAME, "build");
     when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("build"));
 
     executionService.executeSequential(plan, meta, PIPELINE_NAME);
 
     var order = inOrder(persistenceService);
     order.verify(persistenceService).upsertPipeline(eq(PIPELINE_NAME), eq(meta));
-    order.verify(persistenceService).createPipelineRun(eq(1L), eq(meta));
-    order.verify(persistenceService).createStageRun(eq(10L), anyString());
-    order.verify(persistenceService).createJobRun(eq(100L), eq("build"));
-    order.verify(persistenceService).updateJobRun(eq(1000L), anyString());
-    order.verify(persistenceService).updateStageRun(eq(100L), anyString());
-    order.verify(persistenceService).updatePipelineRun(eq(10L), anyString());
+    order.verify(persistenceService).createPipelineRun(eq(PIPELINE_ID), eq(meta));
+    order.verify(persistenceService).preCreateStagesAndJobs(eq(PIPELINE_RUN_ID), eq(plan));
+    order.verify(persistenceService).markStageRunning(eq(STAGE_RUN_ID));
+    order.verify(persistenceService).markJobRunning(eq(JOB_RUN_ID));
+    order.verify(persistenceService).updateJobRun(eq(JOB_RUN_ID), any(ExecutionStatus.class));
+    order.verify(persistenceService).updateStageRun(eq(STAGE_RUN_ID), any(ExecutionStatus.class));
+    order.verify(persistenceService)
+        .updatePipelineRun(eq(PIPELINE_RUN_ID), any(ExecutionStatus.class));
   }
 
   // ── helpers ────────────────────────────────────────────────────────────────
@@ -374,9 +404,47 @@ class ExecutionServiceTest {
         .build();
   }
 
+  /**
+   * Stubs {@code preCreateStagesAndJobs} for a single-stage plan.
+   * Stage id = {@value #STAGE_RUN_ID}, job ids start at {@value #JOB_RUN_ID} and increment.
+   */
+  private void stubIdMap(ExecutionPlan plan, String stageName, String... jobNames) {
+    Map<String, Long> stageEntry = new LinkedHashMap<>();
+    stageEntry.put("__stageRunId__", STAGE_RUN_ID);
+    long jobId = JOB_RUN_ID;
+    for (String name : jobNames) {
+      stageEntry.put(name, jobId++);
+    }
+    when(persistenceService.preCreateStagesAndJobs(eq(PIPELINE_RUN_ID), eq(plan)))
+        .thenReturn(Map.of(stageName, stageEntry));
+  }
+
+  /**
+   * Stubs {@code preCreateStagesAndJobs} for a two-stage plan.
+   */
+  private void stubIdMapTwoStages(ExecutionPlan plan,
+                                  String stage1, List<String> jobs1,
+                                  String stage2, List<String> jobs2) {
+    Map<String, Long> entry1 = new LinkedHashMap<>();
+    entry1.put("__stageRunId__", STAGE_RUN_ID);
+    long id = JOB_RUN_ID;
+    for (String j : jobs1) {
+      entry1.put(j, id++);
+    }
+
+    Map<String, Long> entry2 = new LinkedHashMap<>();
+    entry2.put("__stageRunId__", STAGE_RUN_ID + 1);
+    for (String j : jobs2) {
+      entry2.put(j, id++);
+    }
+
+    when(persistenceService.preCreateStagesAndJobs(eq(PIPELINE_RUN_ID), eq(plan)))
+        .thenReturn(Map.of(stage1, entry1, stage2, entry2));
+  }
+
   private ExecutionPlan planWithJobs(Job... jobs) {
     StageExecution stage = StageExecution.builder()
-        .stageName("stage")
+        .stageName(STAGE_NAME)
         .jobs(List.of(jobs))
         .build();
     return ExecutionPlan.builder()

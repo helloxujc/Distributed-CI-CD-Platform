@@ -2,6 +2,7 @@ package edu.northeastern.cs7580.cicd.executionservice.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +16,7 @@ class StageRunEntityTest {
         .id(1L)
         .pipelineRunId(10L)
         .stageName("build")
-        .status("RUNNING")
+        .status(ExecutionStatus.RUNNING)
         .startTime(now)
         .endTime(null)
         .createdAt(now)
@@ -25,7 +26,7 @@ class StageRunEntityTest {
     assertThat(entity.getId()).isEqualTo(1L);
     assertThat(entity.getPipelineRunId()).isEqualTo(10L);
     assertThat(entity.getStageName()).isEqualTo("build");
-    assertThat(entity.getStatus()).isEqualTo("RUNNING");
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
     assertThat(entity.getStartTime()).isEqualTo(now);
     assertThat(entity.getEndTime()).isNull();
     assertThat(entity.getCreatedAt()).isEqualTo(now);
@@ -49,10 +50,10 @@ class StageRunEntityTest {
     StageRunEntity entity = buildRunningEntity();
     OffsetDateTime endTime = OffsetDateTime.now();
 
-    entity.setStatus("SUCCESS");
+    entity.setStatus(ExecutionStatus.SUCCESS);
     entity.setEndTime(endTime);
 
-    assertThat(entity.getStatus()).isEqualTo("SUCCESS");
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.SUCCESS);
     assertThat(entity.getEndTime()).isEqualTo(endTime);
   }
 
@@ -60,10 +61,10 @@ class StageRunEntityTest {
   void setter_shouldUpdateStatusToFailed() {
     StageRunEntity entity = buildRunningEntity();
 
-    entity.setStatus("FAILED");
+    entity.setStatus(ExecutionStatus.FAILED);
     entity.setEndTime(OffsetDateTime.now());
 
-    assertThat(entity.getStatus()).isEqualTo("FAILED");
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.FAILED);
     assertThat(entity.getEndTime()).isNotNull();
   }
 
@@ -80,12 +81,12 @@ class StageRunEntityTest {
 
     StageRunEntity entity1 = StageRunEntity.builder()
         .id(1L).pipelineRunId(10L).stageName("build")
-        .status("SUCCESS").startTime(now).createdAt(now).updatedAt(now)
+        .status(ExecutionStatus.SUCCESS).startTime(now).createdAt(now).updatedAt(now)
         .build();
 
     StageRunEntity entity2 = StageRunEntity.builder()
         .id(1L).pipelineRunId(10L).stageName("build")
-        .status("SUCCESS").startTime(now).createdAt(now).updatedAt(now)
+        .status(ExecutionStatus.SUCCESS).startTime(now).createdAt(now).updatedAt(now)
         .build();
 
     assertThat(entity1).isEqualTo(entity2);
@@ -98,12 +99,12 @@ class StageRunEntityTest {
 
     StageRunEntity entity1 = StageRunEntity.builder()
         .id(1L).pipelineRunId(10L).stageName("build")
-        .status("SUCCESS").startTime(now).createdAt(now).updatedAt(now)
+        .status(ExecutionStatus.SUCCESS).startTime(now).createdAt(now).updatedAt(now)
         .build();
 
     StageRunEntity entity2 = StageRunEntity.builder()
         .id(1L).pipelineRunId(10L).stageName("test")
-        .status("SUCCESS").startTime(now).createdAt(now).updatedAt(now)
+        .status(ExecutionStatus.SUCCESS).startTime(now).createdAt(now).updatedAt(now)
         .build();
 
     assertThat(entity1).isNotEqualTo(entity2);
@@ -127,7 +128,7 @@ class StageRunEntityTest {
         .id(1L)
         .pipelineRunId(10L)
         .stageName("build")
-        .status("RUNNING")
+        .status(ExecutionStatus.RUNNING)
         .startTime(now)
         .createdAt(now)
         .updatedAt(now)

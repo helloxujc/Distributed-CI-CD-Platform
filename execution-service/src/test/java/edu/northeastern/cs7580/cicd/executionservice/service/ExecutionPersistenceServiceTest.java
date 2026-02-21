@@ -2,6 +2,7 @@ package edu.northeastern.cs7580.cicd.executionservice.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -16,7 +17,12 @@ import edu.northeastern.cs7580.cicd.executionservice.repository.JobRunRepository
 import edu.northeastern.cs7580.cicd.executionservice.repository.PipelineRepository;
 import edu.northeastern.cs7580.cicd.executionservice.repository.PipelineRunRepository;
 import edu.northeastern.cs7580.cicd.executionservice.repository.StageRunRepository;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
+import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,7 +39,6 @@ class ExecutionPersistenceServiceTest {
   @Mock private JobRunRepository jobRunRepo;
 
   private ExecutionPersistenceService service;
-
   private GitMetadata git;
 
   @BeforeEach
@@ -90,7 +95,7 @@ class ExecutionPersistenceServiceTest {
   @Test
   void createPipelineRun_shouldSaveAndReturnEntity() {
     PipelineRunEntity saved = PipelineRunEntity.builder()
-        .id(1L).pipelineId(10L).runNo(1).status(ExecutionStatus.RUNNING.name())
+        .id(1L).pipelineId(10L).runNo(1).status(ExecutionStatus.RUNNING)
         .gitBranch("main").gitHash("a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2")
         .startTime(OffsetDateTime.now()).createdAt(OffsetDateTime.now())
         .updatedAt(OffsetDateTime.now()).build();
@@ -101,7 +106,7 @@ class ExecutionPersistenceServiceTest {
     assertThat(result).isNotNull();
     assertThat(result.getId()).isEqualTo(1L);
     assertThat(result.getRunNo()).isEqualTo(1);
-    assertThat(result.getStatus()).isEqualTo(ExecutionStatus.RUNNING.name());
+    assertThat(result.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
     verify(pipelineRunRepo).save(any(PipelineRunEntity.class));
   }
 
@@ -127,23 +132,23 @@ class ExecutionPersistenceServiceTest {
   @Test
   void updatePipelineRun_shouldUpdateStatusAndEndTime() {
     PipelineRunEntity entity = PipelineRunEntity.builder()
-        .id(1L).pipelineId(10L).status(ExecutionStatus.RUNNING.name())
+        .id(1L).pipelineId(10L).status(ExecutionStatus.RUNNING)
         .gitBranch("main").gitHash("a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2")
         .startTime(OffsetDateTime.now()).createdAt(OffsetDateTime.now())
         .updatedAt(OffsetDateTime.now()).build();
     when(pipelineRunRepo.findById(1L)).thenReturn(Optional.of(entity));
     when(pipelineRunRepo.save(any())).thenReturn(entity);
 
-    service.updatePipelineRun(1L, ExecutionStatus.SUCCESS.name());
+    service.updatePipelineRun(1L, ExecutionStatus.SUCCESS);
 
-    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.SUCCESS.name());
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.SUCCESS);
     assertThat(entity.getEndTime()).isNotNull();
     verify(pipelineRunRepo).save(entity);
   }
 
   @Test
   void updatePipelineRun_shouldBeNoOp_whenRunIdIsNull() {
-    service.updatePipelineRun(null, ExecutionStatus.SUCCESS.name());
+    service.updatePipelineRun(null, ExecutionStatus.SUCCESS);
 
     verify(pipelineRunRepo, never()).findById(any());
   }
@@ -152,41 +157,86 @@ class ExecutionPersistenceServiceTest {
   void updatePipelineRun_shouldNotThrow_whenDbThrows() {
     when(pipelineRunRepo.findById(1L)).thenThrow(new RuntimeException("DB down"));
 
-    service.updatePipelineRun(1L, ExecutionStatus.SUCCESS.name());
+    service.updatePipelineRun(1L, ExecutionStatus.SUCCESS);
     // no exception — fail-open
   }
 
-  // ── createStageRun ──────────────────────────────────────────────────────────
+  // ── preCreateStagesAndJobs ──────────────────────────────────────────────────
 
   @Test
-  void createStageRun_shouldSaveAndReturnId() {
-    StageRunEntity saved = StageRunEntity.builder()
+  void preCreateStagesAndJobs_shouldReturnPopulatedIdMap() {
+    ExecutionPlan plan = buildPlan();
+
+    StageRunEntity savedStage = StageRunEntity.builder()
         .id(5L).pipelineRunId(1L).stageName("build")
-        .status(ExecutionStatus.RUNNING.name()).startTime(OffsetDateTime.now())
+        .status(ExecutionStatus.PENDING).startTime(OffsetDateTime.now())
         .createdAt(OffsetDateTime.now()).updatedAt(OffsetDateTime.now()).build();
-    when(stageRunRepo.save(any())).thenReturn(saved);
+    JobRunEntity savedJob = JobRunEntity.builder()
+        .id(20L).stageRunId(5L).jobName("compile")
+        .status(ExecutionStatus.PENDING).startTime(OffsetDateTime.now())
+        .createdAt(OffsetDateTime.now()).updatedAt(OffsetDateTime.now()).build();
 
-    Long result = service.createStageRun(1L, "build");
+    when(stageRunRepo.save(any())).thenReturn(savedStage);
+    when(jobRunRepo.save(any())).thenReturn(savedJob);
 
-    assertThat(result).isEqualTo(5L);
+    Map<String, Map<String, Long>> result = service.preCreateStagesAndJobs(1L, plan);
+
+    assertThat(result).containsKey("build");
+    assertThat(result.get("build").get("__stageRunId__")).isEqualTo(5L);
+    assertThat(result.get("build").get("compile")).isEqualTo(20L);
     verify(stageRunRepo).save(any(StageRunEntity.class));
+    verify(jobRunRepo).save(any(JobRunEntity.class));
   }
 
   @Test
-  void createStageRun_shouldReturnNull_whenPipelineRunIdIsNull() {
-    Long result = service.createStageRun(null, "build");
+  void preCreateStagesAndJobs_shouldReturnEmptyMap_whenPipelineRunIdIsNull() {
+    Map<String, Map<String, Long>> result = service.preCreateStagesAndJobs(null, buildPlan());
 
-    assertThat(result).isNull();
+    assertThat(result).isEmpty();
     verify(stageRunRepo, never()).save(any());
+    verify(jobRunRepo, never()).save(any());
   }
 
   @Test
-  void createStageRun_shouldReturnNull_whenDbThrows() {
+  void preCreateStagesAndJobs_shouldReturnEmptyMap_whenDbThrows() {
     when(stageRunRepo.save(any())).thenThrow(new RuntimeException("DB down"));
 
-    Long result = service.createStageRun(1L, "build");
+    Map<String, Map<String, Long>> result = service.preCreateStagesAndJobs(1L, buildPlan());
 
-    assertThat(result).isNull();
+    assertThat(result).isEmpty();
+    // no exception — fail-open
+  }
+
+  // ── markStageRunning ────────────────────────────────────────────────────────
+
+  @Test
+  void markStageRunning_shouldUpdateStatusToRunning() {
+    StageRunEntity entity = StageRunEntity.builder()
+        .id(5L).pipelineRunId(1L).stageName("build")
+        .status(ExecutionStatus.PENDING).startTime(OffsetDateTime.now())
+        .createdAt(OffsetDateTime.now()).updatedAt(OffsetDateTime.now()).build();
+    when(stageRunRepo.findById(5L)).thenReturn(Optional.of(entity));
+    when(stageRunRepo.save(any())).thenReturn(entity);
+
+    service.markStageRunning(5L);
+
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
+    verify(stageRunRepo).save(entity);
+  }
+
+  @Test
+  void markStageRunning_shouldBeNoOp_whenStageRunIdIsNull() {
+    service.markStageRunning(null);
+
+    verify(stageRunRepo, never()).findById(any());
+  }
+
+  @Test
+  void markStageRunning_shouldNotThrow_whenDbThrows() {
+    when(stageRunRepo.findById(5L)).thenThrow(new RuntimeException("DB down"));
+
+    service.markStageRunning(5L);
+    // no exception — fail-open
   }
 
   // ── updateStageRun ──────────────────────────────────────────────────────────
@@ -195,55 +245,63 @@ class ExecutionPersistenceServiceTest {
   void updateStageRun_shouldUpdateStatusAndEndTime() {
     StageRunEntity entity = StageRunEntity.builder()
         .id(5L).pipelineRunId(1L).stageName("build")
-        .status(ExecutionStatus.RUNNING.name()).startTime(OffsetDateTime.now())
+        .status(ExecutionStatus.RUNNING).startTime(OffsetDateTime.now())
         .createdAt(OffsetDateTime.now()).updatedAt(OffsetDateTime.now()).build();
     when(stageRunRepo.findById(5L)).thenReturn(Optional.of(entity));
     when(stageRunRepo.save(any())).thenReturn(entity);
 
-    service.updateStageRun(5L, ExecutionStatus.SUCCESS.name());
+    service.updateStageRun(5L, ExecutionStatus.SUCCESS);
 
-    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.SUCCESS.name());
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.SUCCESS);
     assertThat(entity.getEndTime()).isNotNull();
+    verify(stageRunRepo).save(entity);
   }
 
   @Test
   void updateStageRun_shouldBeNoOp_whenStageRunIdIsNull() {
-    service.updateStageRun(null, ExecutionStatus.SUCCESS.name());
+    service.updateStageRun(null, ExecutionStatus.SUCCESS);
 
     verify(stageRunRepo, never()).findById(any());
   }
 
-  // ── createJobRun ────────────────────────────────────────────────────────────
+  @Test
+  void updateStageRun_shouldNotThrow_whenDbThrows() {
+    when(stageRunRepo.findById(5L)).thenThrow(new RuntimeException("DB down"));
+
+    service.updateStageRun(5L, ExecutionStatus.FAILED);
+    // no exception — fail-open
+  }
+
+  // ── markJobRunning ──────────────────────────────────────────────────────────
 
   @Test
-  void createJobRun_shouldSaveAndReturnId() {
-    JobRunEntity saved = JobRunEntity.builder()
+  void markJobRunning_shouldUpdateStatusToRunning() {
+    JobRunEntity entity = JobRunEntity.builder()
         .id(20L).stageRunId(5L).jobName("compile")
-        .status(ExecutionStatus.RUNNING.name()).startTime(OffsetDateTime.now())
+        .status(ExecutionStatus.PENDING).startTime(OffsetDateTime.now())
         .createdAt(OffsetDateTime.now()).updatedAt(OffsetDateTime.now()).build();
-    when(jobRunRepo.save(any())).thenReturn(saved);
+    when(jobRunRepo.findById(20L)).thenReturn(Optional.of(entity));
+    when(jobRunRepo.save(any())).thenReturn(entity);
 
-    Long result = service.createJobRun(5L, "compile");
+    service.markJobRunning(20L);
 
-    assertThat(result).isEqualTo(20L);
-    verify(jobRunRepo).save(any(JobRunEntity.class));
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
+    verify(jobRunRepo).save(entity);
   }
 
   @Test
-  void createJobRun_shouldReturnNull_whenStageRunIdIsNull() {
-    Long result = service.createJobRun(null, "compile");
+  void markJobRunning_shouldBeNoOp_whenJobRunIdIsNull() {
+    service.markJobRunning(null);
 
-    assertThat(result).isNull();
-    verify(jobRunRepo, never()).save(any());
+    verify(jobRunRepo, never()).findById(any());
   }
 
   @Test
-  void createJobRun_shouldReturnNull_whenDbThrows() {
-    when(jobRunRepo.save(any())).thenThrow(new RuntimeException("DB down"));
+  void markJobRunning_shouldNotThrow_whenDbThrows() {
+    when(jobRunRepo.findById(20L)).thenThrow(new RuntimeException("DB down"));
 
-    Long result = service.createJobRun(5L, "compile");
-
-    assertThat(result).isNull();
+    service.markJobRunning(20L);
+    // no exception — fail-open
   }
 
   // ── updateJobRun ─────────────────────────────────────────────────────────────
@@ -252,20 +310,21 @@ class ExecutionPersistenceServiceTest {
   void updateJobRun_shouldUpdateStatusAndEndTime() {
     JobRunEntity entity = JobRunEntity.builder()
         .id(20L).stageRunId(5L).jobName("compile")
-        .status(ExecutionStatus.RUNNING.name()).startTime(OffsetDateTime.now())
+        .status(ExecutionStatus.RUNNING).startTime(OffsetDateTime.now())
         .createdAt(OffsetDateTime.now()).updatedAt(OffsetDateTime.now()).build();
     when(jobRunRepo.findById(20L)).thenReturn(Optional.of(entity));
     when(jobRunRepo.save(any())).thenReturn(entity);
 
-    service.updateJobRun(20L, ExecutionStatus.SUCCESS.name());
+    service.updateJobRun(20L, ExecutionStatus.SUCCESS);
 
-    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.SUCCESS.name());
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.SUCCESS);
     assertThat(entity.getEndTime()).isNotNull();
+    verify(jobRunRepo).save(entity);
   }
 
   @Test
   void updateJobRun_shouldBeNoOp_whenJobRunIdIsNull() {
-    service.updateJobRun(null, ExecutionStatus.SUCCESS.name());
+    service.updateJobRun(null, ExecutionStatus.SUCCESS);
 
     verify(jobRunRepo, never()).findById(any());
   }
@@ -274,7 +333,19 @@ class ExecutionPersistenceServiceTest {
   void updateJobRun_shouldNotThrow_whenDbThrows() {
     when(jobRunRepo.findById(20L)).thenThrow(new RuntimeException("DB down"));
 
-    service.updateJobRun(20L, ExecutionStatus.FAILED.name());
+    service.updateJobRun(20L, ExecutionStatus.FAILED);
     // no exception — fail-open
+  }
+
+  // ── helpers ──────────────────────────────────────────────────────────────────
+
+  /** Builds a minimal single-stage, single-job {@link ExecutionPlan} for testing. */
+  private ExecutionPlan buildPlan() {
+    Job job = Job.builder().name("compile").build();
+    StageExecution stage = StageExecution.builder()
+        .stageName("build")
+        .jobs(List.of(job))
+        .build();
+    return ExecutionPlan.builder().stages(List.of(stage)).build();
   }
 }

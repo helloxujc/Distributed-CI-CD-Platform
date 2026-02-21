@@ -2,6 +2,7 @@ package edu.northeastern.cs7580.cicd.executionservice.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +19,7 @@ class PipelineRunEntityTest {
         .id(1L)
         .pipelineId(10L)
         .runNo(3)
-        .status("RUNNING")
+        .status(ExecutionStatus.RUNNING)
         .gitBranch(GIT_BRANCH)
         .gitHash(GIT_HASH)
         .startTime(now)
@@ -30,7 +31,7 @@ class PipelineRunEntityTest {
     assertThat(entity.getId()).isEqualTo(1L);
     assertThat(entity.getPipelineId()).isEqualTo(10L);
     assertThat(entity.getRunNo()).isEqualTo(3);
-    assertThat(entity.getStatus()).isEqualTo("RUNNING");
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
     assertThat(entity.getGitBranch()).isEqualTo(GIT_BRANCH);
     assertThat(entity.getGitHash()).isEqualTo(GIT_HASH);
     assertThat(entity.getStartTime()).isEqualTo(now);
@@ -58,10 +59,10 @@ class PipelineRunEntityTest {
     PipelineRunEntity entity = buildRunningEntity();
     OffsetDateTime endTime = OffsetDateTime.now();
 
-    entity.setStatus("SUCCESS");
+    entity.setStatus(ExecutionStatus.SUCCESS);
     entity.setEndTime(endTime);
 
-    assertThat(entity.getStatus()).isEqualTo("SUCCESS");
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.SUCCESS);
     assertThat(entity.getEndTime()).isEqualTo(endTime);
   }
 
@@ -69,10 +70,10 @@ class PipelineRunEntityTest {
   void setter_shouldUpdateStatusToFailed() {
     PipelineRunEntity entity = buildRunningEntity();
 
-    entity.setStatus("FAILED");
+    entity.setStatus(ExecutionStatus.FAILED);
     entity.setEndTime(OffsetDateTime.now());
 
-    assertThat(entity.getStatus()).isEqualTo("FAILED");
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.FAILED);
     assertThat(entity.getEndTime()).isNotNull();
   }
 
@@ -81,7 +82,7 @@ class PipelineRunEntityTest {
     // run_no is assigned by DB trigger — not set by application on INSERT
     PipelineRunEntity entity = PipelineRunEntity.builder()
         .pipelineId(1L)
-        .status("RUNNING")
+        .status(ExecutionStatus.RUNNING)
         .gitBranch(GIT_BRANCH)
         .gitHash(GIT_HASH)
         .startTime(OffsetDateTime.now())
@@ -97,13 +98,13 @@ class PipelineRunEntityTest {
     OffsetDateTime now = OffsetDateTime.now();
 
     PipelineRunEntity entity1 = PipelineRunEntity.builder()
-        .id(1L).pipelineId(10L).runNo(1).status("SUCCESS")
+        .id(1L).pipelineId(10L).runNo(1).status(ExecutionStatus.SUCCESS)
         .gitBranch(GIT_BRANCH).gitHash(GIT_HASH)
         .startTime(now).createdAt(now).updatedAt(now)
         .build();
 
     PipelineRunEntity entity2 = PipelineRunEntity.builder()
-        .id(1L).pipelineId(10L).runNo(1).status("SUCCESS")
+        .id(1L).pipelineId(10L).runNo(1).status(ExecutionStatus.SUCCESS)
         .gitBranch(GIT_BRANCH).gitHash(GIT_HASH)
         .startTime(now).createdAt(now).updatedAt(now)
         .build();
@@ -117,13 +118,13 @@ class PipelineRunEntityTest {
     OffsetDateTime now = OffsetDateTime.now();
 
     PipelineRunEntity entity1 = PipelineRunEntity.builder()
-        .id(1L).pipelineId(10L).runNo(1).status("SUCCESS")
+        .id(1L).pipelineId(10L).runNo(1).status(ExecutionStatus.SUCCESS)
         .gitBranch(GIT_BRANCH).gitHash(GIT_HASH)
         .startTime(now).createdAt(now).updatedAt(now)
         .build();
 
     PipelineRunEntity entity2 = PipelineRunEntity.builder()
-        .id(1L).pipelineId(10L).runNo(2).status("SUCCESS")
+        .id(1L).pipelineId(10L).runNo(2).status(ExecutionStatus.SUCCESS)
         .gitBranch(GIT_BRANCH).gitHash(GIT_HASH)
         .startTime(now).createdAt(now).updatedAt(now)
         .build();
@@ -148,7 +149,7 @@ class PipelineRunEntityTest {
     return PipelineRunEntity.builder()
         .id(1L)
         .pipelineId(10L)
-        .status("RUNNING")
+        .status(ExecutionStatus.RUNNING)
         .gitBranch(GIT_BRANCH)
         .gitHash(GIT_HASH)
         .startTime(now)

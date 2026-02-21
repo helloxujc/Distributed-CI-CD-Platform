@@ -2,6 +2,7 @@ package edu.northeastern.cs7580.cicd.executionservice.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +16,7 @@ class JobRunEntityTest {
         .id(1L)
         .stageRunId(10L)
         .jobName("build")
-        .status("RUNNING")
+        .status(ExecutionStatus.RUNNING)
         .startTime(now)
         .endTime(null)
         .createdAt(now)
@@ -25,7 +26,7 @@ class JobRunEntityTest {
     assertThat(entity.getId()).isEqualTo(1L);
     assertThat(entity.getStageRunId()).isEqualTo(10L);
     assertThat(entity.getJobName()).isEqualTo("build");
-    assertThat(entity.getStatus()).isEqualTo("RUNNING");
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
     assertThat(entity.getStartTime()).isEqualTo(now);
     assertThat(entity.getEndTime()).isNull();
     assertThat(entity.getCreatedAt()).isEqualTo(now);
@@ -45,21 +46,21 @@ class JobRunEntityTest {
   }
 
   @Test
-  void setter_shouldUpdateStatus() {
+  void setter_shouldUpdateStatusToSuccess() {
     JobRunEntity entity = JobRunEntity.builder()
         .stageRunId(1L)
         .jobName("test")
-        .status("RUNNING")
+        .status(ExecutionStatus.RUNNING)
         .startTime(OffsetDateTime.now())
         .createdAt(OffsetDateTime.now())
         .updatedAt(OffsetDateTime.now())
         .build();
 
     OffsetDateTime endTime = OffsetDateTime.now();
-    entity.setStatus("SUCCESS");
+    entity.setStatus(ExecutionStatus.SUCCESS);
     entity.setEndTime(endTime);
 
-    assertThat(entity.getStatus()).isEqualTo("SUCCESS");
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.SUCCESS);
     assertThat(entity.getEndTime()).isEqualTo(endTime);
   }
 
@@ -68,16 +69,16 @@ class JobRunEntityTest {
     JobRunEntity entity = JobRunEntity.builder()
         .stageRunId(1L)
         .jobName("test")
-        .status("RUNNING")
+        .status(ExecutionStatus.RUNNING)
         .startTime(OffsetDateTime.now())
         .createdAt(OffsetDateTime.now())
         .updatedAt(OffsetDateTime.now())
         .build();
 
-    entity.setStatus("FAILED");
+    entity.setStatus(ExecutionStatus.FAILED);
     entity.setEndTime(OffsetDateTime.now());
 
-    assertThat(entity.getStatus()).isEqualTo("FAILED");
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.FAILED);
     assertThat(entity.getEndTime()).isNotNull();
   }
 
@@ -89,7 +90,7 @@ class JobRunEntityTest {
         .id(1L)
         .stageRunId(10L)
         .jobName("build")
-        .status("SUCCESS")
+        .status(ExecutionStatus.SUCCESS)
         .startTime(now)
         .createdAt(now)
         .updatedAt(now)
@@ -99,7 +100,7 @@ class JobRunEntityTest {
         .id(1L)
         .stageRunId(10L)
         .jobName("build")
-        .status("SUCCESS")
+        .status(ExecutionStatus.SUCCESS)
         .startTime(now)
         .createdAt(now)
         .updatedAt(now)
@@ -115,12 +116,12 @@ class JobRunEntityTest {
 
     JobRunEntity entity1 = JobRunEntity.builder()
         .id(1L).stageRunId(10L).jobName("build")
-        .status("SUCCESS").startTime(now).createdAt(now).updatedAt(now)
+        .status(ExecutionStatus.SUCCESS).startTime(now).createdAt(now).updatedAt(now)
         .build();
 
     JobRunEntity entity2 = JobRunEntity.builder()
         .id(1L).stageRunId(10L).jobName("test")
-        .status("SUCCESS").startTime(now).createdAt(now).updatedAt(now)
+        .status(ExecutionStatus.SUCCESS).startTime(now).createdAt(now).updatedAt(now)
         .build();
 
     assertThat(entity1).isNotEqualTo(entity2);
@@ -132,7 +133,7 @@ class JobRunEntityTest {
         .id(1L)
         .stageRunId(10L)
         .jobName("deploy")
-        .status("FAILED")
+        .status(ExecutionStatus.FAILED)
         .startTime(OffsetDateTime.now())
         .createdAt(OffsetDateTime.now())
         .updatedAt(OffsetDateTime.now())
