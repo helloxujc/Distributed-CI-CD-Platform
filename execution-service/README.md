@@ -1,10 +1,10 @@
 # Execution Service
 
-The Execution Service is the core orchestration component of the CI/CD pipeline system. It receives validated execution plans from the API Gateway, prepares Git workspaces, and executes pipeline jobs sequentially inside Docker containers with fail-fast behavior.
+The Execution Service is the core orchestration component of the CI/CD pipeline system. It receives execution requests from the API Gateway, clones Git workspaces, reads and validates pipeline configuration from the workspace, and executes pipeline jobs sequentially inside Docker containers with fail-fast behavior.
 
 ## Overview
 
-As part of the microservices architecture (Phase 2), the Execution Service decouples pipeline execution logic from the API layer, allowing independent scaling and deployment. The service manages the complete lifecycle of pipeline execution, from workspace preparation through job execution to result reporting.
+As part of the microservices architecture (Phase 2), the Execution Service decouples pipeline execution logic from the API layer, allowing independent scaling and deployment. The service manages the complete lifecycle of pipeline execution, from workspace preparation through job execution to result reporting and database persistence.
 
 ### Purpose
 
@@ -13,6 +13,7 @@ As part of the microservices architecture (Phase 2), the Execution Service decou
 - **Container Execution**: Isolated job execution in Docker containers
 - **Fail-Fast Behavior**: Immediate pipeline termination on job failure
 - **Result Tracking**: Comprehensive execution results with job-level details
+- **Persistence**: Full execution history stored in PostgreSQL at pipeline, stage, and job levels
 
 ## Architecture
 
@@ -20,27 +21,39 @@ As part of the microservices architecture (Phase 2), the Execution Service decou
 
 ```
 src/main/java/edu/northeastern/cs7580/cicd/executionservice/
-├── ExecutionServiceApplication.java    # Spring Boot entry point
+├── ExecutionServiceApplication.java    # Spring Boot entry point (@EnableAsync)
 ├── controller/
 │   └── ExecutionController.java        # REST API endpoints
 ├── service/
 │   ├── ExecutionService.java           # Pipeline orchestration
+│   ├── ExecutionPersistenceService.java # Database writes (fail-open)
 │   └── WorkspaceService.java           # Git workspace preparation
 ├── executor/
 │   └── DockerExecutor.java             # Docker container execution
 ├── model/
 │   ├── ExecutionResult.java            # Pipeline execution result
+│   ├── ExecutionStatus.java            # Shared DB/API status enumeration
 │   ├── JobResult.java                  # Job execution result
 │   └── JobStatus.java                  # Job status enumeration
 ├── dto/
 │   ├── PipelineExecutionRequest.java   # Execution request model
 │   ├── PipelineExecutionResponse.java  # Execution response model
 │   └── GitMetadata.java                # Git repository metadata
+├── entity/
+│   ├── PipelineEntity.java             # pipelines table
+│   ├── PipelineRunEntity.java          # pipeline_runs table
+│   ├── StageRunEntity.java             # stage_runs table
+│   └── JobRunEntity.java               # job_runs table
+├── repository/
+│   ├── PipelineRepository.java
+│   ├── PipelineRunRepository.java
+│   ├── StageRunRepository.java
+│   └── JobRunRepository.java
 ├── exception/
 │   ├── DockerException.java            # Docker operation errors
 │   └── WorkspaceException.java         # Workspace preparation errors
 └── config/
-    └── DockerClientConfiguration.java  # Docker client setup
+    └── DockerClientConfiguration.java  # Docker client Spring bean
 ```
 
 ### Execution Flow
@@ -48,13 +61,13 @@ src/main/java/edu/northeastern/cs7580/cicd/executionservice/
 The service implements a comprehensive execution pipeline:
 
 1. **Request Reception**: Receive execution request from API Gateway
-2. **Configuration Validation**: Write YAML to temp file and validate
-3. **Plan Generation**: Create execution plan with topologically sorted jobs
-4. **Workspace Preparation**: Clone Git repository and checkout commit
-5. **Sequential Execution**: Execute jobs one-by-one using Docker
+2. **Workspace Preparation**: Clone Git repository and checkout branch/commit
+3. **Plan Generation**: Read pipeline YAML from cloned workspace, validate, and create execution plan with topologically sorted jobs
+4. **Database Setup**: Upsert pipeline definition, open pipeline run as `RUNNING`, pre-create all stage/job rows as `PENDING`
+5. **Sequential Execution**: Execute jobs one-by-one using Docker, updating DB status transitions as each job progresses
 6. **Result Collection**: Aggregate job results into execution result
 7. **Workspace Cleanup**: Remove temporary workspace directory
-8. **Response**: Return execution response to API Gateway
+8. **Response**: Return execution response with run number to API Gateway
 
 ## API Endpoints
 
@@ -62,13 +75,13 @@ The service implements a comprehensive execution pipeline:
 
 **Endpoint**: `POST /api/v1/execution/execute`
 
-Executes a complete pipeline with workspace preparation and Docker-based job execution.
+Executes a complete pipeline by cloning the repository and running the specified pipeline file.
 
 **Request Body**:
 ```json
 {
   "pipelineName": "default",
-  "pipelineConfig": "pipeline:\n  name: default\n  stages:\n    - name: build\n      jobs:\n        - name: compile\n          image: maven:3.8\n          script:\n            - mvn clean install",
+  "pipelineFilePath": ".pipelines/default.yaml",
   "gitMetadata": {
     "repositoryUrl": "https://github.com/user/repo.git",
     "branch": "main",
@@ -104,7 +117,7 @@ Executes a complete pipeline with workspace preparation and Docker-based job exe
 {
   "executionId": "uuid-string",
   "pipelineName": "default",
-  "runNumber": 44,
+  "runNumber": 0,
   "status": "VALIDATION_FAILED",
   "message": "Pipeline validation failed: Circular dependency detected between jobs"
 }
@@ -114,13 +127,15 @@ Executes a complete pipeline with workspace preparation and Docker-based job exe
 
 ### ExecutionService
 
-Orchestrates sequential pipeline execution with fail-fast behavior.
+Orchestrates sequential pipeline execution with fail-fast behavior and delegates all database writes to `ExecutionPersistenceService`.
 
 **Responsibilities**:
-- Flatten jobs from all stages into topological order
+- Upsert pipeline definition and open a pipeline run record
+- Pre-create all stage/job rows as `PENDING` for immediate UI visibility
 - Execute jobs sequentially using DockerExecutor
 - Track job status (COMPLETED, FAILED, SKIPPED)
 - Mark remaining jobs as SKIPPED on failure
+- Update DB status for each stage and job as execution progresses
 - Aggregate results into ExecutionResult
 
 **Execution Rules**:
@@ -128,6 +143,17 @@ Orchestrates sequential pipeline execution with fail-fast behavior.
 - Each job waits for its dependencies to complete successfully
 - First job failure stops all remaining jobs
 - Skipped jobs receive SKIPPED status with informative message
+
+### ExecutionPersistenceService
+
+Handles all database writes for pipeline execution records using a **fail-open** strategy — a DB outage produces warning logs but never interrupts pipeline execution.
+
+**Responsibilities**:
+- Find or create pipeline definition row (`upsertPipeline`)
+- Insert pipeline run row with `status=RUNNING` (`createPipelineRun`)
+- Pre-create all stage and job rows as `PENDING` (`preCreateStagesAndJobs`)
+- Transition stage and job rows through `PENDING → RUNNING → SUCCESS|FAILED`
+- Close the pipeline run row with final status (`updatePipelineRun`)
 
 ### WorkspaceService
 
@@ -183,6 +209,7 @@ Executes individual jobs inside Docker containers.
 - `jobResults`: All job results in execution order
 - `success`: Overall pipeline success flag
 - `failedJobName`: Name of first failed job, or null
+- `runNumber`: Database-assigned run number for this pipeline execution
 
 **JobResult**: Individual job execution outcome
 - `jobName`: Job identifier
@@ -192,17 +219,34 @@ Executes individual jobs inside Docker containers.
 - `executionTime`: Wall-clock execution duration
 
 **JobStatus**: Job execution state enumeration
-- `PENDING`: Queued (future use)
-- `RUNNING`: Executing (future use)
+- `PENDING`: Queued (used for pre-created DB rows)
+- `RUNNING`: Executing (used for DB status transitions)
 - `COMPLETED`: Success (exit code 0)
 - `FAILED`: Failure (non-zero exit code)
 - `SKIPPED`: Not executed due to dependency failure
+
+**ExecutionStatus**: Shared status enum for DB entities and API responses
+- `PENDING`: Row created, execution not started (stages and jobs only)
+- `RUNNING`: Currently executing
+- `SUCCESS`: Completed successfully
+- `FAILED`: Failed or skipped due to prior failure
+- `VALIDATION_FAILED`: Invalid YAML configuration (API response only, never written to DB)
+
+### Database Entities
+
+**PipelineEntity** (`pipelines`): Pipeline definition, keyed by SHA-256 hash of repo URL + pipeline name. Rows are upserted at the start of each execution.
+
+**PipelineRunEntity** (`pipeline_runs`): One row per execution. `run_no` is assigned by a PostgreSQL trigger scoped per pipeline and read back via `@Generated` — no extra query needed.
+
+**StageRunEntity** (`stage_runs`): One row per stage per execution. Pre-created as `PENDING` before execution begins.
+
+**JobRunEntity** (`job_runs`): One row per job per execution. Pre-created as `PENDING`; transitions through `RUNNING` to `SUCCESS` or `FAILED`.
 
 ### Request/Response Models
 
 **PipelineExecutionRequest**: Inbound execution request
 - `pipelineName` (required): Pipeline identifier
-- `pipelineConfig` (required): Complete YAML configuration
+- `pipelineFilePath` (required): Relative path to the pipeline YAML file from the repository root (e.g. `.pipelines/default.yaml`)
 - `gitMetadata` (required): Repository, branch, commit
 
 **GitMetadata**: Git repository context
@@ -213,7 +257,7 @@ Executes individual jobs inside Docker containers.
 **PipelineExecutionResponse**: Execution tracking response
 - `executionId`: Unique UUID for this execution
 - `pipelineName`: Pipeline identifier
-- `runNumber`: Sequential run counter
+- `runNumber`: Sequential run counter assigned by DB trigger; `0` if execution failed before DB record was created
 - `status`: SUCCESS, FAILED, or VALIDATION_FAILED
 - `message`: Human-readable outcome description
 
@@ -309,14 +353,19 @@ Job failures are captured in JobResult with FAILED status, including:
 - Execution time before failure
 - Error messages from container
 
+### Database Errors
+
+All database writes are fail-open: exceptions are caught and logged as warnings by `ExecutionPersistenceService` so a DB outage never interrupts pipeline execution.
+
 ## Running the Service
 
 ### Prerequisites
 
 - **Java**: 21 or higher
-- **Spring Boot**: 3.x
+- **Spring Boot**: 4.x
 - **Docker**: Running daemon with accessible socket
 - **Git**: Available on system PATH (for JGit operations)
+- **PostgreSQL**: Running instance for execution persistence
 
 ### Local Development
 
@@ -387,7 +436,7 @@ curl -X POST http://localhost:8081/api/v1/execution/execute \
   -H "Content-Type: application/json" \
   -d '{
     "pipelineName": "test",
-    "pipelineConfig": "pipeline:\n  name: test\n  stages:\n    - name: build\n      jobs:\n        - name: hello\n          image: alpine:latest\n          script:\n            - echo \"Hello World\"",
+    "pipelineFilePath": ".pipelines/test.yaml",
     "gitMetadata": {
       "repositoryUrl": "https://github.com/user/repo.git",
       "branch": "main",
@@ -400,9 +449,10 @@ curl -X POST http://localhost:8081/api/v1/execution/execute \
 
 ### Core Dependencies
 
-- **Spring Boot** 3.x: Application framework
+- **Spring Boot** 4.x: Application framework
 - **Spring Web**: REST API support
 - **Spring Validation**: Request validation with Jakarta Bean Validation
+- **Spring Data JPA**: Repository layer for PostgreSQL persistence
 - **Docker Java**: Docker API client library
 - **JGit**: Git operations (clone, checkout)
 - **Lombok**: Reduce boilerplate code
@@ -414,6 +464,12 @@ curl -X POST http://localhost:8081/api/v1/execution/execute \
 - **Apache HttpClient 5**: Docker HTTP transport
 - **Container Lifecycle**: Create, start, exec, stop, remove
 - **Image Management**: Pull, inspect
+
+### Database
+
+- **PostgreSQL**: Execution history persistence
+- **Hibernate**: JPA provider with PostgreSQL ENUM type support
+- **PostgreSQL triggers**: Auto-increment `run_no` per pipeline, `updated_at` maintenance
 
 ### Testing
 
@@ -435,7 +491,7 @@ The Execution Service implements comprehensive logging for observability:
 - Service initialization with Docker client status
 - Incoming execution requests with metadata
 - Workspace preparation (clone, checkout)
-- Pipeline execution start with job count
+- Pipeline execution start with stage/job count
 - Individual job execution status
 - Docker operations (pull, create, exec, cleanup)
 - Pipeline completion with final status
@@ -446,10 +502,10 @@ The Execution Service implements comprehensive logging for observability:
 INFO  ExecutionServiceApplication - Starting ExecutionServiceApplication
 INFO  ExecutionController - Received execution request (ID: abc-123): pipeline=default
 INFO  WorkspaceService - Preparing workspace for repo=https://github.com/user/repo.git
-INFO  ExecutionService - Starting pipeline execution: 5 jobs
-INFO  ExecutionService - Executing job: build
+INFO  ExecutionService - Starting pipeline execution: 5 stage(s)
+INFO  ExecutionService - Executing job 'build'
 INFO  DockerExecutor - Pulling image: maven:3.8
-INFO  ExecutionService - Job 'build' finished with status: COMPLETED
+INFO  ExecutionService - Job 'build' finished: COMPLETED
 ERROR ExecutionService - Job 'test' failed with exit code 1, skipping 2 remaining jobs
 INFO  ExecutionController - Pipeline execution completed (ID: abc-123)
 ```
@@ -514,77 +570,78 @@ Planned monitoring capabilities:
 **Docker Daemon Not Running**
 - **Symptom**: Connection refused errors
 - **Solution**: Start Docker daemon
-    - Linux: `sudo systemctl start docker`
-    - macOS/Windows: Start Docker Desktop
+  - Linux: `sudo systemctl start docker`
+  - macOS/Windows: Start Docker Desktop
 - **Verification**: `docker ps` should work without errors
 
 **Docker Permission Denied**
 - **Symptom**: Permission denied accessing Docker socket
 - **Solution**: Add user to docker group
-    - `sudo usermod -aG docker $USER`
-    - Log out and back in
-    - Or run with sudo (not recommended for production)
+  - `sudo usermod -aG docker $USER`
+  - Log out and back in
+  - Or run with sudo (not recommended for production)
 
 **Git Clone Failures**
 - **Symptom**: Workspace preparation fails with clone errors
 - **Solutions**:
-    - Verify repository URL is accessible
-    - Check SSH keys for git@ URLs
-    - Try HTTPS URL instead of SSH
-    - Check network/firewall rules
-    - Verify authentication credentials
+  - Verify repository URL is accessible
+  - Check SSH keys for git@ URLs
+  - Try HTTPS URL instead of SSH
+  - Check network/firewall rules
+  - Verify authentication credentials
 
 **Image Pull Failures**
 - **Symptom**: Image not found errors
 - **Solutions**:
-    - Verify image exists: `docker pull <image>`
-    - Check image name spelling
-    - Ensure Docker Hub or registry is accessible
-    - Use fully qualified image names
-    - Check registry authentication
+  - Verify image exists: `docker pull <image>`
+  - Check image name spelling
+  - Ensure Docker Hub or registry is accessible
+  - Use fully qualified image names
+  - Check registry authentication
 
 **Port Already in Use**
 - **Symptom**: Web server failed to start
 - **Solutions**:
-    - Stop other service using port 8081
-    - Change port: `--server.port=8082`
-    - Find process: `lsof -i :8081` (macOS/Linux)
-    - Kill process: `kill <PID>`
+  - Stop other service using port 8081
+  - Change port: `--server.port=8082`
+  - Find process: `lsof -i :8081` (macOS/Linux)
+  - Kill process: `kill <PID>`
 
 **Out of Disk Space**
 - **Symptom**: Workspace creation or Docker operations fail
 - **Solutions**:
-    - Clean up old workspaces in `/tmp`
-    - Remove unused Docker images: `docker image prune -a`
-    - Remove unused containers: `docker container prune`
-    - Remove unused volumes: `docker volume prune`
-    - Increase available disk space
+  - Clean up old workspaces in `/tmp`
+  - Remove unused Docker images: `docker image prune -a`
+  - Remove unused containers: `docker container prune`
+  - Remove unused volumes: `docker volume prune`
+  - Increase available disk space
 
 **Slow Job Execution**
 - **Symptom**: Jobs taking longer than expected
 - **Possible Causes**:
-    - Large repository clone
-    - Slow Docker image pull
-    - Resource contention
-    - Network latency
+  - Large repository clone
+  - Slow Docker image pull
+  - Resource contention
+  - Network latency
 - **Solutions**:
-    - Cache Docker images locally
-    - Use smaller base images
-    - Optimize repository structure
-    - Check system resource usage
+  - Cache Docker images locally
+  - Use smaller base images
+  - Optimize repository structure
+  - Check system resource usage
 
 ## Development Guidelines
 
 ### Adding New Features
 
 1. Update domain models in `model/` package
-2. Extend service logic in `service/` package
-3. Modify Docker executor if container changes needed
-4. Update DTOs for API changes
-5. Add comprehensive Javadoc for all public methods
-6. Write unit tests (target: 70%+ coverage)
-7. Write integration tests for end-to-end flows
-8. Update this README with new features
+2. Update entities in `entity/` and repositories in `repository/` if DB changes are needed
+3. Extend service logic in `service/` package
+4. Modify Docker executor if container changes needed
+5. Update DTOs for API changes
+6. Add comprehensive Javadoc for all public methods
+7. Write unit tests (target: 70%+ coverage)
+8. Write integration tests for end-to-end flows
+9. Update this README with new features
 
 ### Code Quality Standards
 
@@ -598,7 +655,7 @@ Planned monitoring capabilities:
 
 ### Testing Best Practices
 
-- Mock external dependencies (Docker, Git) in unit tests
+- Mock external dependencies (Docker, Git, DB repositories) in unit tests
 - Use Testcontainers for integration tests
 - Test all error handling paths
 - Verify cleanup logic (workspaces, containers)
@@ -606,64 +663,14 @@ Planned monitoring capabilities:
 - Validate edge cases (empty jobs, missing dependencies)
 - Test concurrent executions
 
-## Future Enhancements
-
-### Parallel Execution
-
-Execute independent jobs concurrently:
-- Identify jobs without dependencies
-- Execute in parallel thread pool
-- Wait for dependencies before starting
-- Aggregate results from concurrent execution
-- Respect resource limits
-
-### Asynchronous Execution
-
-Return immediately and track status separately:
-- Queue execution requests
-- Return execution ID immediately
-- Provide status polling endpoint
-- Store execution state in database
-- Send notifications on completion
-- Support cancellation
-
-### Persistence
-
-Store execution history and artifacts:
-- PostgreSQL for execution records
-- Track all executions with metadata
-- Query by pipeline, branch, commit, date
-- Historical performance metrics
-- Execution artifact storage (logs, reports)
-- Retention policies
-
-### Advanced Docker Features
-
-- Multi-stage builds support
-- Docker Compose services
-- Custom networks per execution
-- Volume persistence between jobs
-- Resource limits (CPU, memory, disk I/O)
-- Security scanning of images
-- Private registry authentication
-
-### Observability
-
-- Distributed tracing with OpenTelemetry
-- Prometheus metrics export
-- Grafana dashboards
-- Log aggregation (ELK stack)
-- Real-time execution monitoring
-- Performance profiling
-
 ## Integration with Other Services
 
 ### API Gateway Integration
 
 The Execution Service receives requests from the API Gateway:
-- API Gateway forwards validated requests
-- Execution Service processes and executes
-- Returns detailed execution results
+- API Gateway forwards validated requests including the pipeline file path and Git metadata
+- Execution Service clones the repository, reads the YAML, and executes the pipeline
+- Returns detailed execution results including the DB-assigned run number
 - API Gateway formats for CLI consumption
 
 ---
