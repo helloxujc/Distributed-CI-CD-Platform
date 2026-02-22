@@ -616,10 +616,10 @@ Report Service
 
 | Method | Endpoint | Purpose | Caller |
 |--------|----------|---------|--------|
-| GET | `/api/v1/reports?pipeline={name}` | Get all runs for pipeline | CLI |
-| GET | `/api/v1/reports?pipeline={name}&run={runNo}` | Get specific run details | CLI |
-| GET | `/api/v1/reports?pipeline={name}&run={runNo}&stage={stageName}` | Get stage details | CLI |
-| GET | `/api/v1/reports?pipeline={name}&run={runNo}&stage={stageName}&job={jobName}` | Get job details | CLI |
+| GET | `/api/v1/report/pipelines/{pipeline}` | Get all runs for pipeline | CLI |
+| GET | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}` | Get specific run details | CLI |
+| GET | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}` | Get stage details | CLI |
+| GET | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}` | Get job details | CLI |
 
 **Why Read-Only Access:**
 
@@ -950,7 +950,7 @@ sequenceDiagram
 
     User->>CLI: cicd report --pipeline default --run 123
     CLI->>Gateway: GET /api/v1/pipelines/reports?pipeline=default&run=123
-    Gateway->>Report: GET /api/v1/reports?pipeline=default&run=123
+    Gateway->>Report: GET /api/v1/report/pipelines/default/runs/123
 
     Report->>DB: SELECT pipeline_run<br/>JOIN stage_runs<br/>JOIN job_runs
     DB-->>Report: Execution data
@@ -981,7 +981,7 @@ sequenceDiagram
 
     User->>CLI: cicd report --pipeline default
     CLI->>Gateway: GET /api/v1/pipelines/reports?pipeline=default
-    Gateway->>Report: GET /api/v1/reports?pipeline=default
+    Gateway->>Report: GET /api/v1/report/pipelines/default
 
     Report->>DB: SELECT FROM pipeline_runs<br/>WHERE pipeline_name='default'
     DB-->>Report: List of runs
