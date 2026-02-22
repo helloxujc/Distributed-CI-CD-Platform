@@ -19,7 +19,7 @@ import reactor.core.publisher.Mono;
  * transformation, preserving status codes and error messages.
  */
 @RestController
-@RequestMapping("/api/v1/report")
+@RequestMapping("/api/v1/pipelines/report")
 public class ReportController {
 
   private static final Logger log = LoggerFactory.getLogger(ReportController.class);
