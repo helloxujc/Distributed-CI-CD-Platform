@@ -12,11 +12,21 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
 /**
- * API Gateway controller for report operations.
+ * REST controller that routes report queries from the CLI to the Report Service.
  *
- * <p>This controller routes report requests from the CLI to the Report Service.
- * It forwards requests as-is and returns the Report Service's response without
- * transformation, preserving status codes and error messages.
+ * <p>All endpoints proxy requests to the Report Service without transformation,
+ * preserving the original HTTP status codes and response bodies. Responses are
+ * returned as raw JSON strings with {@code Content-Type: application/json}.
+ *
+ * <p><b>Supported report levels:</b>
+ * <ul>
+ *   <li><b>Pipeline</b> — all runs for a given pipeline</li>
+ *   <li><b>Run</b> — details of a specific run within a pipeline</li>
+ *   <li><b>Stage</b> — details of a specific stage within a run</li>
+ *   <li><b>Job</b> — details of a specific job within a stage</li>
+ * </ul>
+ *
+ * @see ReportServiceClient
  */
 @RestController
 @RequestMapping("/api/v1/pipelines/report")
@@ -27,19 +37,24 @@ public class ReportController {
   private final ReportServiceClient reportServiceClient;
 
   /**
-   * Creates a new report controller.
+   * Constructs a {@code ReportController} with the required service client.
    *
-   * @param reportServiceClient client for Report Service communication
+   * @param reportServiceClient reactive client for Report Service communication
    */
   public ReportController(ReportServiceClient reportServiceClient) {
     this.reportServiceClient = reportServiceClient;
   }
 
   /**
-   * Retrieves all runs for a pipeline.
+   * Retrieves all runs for the specified pipeline.
    *
-   * @param pipeline the pipeline name
-   * @return JSON response from the Report Service
+   * <p>Returns a list of pipeline run summaries, including run numbers, statuses,
+   * Git metadata, and timestamps, ordered by run number.
+   *
+   * @param pipeline the logical pipeline name as declared in the YAML configuration
+   *                 (e.g. {@code "default"}, {@code "release-prod"})
+   * @return a {@link Mono} emitting HTTP 200 with a JSON array of pipeline run
+   *         summaries, or the Report Service error response if the pipeline is not found
    */
   @GetMapping("/pipelines/{pipeline}")
   public Mono<ResponseEntity<String>> getPipelineReport(
@@ -52,11 +67,15 @@ public class ReportController {
   }
 
   /**
-   * Retrieves details of a specific pipeline run.
+   * Retrieves details of a specific run within a pipeline.
    *
-   * @param pipeline the pipeline name
-   * @param runNo    the run number
-   * @return JSON response from the Report Service
+   * <p>Returns the run summary along with stage-level breakdowns, including
+   * per-stage status and timing information.
+   *
+   * @param pipeline the logical pipeline name
+   * @param runNo    the sequential run number scoped to the pipeline (e.g. {@code 1}, {@code 42})
+   * @return a {@link Mono} emitting HTTP 200 with a JSON object describing the run,
+   *         or the Report Service error response if the pipeline or run is not found
    */
   @GetMapping("/pipelines/{pipeline}/runs/{runNo}")
   public Mono<ResponseEntity<String>> getRunReport(
@@ -70,12 +89,17 @@ public class ReportController {
   }
 
   /**
-   * Retrieves details of a specific stage in a pipeline run.
+   * Retrieves details of a specific stage within a pipeline run.
    *
-   * @param pipeline the pipeline name
-   * @param runNo    the run number
-   * @param stage    the stage name
-   * @return JSON response from the Report Service
+   * <p>Returns the stage summary along with job-level breakdowns, including
+   * per-job status, exit codes, and timing information.
+   *
+   * @param pipeline the logical pipeline name
+   * @param runNo    the sequential run number scoped to the pipeline
+   * @param stage    the stage name as declared in the YAML configuration
+   *                 (e.g. {@code "build"}, {@code "test"})
+   * @return a {@link Mono} emitting HTTP 200 with a JSON object describing the stage,
+   *         or the Report Service error response if the pipeline, run, or stage is not found
    */
   @GetMapping("/pipelines/{pipeline}/runs/{runNo}/stages/{stage}")
   public Mono<ResponseEntity<String>> getStageReport(
@@ -91,13 +115,19 @@ public class ReportController {
   }
 
   /**
-   * Retrieves details of a specific job in a stage of a pipeline run.
+   * Retrieves details of a specific job within a stage of a pipeline run.
    *
-   * @param pipeline the pipeline name
-   * @param runNo    the run number
-   * @param stage    the stage name
-   * @param job      the job name
-   * @return JSON response from the Report Service
+   * <p>Returns full job execution details including status, exit code, combined
+   * stdout/stderr output, and wall-clock execution duration.
+   *
+   * @param pipeline the logical pipeline name
+   * @param runNo    the sequential run number scoped to the pipeline
+   * @param stage    the stage name as declared in the YAML configuration
+   * @param job      the job name as declared in the YAML configuration
+   *                 (e.g. {@code "compile"}, {@code "unit-tests"})
+   * @return a {@link Mono} emitting HTTP 200 with a JSON object describing the job,
+   *         or the Report Service error response if the pipeline, run, stage, or job
+   *         is not found
    */
   @GetMapping("/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}")
   public Mono<ResponseEntity<String>> getJobReport(
