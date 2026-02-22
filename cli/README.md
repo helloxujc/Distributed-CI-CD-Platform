@@ -1,6 +1,6 @@
 # CLI Module
 
-The CLI (Command-Line Interface) is the primary user interface for interacting with the CI/CD pipeline system. It provides commands for validating pipeline configurations, previewing execution plans, and triggering remote pipeline executions through the API Gateway.
+The CLI (Command-Line Interface) is the primary user interface for interacting with the CI/CD pipeline system. It provides commands for validating pipeline configurations, previewing execution plans, triggering remote pipeline executions, and retrieving execution reports through the API Gateway.
 
 ## Overview
 
@@ -12,8 +12,7 @@ The CLI operates in two modes:
 
 **Remote Operations** - Commands that communicate with the API Gateway via HTTP:
 - `run` - Executes pipelines remotely
-- `status` - Checks execution status (planned)
-- `report` - Retrieves execution reports (planned)
+- `report` - Retrieves execution reports and history
 
 ### Purpose
 
@@ -34,7 +33,7 @@ src/main/java/edu/northeastern/cs7580/cicd/cli/
 │   ├── VerifyCommand.java              # Pipeline validation
 │   ├── DryrunCommand.java              # Execution preview
 │   ├── RunCommand.java                 # Remote execution
-│   └── ReportCommand.java              # Execution reports (planned)
+│   └── ReportCommand.java              # Execution reports
 ├── cores/
 │   ├── RepoRootDetector.java           # Git repository detection
 │   ├── PathPolicy.java                 # Path validation rules
@@ -49,10 +48,14 @@ src/main/java/edu/northeastern/cs7580/cicd/cli/
 │   └── DefaultDryrunFormatter.java     # YAML-style formatter
 ├── clients/
 │   ├── PipelineExecutionClient.java    # Execution client interface
-│   ├── ApiGatewayClient.java           # HTTP client for API Gateway
+│   ├── ApiGatewayClient.java           # HTTP client for execution
+│   ├── PipelineReportClient.java       # Report client interface
+│   ├── ApiGatewayReportClient.java     # HTTP client for reports
 │   └── dtos/
 │       ├── RunRequestDto.java          # Execution request model
 │       └── RunResponseDto.java         # Execution response model
+├── exceptions/
+│   └── ReportNotFoundException.java    # Unchecked exception for HTTP 404
 └── configs/
     └── CliConfig.java                  # Configuration management
 ```
@@ -71,6 +74,11 @@ src/main/java/edu/northeastern/cs7580/cicd/cli/
 3. Read pipeline configuration
 4. Send HTTP request to API Gateway
 5. Display execution response
+
+**Remote Commands** (`report`):
+1. Build API Gateway URL from provided options
+2. Send HTTP GET request to API Gateway
+3. Print YAML-formatted response to stdout
 
 ## Commands
 
@@ -155,6 +163,8 @@ cicd run --name default --branch main --commit abc123
 - Requested commit must match current HEAD (when not `latest`)
 - Prevents execution confusion by ensuring CLI context matches request
 
+**Endpoint**: `POST /api/v1/pipelines/execute`
+
 **Exit Codes**:
 - `0` - Pipeline execution started successfully
 - `2` - Runtime execution error
@@ -163,22 +173,45 @@ cicd run --name default --branch main --commit abc123
 
 ### report
 
-*(Planned)* Retrieves execution reports and history.
+Retrieves execution reports and history from the API Gateway.
 
-**Planned Usage**:
+**Usage**:
 ```bash
-# List all runs for a pipeline
+# All runs for a pipeline
 cicd report --pipeline default
 
-# Get details for specific run
-cicd report --pipeline default --run 42
+# Specific run with stage summaries
+cicd report --pipeline default --run 1
 
-# Get stage details
-cicd report --pipeline default --run 42 --stage build
+# Specific stage with job summaries
+cicd report --pipeline default --run 1 --stage build
 
-# Get job details
-cicd report --pipeline default --run 42 --stage build --job compile
+# Specific job
+cicd report --pipeline default --run 1 --stage build --job compile
 ```
+
+**Options**:
+- `--pipeline` - Pipeline name matching `pipeline.name` in the YAML config file (required)
+- `--run` - Run number to report on. Requires `--pipeline`
+- `--stage` - Stage name to report on. Requires `--run`
+- `--job` - Job name to report on. Requires `--stage`
+
+**Output**: YAML-formatted report printed to stdout. The level of detail depends on which options are provided — from a summary of all runs down to a single job.
+
+**API Gateway Endpoints**:
+
+| CLI Options | Endpoint |
+|-------------|----------|
+| `--pipeline` | `GET /api/v1/report/pipelines/{name}` |
+| `--pipeline --run` | `GET /api/v1/report/pipelines/{name}/runs/{n}` |
+| `--pipeline --run --stage` | `GET /api/v1/report/pipelines/{name}/runs/{n}/stages/{s}` |
+| `--pipeline --run --stage --job` | `GET /api/v1/report/pipelines/{name}/runs/{n}/stages/{s}/jobs/{j}` |
+
+**Exit Codes**:
+- `0` - Report retrieved and printed successfully
+- `1` - Pipeline, run, stage, or job not found (HTTP 404)
+- `2` - API Gateway unreachable
+- `10` - Invalid CLI arguments (e.g. `--stage` without `--run`)
 
 ## Configuration
 
@@ -216,8 +249,8 @@ The CLI uses standardized exit codes for consistent error handling:
 - **0 (OK)** - Command completed successfully
 
 ### Operational Errors (1-5)
-- **1 (CONFIG_VALIDATION_ERROR)** - Invalid pipeline configuration, YAML errors, circular dependencies
-- **2 (RUNTIME_EXECUTION_ERROR)** - Pipeline execution failed, network errors
+- **1 (CONFIG_VALIDATION_ERROR)** - Invalid pipeline configuration, YAML errors, circular dependencies, resource not found (404)
+- **2 (RUNTIME_EXECUTION_ERROR)** - Pipeline execution failed, network errors, API Gateway unreachable
 - **3 (GIT_REPOSITORY_ERROR)** - Not in Git repository, branch/commit mismatch
 - **4 (DOCKER_ERROR)** - Container operations failed (future)
 - **5 (DATABASE_ERROR)** - Report storage/retrieval failed (future)
@@ -328,6 +361,7 @@ Detached HEAD at abc123; expected branch 'main'.
 # Show help
 cicd --help
 cicd verify --help
+cicd report --help
 ```
 
 ### Common Workflows
@@ -359,6 +393,18 @@ git checkout main
 cicd run --name default --branch main --commit abc123
 ```
 
+**Viewing Reports**:
+```bash
+# Check all runs for a pipeline
+cicd report --pipeline default
+
+# Investigate a specific failed run
+cicd report --pipeline default --run 2
+
+# Drill into a failing stage
+cicd report --pipeline default --run 2 --stage build
+```
+
 ## Testing
 
 ### Unit Tests
@@ -384,6 +430,7 @@ cicd run --name default --branch main --commit abc123
 bats tests/integration/verify.bats
 bats tests/integration/dryrun.bats
 bats tests/integration/run.bats
+bats tests/integration/report.bats
 ```
 
 ### Manual Testing
@@ -399,36 +446,28 @@ cicd verify .pipelines/broken.yaml
 # Test dryrun
 cicd dryrun .pipelines/default.yaml
 
-# Test run (requires API Gateway)
+# Test run (requires API Gateway and Execution Service)
 cicd run --name default
+
+# Test report (requires API Gateway and Report Service)
+cicd report --pipeline default
 ```
 
 ## Technology Stack
 
 ### Core Dependencies
 
-- **Picocli** 4.7.5: Command-line interface framework
-  - Command parsing and validation
-  - Automatic help generation
-  - Subcommand architecture
-  - Type-safe option handling
-
+- **Picocli** 4.7.6: Command-line interface framework
 - **JGit**: Git repository operations
-  - Repository detection and traversal
-  - Branch and commit resolution
-  - HEAD validation
-
 - **Jackson**: JSON serialization for API Gateway communication
-  - Request/response serialization
-  - HTTP client integration
-
+- **SnakeYAML** 2.3: YAML output formatting for the `report` command
 - **Java HTTP Client**: Standard library HTTP client for API Gateway requests
 
 ### Testing
 
-- **JUnit 5** 5.10.1: Testing framework
+- **JUnit 5** 5.10.0: Testing framework
 - **AssertJ** 3.24.2: Fluent assertions
-- **Mockito** 5.8.0: Mocking framework
+- **Mockito** 5.21.0: Mocking framework
 - **BATS**: Bash Automated Testing System for integration tests
 
 ### Integration
@@ -444,14 +483,20 @@ cicd run --name default
 
 The CLI communicates with the API Gateway for remote operations:
 
-**Request Flow**:
+**Request Flow (`run`)**:
 1. CLI validates local Git state
 2. Reads pipeline configuration from `.pipelines/`
 3. Constructs JSON request with pipeline config and Git metadata
 4. Sends HTTP POST to API Gateway
 5. Displays response (execution ID, status, message)
 
-**Request Format**:
+**Request Flow (`report`)**:
+1. CLI builds URL from provided options
+2. Sends HTTP GET to API Gateway report endpoint
+3. Deserializes JSON response into a map
+4. Prints YAML-formatted output to stdout
+
+**Run Request Format**:
 ```json
 {
   "pipelineName": "default",
@@ -464,7 +509,7 @@ The CLI communicates with the API Gateway for remote operations:
 }
 ```
 
-**Response Format**:
+**Run Response Format**:
 ```json
 {
   "executionId": "uuid-string",
@@ -520,7 +565,7 @@ Remote operation errors include HTTP details:
 ```
 Execution request failed: HTTP 400 - Invalid pipeline configuration
 Execution request failed: HTTP 500 - Internal server error
-Connection refused: API Gateway not reachable at http://localhost:8080
+Failed to connect to the API Gateway. Is it running?
 ```
 
 ## Troubleshooting
@@ -551,7 +596,7 @@ Connection refused: API Gateway not reachable at http://localhost:8080
 - Or use `--commit latest` to skip validation
 - Use `git log --oneline` to find commit hashes
 
-**"Connection refused: API Gateway not reachable"**
+**"Failed to connect to the API Gateway. Is it running?"**
 - Verify API Gateway is running: `curl http://localhost:8080/api/v1/pipelines/health`
 - Check API Gateway URL configuration
 - Ensure firewall allows connection to API Gateway port
@@ -560,6 +605,10 @@ Connection refused: API Gateway not reachable at http://localhost:8080
 - Use either `--name` OR `--file`, not both
 - `--name` for pipelines in `.pipelines/`
 - `--file` for specific pipeline file path
+
+**"Error: --stage requires --run" / "Error: --job requires --stage"**
+- Provide options in order: `--pipeline` → `--run` → `--stage` → `--job`
+- Each level requires the one above it
 
 ## Development Guidelines
 
@@ -605,6 +654,7 @@ cli/
 │   │   │       ├── cores/
 │   │   │       ├── formatters/
 │   │   │       ├── clients/
+│   │   │       ├── exceptions/
 │   │   │       └── configs/
 │   │   └── resources/
 │   │       └── logback.xml
@@ -617,6 +667,7 @@ cli/
 │   └── integration/
 │       ├── verify.bats
 │       ├── dryrun.bats
-│       └── run.bats
+│       ├── run.bats
+│       └── report.bats
 └── build.gradle
 ```
