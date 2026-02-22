@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 
-CICD_BIN="./build/install/cicd/bin/cicd"
+CICD_BIN="./cli/build/install/cicd/bin/cicd"
 PIPELINE_DIR=".pipelines"
 
 setup() {
