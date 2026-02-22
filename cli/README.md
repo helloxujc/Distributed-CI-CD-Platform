@@ -430,7 +430,7 @@ cicd report --pipeline default --run 2 --stage build
 bats tests/integration/verify.bats
 bats tests/integration/dryrun.bats
 bats tests/integration/run.bats
-# report.bats — pending API Gateway and Report Service implementation
+bats tests/integration/report.bats
 ```
 
 ### Manual Testing
@@ -446,7 +446,7 @@ cicd verify .pipelines/broken.yaml
 # Test dryrun
 cicd dryrun .pipelines/default.yaml
 
-# Test run (requires API Gateway)
+# Test run (requires API Gateway and Execution Service)
 cicd run --name default
 
 # Test report (requires API Gateway and Report Service)
@@ -466,6 +466,7 @@ cicd report --pipeline default
 ### Testing
 
 - **JUnit 5** 5.10.0: Testing framework
+- **AssertJ** 3.24.2: Fluent assertions
 - **Mockito** 5.21.0: Mocking framework
 - **BATS**: Bash Automated Testing System for integration tests
 
