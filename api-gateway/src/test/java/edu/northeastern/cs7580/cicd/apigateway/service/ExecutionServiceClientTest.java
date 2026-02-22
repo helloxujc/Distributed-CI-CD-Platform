@@ -91,7 +91,7 @@ class ExecutionServiceClientTest {
     String requestBody = recordedRequest.getBody().readUtf8();
 
     assertTrue(requestBody.contains("\"pipelineName\":\"default\""));
-    assertTrue(requestBody.contains("\"pipelineConfig\":"));
+    assertTrue(requestBody.contains("\"pipelineFilePath\":"));
     assertTrue(requestBody.contains("\"gitMetadata\":{"));
     assertTrue(requestBody.contains("\"repositoryUrl\":\"git@github.com:user/repo.git\""));
   }
@@ -199,7 +199,7 @@ class ExecutionServiceClientTest {
     for (String name : pipelineNames) {
       PipelineExecutionRequest request = PipelineExecutionRequest.builder()
           .pipelineName(name)
-          .pipelineConfig("pipeline:\n  name: " + name)
+          .pipelineFilePath(".pipelines/default.yaml")
           .gitMetadata(createValidGitMetadata())
           .build();
 
@@ -222,7 +222,7 @@ class ExecutionServiceClientTest {
   private PipelineExecutionRequest createValidRequest() {
     return PipelineExecutionRequest.builder()
         .pipelineName("default")
-        .pipelineConfig("pipeline:\n  name: default\nstages:\n  - build")
+        .pipelineFilePath(".pipelines/default.yaml")
         .gitMetadata(createValidGitMetadata())
         .build();
   }

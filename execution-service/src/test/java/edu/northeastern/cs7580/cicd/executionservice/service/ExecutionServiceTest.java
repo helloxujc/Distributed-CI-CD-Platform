@@ -36,13 +36,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
  *
  * <p>These tests validate that the service:
  * <ul>
- *   <li>Prepares a workspace once per execution.</li>
  *   <li>Executes jobs in topological order via {@link DockerExecutor}.</li>
  *   <li>Stops on first failure and marks remaining jobs as SKIPPED.</li>
- *   <li>Always cleans up the prepared workspace.</li>
  *   <li>Persists execution records via {@link ExecutionPersistenceService}.</li>
  *   <li>Returns the {@code run_no} from the DB via {@link ExecutionResult#getRunNumber()}.</li>
  * </ul>
+ * Workspace preparation and cleanup is handled by {@link ExecutionController}.
  */
 @ExtendWith(MockitoExtension.class)
 class ExecutionServiceTest {
@@ -58,15 +57,13 @@ class ExecutionServiceTest {
   @Mock
   private DockerExecutor dockerExecutor;
   @Mock
-  private WorkspaceService workspaceService;
-  @Mock
   private ExecutionPersistenceService persistenceService;
 
   private ExecutionService executionService;
 
   @BeforeEach
   void setUp() {
-    executionService = new ExecutionService(dockerExecutor, workspaceService, persistenceService);
+    executionService = new ExecutionService(dockerExecutor, persistenceService);
 
     when(persistenceService.upsertPipeline(anyString(), any())).thenReturn(PIPELINE_ID);
     when(persistenceService.createPipelineRun(any(), any())).thenReturn(
@@ -77,8 +74,7 @@ class ExecutionServiceTest {
 
   @Test
   void executeSequential_allJobsSucceed() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
 
     Job job1 = job("build");
     Job job2 = job("test");
@@ -90,20 +86,19 @@ class ExecutionServiceTest {
     when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(completed("test"));
     when(dockerExecutor.executeJob(job3, WORKSPACE)).thenReturn(completed("deploy"));
 
-    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    ExecutionResult result =
+        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     assertThat(result.isSuccess()).isTrue();
     assertThat(result.getFailedJobName()).isNull();
     assertThat(result.getJobResults()).hasSize(3);
     assertThat(result.getJobResults()).allMatch(r -> r.getStatus() == JobStatus.COMPLETED);
     verify(dockerExecutor, times(3)).executeJob(any(Job.class), eq(WORKSPACE));
-    verify(workspaceService).cleanupWorkspace(WORKSPACE);
   }
 
   @Test
   void executeSequential_shouldReturnRunNumberFromDb() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
     when(persistenceService.createPipelineRun(any(), any())).thenReturn(
         PipelineRunEntity.builder().id(PIPELINE_RUN_ID).runNo(5).build());
 
@@ -111,49 +106,48 @@ class ExecutionServiceTest {
     stubIdMap(plan, STAGE_NAME, "build");
     when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("build"));
 
-    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    ExecutionResult result =
+        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     assertThat(result.getRunNumber()).isEqualTo(5);
   }
 
   @Test
   void executeSequential_shouldReturnZeroRunNumber_whenPipelineRunIsNull() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
     when(persistenceService.createPipelineRun(any(), any())).thenReturn(null);
 
     ExecutionPlan plan = planWithJobs(job("build"));
     when(persistenceService.preCreateStagesAndJobs(eq(null), any())).thenReturn(Map.of());
     when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("build"));
 
-    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    ExecutionResult result =
+        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     assertThat(result.getRunNumber()).isEqualTo(0);
   }
 
   @Test
   void executeSequential_singleJobSuccess() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
 
     Job job1 = job("build");
     ExecutionPlan plan = planWithJobs(job1);
     stubIdMap(plan, STAGE_NAME, "build");
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
 
-    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    ExecutionResult result =
+        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     assertThat(result.isSuccess()).isTrue();
     assertThat(result.getJobResults()).hasSize(1);
-    verify(workspaceService).cleanupWorkspace(WORKSPACE);
   }
 
   // ── failure scenarios ──────────────────────────────────────────────────────
 
   @Test
   void executeSequential_firstJobFails_remainingSkipped() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
 
     Job job1 = job("build");
     Job job2 = job("test");
@@ -162,7 +156,8 @@ class ExecutionServiceTest {
     stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(failed("build"));
 
-    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    ExecutionResult result =
+        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     assertThat(result.isSuccess()).isFalse();
     assertThat(result.getFailedJobName()).isEqualTo("build");
@@ -172,13 +167,11 @@ class ExecutionServiceTest {
     verify(dockerExecutor, times(1)).executeJob(any(), any());
     verify(dockerExecutor, never()).executeJob(job2, WORKSPACE);
     verify(dockerExecutor, never()).executeJob(job3, WORKSPACE);
-    verify(workspaceService).cleanupWorkspace(WORKSPACE);
   }
 
   @Test
   void executeSequential_middleJobFails() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
 
     Job job1 = job("build");
     Job job2 = job("test");
@@ -188,7 +181,8 @@ class ExecutionServiceTest {
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
     when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(failed("test"));
 
-    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    ExecutionResult result =
+        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     assertThat(result.isSuccess()).isFalse();
     assertThat(result.getFailedJobName()).isEqualTo("test");
@@ -196,13 +190,11 @@ class ExecutionServiceTest {
     assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.FAILED);
     assertThat(result.getJobResults().get(2).getStatus()).isEqualTo(JobStatus.SKIPPED);
     verify(dockerExecutor, times(2)).executeJob(any(), any());
-    verify(workspaceService).cleanupWorkspace(WORKSPACE);
   }
 
   @Test
   void executeSequential_lastJobFails() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
 
     Job job1 = job("build");
     Job job2 = job("test");
@@ -213,7 +205,8 @@ class ExecutionServiceTest {
     when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(completed("test"));
     when(dockerExecutor.executeJob(job3, WORKSPACE)).thenReturn(failed("deploy"));
 
-    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    ExecutionResult result =
+        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     assertThat(result.isSuccess()).isFalse();
     assertThat(result.getFailedJobName()).isEqualTo("deploy");
@@ -224,8 +217,7 @@ class ExecutionServiceTest {
 
   @Test
   void executeSequential_skippedJob_shouldHaveCorrectOutputAndExitCode() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
 
     Job job1 = job("build");
     Job job2 = job("test");
@@ -233,7 +225,8 @@ class ExecutionServiceTest {
     stubIdMap(plan, STAGE_NAME, "build", "test");
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(failed("build"));
 
-    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    ExecutionResult result =
+        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     JobResult skipped = result.getJobResults().get(1);
     assertThat(skipped.getStatus()).isEqualTo(JobStatus.SKIPPED);
@@ -246,15 +239,15 @@ class ExecutionServiceTest {
 
   @Test
   void executeSequential_dockerException_treatedAsFailure() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
 
     Job job1 = job("build");
     ExecutionPlan plan = planWithJobs(job1);
     stubIdMap(plan, STAGE_NAME, "build");
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenThrow(new RuntimeException("boom"));
 
-    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    ExecutionResult result =
+        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     assertThat(result.isSuccess()).isFalse();
     assertThat(result.getFailedJobName()).isEqualTo("build");
@@ -266,8 +259,7 @@ class ExecutionServiceTest {
 
   @Test
   void executeSequential_dockerException_skipsRemainingJobs() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
 
     Job job1 = job("build");
     Job job2 = job("test");
@@ -276,38 +268,20 @@ class ExecutionServiceTest {
     stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenThrow(new RuntimeException("boom"));
 
-    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    ExecutionResult result =
+        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.FAILED);
     assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.SKIPPED);
     assertThat(result.getJobResults().get(2).getStatus()).isEqualTo(JobStatus.SKIPPED);
     verify(dockerExecutor, times(1)).executeJob(any(), any());
-    verify(workspaceService).cleanupWorkspace(WORKSPACE);
-  }
-
-  // ── workspace cleanup ──────────────────────────────────────────────────────
-
-  @Test
-  void executeSequential_workspaceAlwaysCleaned_evenOnDockerException() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
-
-    Job job1 = job("build");
-    ExecutionPlan plan = planWithJobs(job1);
-    stubIdMap(plan, STAGE_NAME, "build");
-    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenThrow(new RuntimeException("boom"));
-
-    executionService.executeSequential(plan, meta, PIPELINE_NAME);
-
-    verify(workspaceService).cleanupWorkspace(WORKSPACE);
   }
 
   // ── multiple stages ────────────────────────────────────────────────────────
 
   @Test
   void executeSequential_multipleStages_allSucceed() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
 
     Job job1 = job("build");
     Job job2 = job("test");
@@ -319,7 +293,8 @@ class ExecutionServiceTest {
 
     when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("job"));
 
-    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    ExecutionResult result =
+        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     assertThat(result.isSuccess()).isTrue();
     assertThat(result.getJobResults()).hasSize(4);
@@ -328,8 +303,7 @@ class ExecutionServiceTest {
 
   @Test
   void executeSequential_secondStageSkipped_whenFirstStageFails() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
 
     Job job1 = job("build");
     Job job2 = job("deploy");
@@ -337,7 +311,8 @@ class ExecutionServiceTest {
     stubIdMapTwoStages(plan, "stage1", List.of("build"), "stage2", List.of("deploy"));
     when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(failed("build"));
 
-    ExecutionResult result = executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    ExecutionResult result =
+        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     assertThat(result.isSuccess()).isFalse();
     assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.FAILED);
@@ -350,8 +325,7 @@ class ExecutionServiceTest {
 
   @Test
   void executeSequential_jobsExecutedInOrder() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
 
     Job job1 = job("build");
     Job job2 = job("test");
@@ -360,7 +334,7 @@ class ExecutionServiceTest {
     stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
     when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("job"));
 
-    executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     var order = inOrder(dockerExecutor);
     order.verify(dockerExecutor).executeJob(job1, WORKSPACE);
@@ -372,15 +346,14 @@ class ExecutionServiceTest {
 
   @Test
   void executeSequential_shouldCallPersistenceInCorrectOrder() {
-    GitMetadata meta = defaultMeta();
-    when(workspaceService.prepareWorkspace(eq(meta))).thenReturn(WORKSPACE);
+    final GitMetadata meta = defaultMeta();
 
     Job job1 = job("build");
     ExecutionPlan plan = planWithJobs(job1);
     stubIdMap(plan, STAGE_NAME, "build");
     when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("build"));
 
-    executionService.executeSequential(plan, meta, PIPELINE_NAME);
+    executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
 
     var order = inOrder(persistenceService);
     order.verify(persistenceService).upsertPipeline(eq(PIPELINE_NAME), eq(meta));

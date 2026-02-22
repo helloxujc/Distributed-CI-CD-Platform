@@ -9,7 +9,7 @@ public class RunRequestDto {
   private String file;
   private String gitBranch;
   private String gitCommit;
-  private String pipelineConfig;
+  private String pipelineFilePath;
   private String repositoryUrl;
   private String resolvedCommitHash;
 
@@ -51,18 +51,18 @@ public class RunRequestDto {
     return gitCommit;
   }
 
-  /** Returns the raw YAML pipeline configuration content. */
-  public String getPipelineConfig() {
-    return pipelineConfig;
+  /** Returns the relative path to the pipeline YAML file. */
+  public String getPipelineFilePath() {
+    return pipelineFilePath;
   }
 
   /**
-   * Sets the raw YAML pipeline configuration content.
+   * Sets the relative path to the pipeline YAML file.
    *
-   * @param pipelineConfig the YAML content
+   * @param pipelineFilePath relative path from repo root (e.g. .pipelines/default.yaml)
    */
-  public void setPipelineConfig(String pipelineConfig) {
-    this.pipelineConfig = pipelineConfig;
+  public void setPipelineFilePath(String pipelineFilePath) {
+    this.pipelineFilePath = pipelineFilePath;
   }
 
   /** Returns the git repository URL. */

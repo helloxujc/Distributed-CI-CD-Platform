@@ -44,7 +44,7 @@ class ApiGatewayClientTest {
       String body = readUtf8(exchange.getRequestBody());
       // Verify the request body uses the API Gateway format.
       if (!body.contains("\"pipelineName\":\"default\"")
-          || !body.contains("\"pipelineConfig\":")
+          || !body.contains("\"pipelineFilePath\":")
           || !body.contains("\"gitMetadata\":{")) {
         write(exchange, 400, "{\"message\":\"bad request\"}");
         return;
@@ -97,7 +97,7 @@ class ApiGatewayClientTest {
 
   private static RunRequestDto createRequest() {
     RunRequestDto req = new RunRequestDto("default", null, "main", "abc123");
-    req.setPipelineConfig("pipeline:\n  name: default\nstages:\n  - build\n");
+    req.setPipelineFilePath(".pipelines/default.yaml");
     req.setRepositoryUrl("https://github.com/test/repo.git");
     req.setResolvedCommitHash("abc123");
     return req;

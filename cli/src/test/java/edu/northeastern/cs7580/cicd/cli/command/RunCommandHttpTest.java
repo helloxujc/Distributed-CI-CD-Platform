@@ -61,7 +61,7 @@ class RunCommandHttpTest {
     RunRequestDto sent = fakeClient.lastRequest;
     assertNotNull(sent);
     assertEquals("default", sent.getName());
-    assertNotNull(sent.getPipelineConfig());
+    assertNotNull(sent.getPipelineFilePath());
     assertNotNull(sent.getRepositoryUrl());
     assertNotNull(sent.getResolvedCommitHash());
   }
@@ -103,7 +103,7 @@ class RunCommandHttpTest {
     RunRequestDto sent = fakeClient.lastRequest;
     assertNotNull(sent);
     assertEquals(".pipelines/release.yaml", sent.getFile());
-    assertNotNull(sent.getPipelineConfig());
+    assertNotNull(sent.getPipelineFilePath());
   }
 
   @Test

@@ -13,6 +13,7 @@ import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.executionservice.service.ExecutionService;
+import edu.northeastern.cs7580.cicd.executionservice.service.WorkspaceService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
@@ -37,13 +38,19 @@ class ExecutionControllerTest {
   private ExecutionService executionService;
 
   @Mock
+  private WorkspaceService workspaceService;
+
+  @Mock
   private PipelineService pipelineService;
+
+  private static final Path FAKE_WORKSPACE = Path.of("/tmp/test-workspace");
 
   private ExecutionController executionController;
 
   @BeforeEach
   void setUp() {
-    executionController = new ExecutionController(executionService, pipelineService);
+    executionController = new ExecutionController(
+        executionService, workspaceService, pipelineService);
     webTestClient = WebTestClient.bindToController(executionController).build();
   }
 
@@ -53,9 +60,10 @@ class ExecutionControllerTest {
     ExecutionResult executionResult = createSuccessExecutionResult();
 
     ExecutionPlan mockPlan = mockExecutionPlan();
+    when(workspaceService.prepareWorkspace(any())).thenReturn(FAKE_WORKSPACE);
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
     when(executionService.executeSequential(
-        any(ExecutionPlan.class), any(GitMetadata.class), anyString()))
+        any(ExecutionPlan.class), any(GitMetadata.class), anyString(), any(Path.class)))
         .thenReturn(executionResult);
 
     webTestClient.post()
@@ -75,7 +83,8 @@ class ExecutionControllerTest {
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
+            anyString(), any(Path.class));
   }
 
   @Test
@@ -84,9 +93,10 @@ class ExecutionControllerTest {
     ExecutionResult executionResult = createFailedExecutionResult();
 
     ExecutionPlan mockPlan = mockExecutionPlan();
+    when(workspaceService.prepareWorkspace(any())).thenReturn(FAKE_WORKSPACE);
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
     when(executionService.executeSequential(
-        any(ExecutionPlan.class), any(GitMetadata.class), anyString()))
+        any(ExecutionPlan.class), any(GitMetadata.class), anyString(), any(Path.class)))
         .thenReturn(executionResult);
 
     webTestClient.post()
@@ -103,14 +113,15 @@ class ExecutionControllerTest {
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
+            anyString(), any(Path.class));
   }
 
   @Test
   void testExecutePipeline_missingPipelineName() {
     PipelineExecutionRequest request = PipelineExecutionRequest.builder()
         .pipelineName(null)
-        .pipelineConfig("pipeline:\n  name: test")
+        .pipelineFilePath(".pipelines/default.yaml")
         .gitMetadata(createValidGitMetadata())
         .build();
 
@@ -123,14 +134,15 @@ class ExecutionControllerTest {
 
     verify(pipelineService, never()).createExecutionPlan(any(Path.class));
     verify(executionService, never())
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
+            anyString(), any(Path.class));
   }
 
   @Test
   void testExecutePipeline_missingGitMetadata() {
     PipelineExecutionRequest request = PipelineExecutionRequest.builder()
         .pipelineName("test-pipeline")
-        .pipelineConfig("pipeline:\n  name: test")
+        .pipelineFilePath(".pipelines/default.yaml")
         .gitMetadata(null)
         .build();
 
@@ -143,21 +155,22 @@ class ExecutionControllerTest {
 
     verify(pipelineService, never()).createExecutionPlan(any(Path.class));
     verify(executionService, never())
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
+            anyString(), any(Path.class));
   }
 
   @Test
   void testExecutePipeline_runNumberFromDb() throws Exception {
-    // run_no now comes from the DB (via ExecutionResult), not an AtomicLong
     PipelineExecutionRequest request = createValidRequest();
 
     ExecutionResult firstResult = createSuccessExecutionResultWithRunNumber(1);
     ExecutionResult secondResult = createSuccessExecutionResultWithRunNumber(2);
 
     ExecutionPlan mockPlan = mockExecutionPlan();
+    when(workspaceService.prepareWorkspace(any())).thenReturn(FAKE_WORKSPACE);
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
     when(executionService.executeSequential(
-        any(ExecutionPlan.class), any(GitMetadata.class), anyString()))
+        any(ExecutionPlan.class), any(GitMetadata.class), anyString(), any(Path.class)))
         .thenReturn(firstResult)
         .thenReturn(secondResult);
 
@@ -181,7 +194,8 @@ class ExecutionControllerTest {
 
     verify(pipelineService, times(2)).createExecutionPlan(any(Path.class));
     verify(executionService, times(2))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
+            anyString(), any(Path.class));
   }
 
   @Test
@@ -203,9 +217,10 @@ class ExecutionControllerTest {
         .build();
 
     ExecutionPlan mockPlan = mockExecutionPlan();
+    when(workspaceService.prepareWorkspace(any())).thenReturn(FAKE_WORKSPACE);
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
     when(executionService.executeSequential(
-        any(ExecutionPlan.class), any(GitMetadata.class), anyString()))
+        any(ExecutionPlan.class), any(GitMetadata.class), anyString(), any(Path.class)))
         .thenReturn(result);
 
     webTestClient.post()
@@ -222,7 +237,8 @@ class ExecutionControllerTest {
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
+            anyString(), any(Path.class));
   }
 
   @Test
@@ -242,9 +258,10 @@ class ExecutionControllerTest {
         .build();
 
     ExecutionPlan mockPlan = mockExecutionPlan();
+    when(workspaceService.prepareWorkspace(any())).thenReturn(FAKE_WORKSPACE);
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
     when(executionService.executeSequential(
-        any(ExecutionPlan.class), any(GitMetadata.class), anyString()))
+        any(ExecutionPlan.class), any(GitMetadata.class), anyString(), any(Path.class)))
         .thenReturn(result);
 
     webTestClient.post()
@@ -261,7 +278,8 @@ class ExecutionControllerTest {
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
+            anyString(), any(Path.class));
   }
 
   @Test
@@ -279,9 +297,10 @@ class ExecutionControllerTest {
         .build();
 
     ExecutionPlan mockPlan = mockExecutionPlan();
+    when(workspaceService.prepareWorkspace(any())).thenReturn(FAKE_WORKSPACE);
     when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
     when(executionService.executeSequential(
-        any(ExecutionPlan.class), any(GitMetadata.class), anyString()))
+        any(ExecutionPlan.class), any(GitMetadata.class), anyString(), any(Path.class)))
         .thenReturn(result);
 
     webTestClient.post()
@@ -296,7 +315,8 @@ class ExecutionControllerTest {
 
     verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
     verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class), anyString());
+        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
+            anyString(), any(Path.class));
   }
 
   // ── helpers ────────────────────────────────────────────────────────────────
@@ -312,23 +332,9 @@ class ExecutionControllerTest {
   private PipelineExecutionRequest createValidRequest() {
     return PipelineExecutionRequest.builder()
         .pipelineName("test-pipeline")
-        .pipelineConfig(createValidYamlConfig())
+        .pipelineFilePath(".pipelines/test-pipeline.yaml")
         .gitMetadata(createValidGitMetadata())
         .build();
-  }
-
-  private String createValidYamlConfig() {
-    return """
-        pipeline:
-          name: test-pipeline
-          stage:
-            - name: build
-              jobs:
-                - name: compile
-                  image: maven:3.8
-                  steps:
-                    - mvn clean install
-        """;
   }
 
   private GitMetadata createValidGitMetadata() {

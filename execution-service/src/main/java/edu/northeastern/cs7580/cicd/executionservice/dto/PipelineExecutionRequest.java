@@ -11,27 +11,17 @@ import lombok.NoArgsConstructor;
 /**
  * Request object for initiating a pipeline execution.
  *
- * <p>This DTO is received from the API Gateway and contains the complete
- * pipeline configuration as YAML text, along with Git metadata for tracking
- * the source code version being executed.
+ * <p>This DTO is received from the API Gateway and contains the relative path
+ * to the pipeline YAML file (within the repository), along with Git metadata
+ * used to clone the correct version of the repository.
  *
  * <p><b>Request Flow:</b>
  * <ol>
- *   <li>CLI reads pipeline YAML file from local filesystem</li>
- *   <li>CLI sends YAML content (as string) to API Gateway</li>
+ *   <li>CLI resolves the pipeline YAML file path under .pipelines/</li>
+ *   <li>CLI sends the relative file path and Git metadata to the API Gateway</li>
  *   <li>API Gateway forwards to Execution Service</li>
- *   <li>Execution Service writes YAML to temp file for validation</li>
+ *   <li>Execution Service clones the repository and reads the YAML from the workspace</li>
  * </ol>
- *
- * <p><b>Why YAML as String?</b>
- * The pipeline configuration is sent as a string rather than pre-parsed
- * because:
- * <ul>
- *   <li>The pipeline library expects file paths for validation</li>
- *   <li>Maintains separation between API layer and domain model</li>
- *   <li>Allows the service to control parsing and validation</li>
- *   <li>Preserves original YAML structure for error reporting</li>
- * </ul>
  */
 @Data
 @Builder
@@ -52,28 +42,15 @@ public class PipelineExecutionRequest {
   private String pipelineName;
 
   /**
-   * Complete YAML configuration for the pipeline.
+   * Relative path to the pipeline YAML file from the repository root.
    *
-   * <p>This is the full text content of the pipeline configuration file,
-   * including all stages, jobs, steps, and dependencies. The Execution
-   * Service will write this to a temporary file for validation and
-   * execution plan generation.
+   * <p>After cloning the repository, the Execution Service reads the YAML
+   * file at this path within the cloned workspace.
    *
-   * <p>Example content:
-   * <pre>
-   * pipeline:
-   *   name: default
-   *   stage:
-   *     - name: build
-   *       jobs:
-   *         - name: compile
-   *           image: maven:3.8
-   *           steps:
-   *             - mvn clean install
-   * </pre>
+   * <p>Example: {@code ".pipelines/default.yaml"}
    */
-  @NotBlank(message = "Pipeline config is required")
-  private String pipelineConfig;
+  @NotBlank(message = "Pipeline file path is required")
+  private String pipelineFilePath;
 
   /**
    * Git repository metadata for this execution.
