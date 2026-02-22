@@ -1,6 +1,6 @@
 # CLI Module
 
-The CLI (Command-Line Interface) is the primary user interface for interacting with the CI/CD pipeline system. It provides commands for validating pipeline configurations, previewing execution plans, and triggering remote pipeline executions, and retrieving execution reports through the API Gateway.
+The CLI (Command-Line Interface) is the primary user interface for interacting with the CI/CD pipeline system. It provides commands for validating pipeline configurations, previewing execution plans, triggering remote pipeline executions, and retrieving execution reports through the API Gateway.
 
 ## Overview
 
@@ -55,7 +55,7 @@ src/main/java/edu/northeastern/cs7580/cicd/cli/
 │       ├── RunRequestDto.java          # Execution request model
 │       └── RunResponseDto.java         # Execution response model
 ├── exceptions/
-│   └── ReportNotFoundException.java  # Unchecked exception for HTTP 404
+│   └── ReportNotFoundException.java    # Unchecked exception for HTTP 404
 └── configs/
     └── CliConfig.java                  # Configuration management
 ```
@@ -68,11 +68,17 @@ src/main/java/edu/northeastern/cs7580/cicd/cli/
 3. Delegate to pipeline library for validation/planning
 4. Format and display results
 
-**Remote Commands** (`run`, `report`):
+**Remote Commands** (`run`):
 1. Detect Git repository root
-2. Validate Git state — branch/commit matching (`run` only)
-3. Send HTTP request to API Gateway
-4. Display response
+2. Validate Git state (branch/commit matching)
+3. Read pipeline configuration
+4. Send HTTP request to API Gateway
+5. Display execution response
+
+**Remote Commands** (`report`):
+1. Build API Gateway URL from provided options
+2. Send HTTP GET request to API Gateway
+3. Print YAML-formatted response to stdout
 
 ## Commands
 
@@ -207,55 +213,196 @@ cicd report --pipeline default --run 1 --stage build --job compile
 - `2` - API Gateway unreachable
 - `10` - Invalid CLI arguments (e.g. `--stage` without `--run`)
 
-
-
 ## Configuration
 
 ### API Gateway URL
 
-Resolved in the following priority order:
+The CLI communicates with the API Gateway for remote operations. The base URL can be configured via:
+
+**Resolution Order**:
 1. System property: `-Dcicd.gateway.baseUrl=http://gateway:8080`
 2. Environment variable: `CICD_GATEWAY_BASE_URL=http://gateway:8080`
 3. Default: `http://localhost:8080`
 
+**Examples**:
+
+```bash
+# Using environment variable
+export CICD_GATEWAY_BASE_URL=http://api-gateway:8080
+cicd run --name default
+
+# Using system property
+java -Dcicd.gateway.baseUrl=http://api-gateway:8080 -jar cli.jar run --name default
+```
+
+### Default Paths
+
+**Pipeline Configuration Default**: `.pipelines/pipeline.yaml`
+
+When no path is provided to `verify`, this default path is used relative to the repository root.
+
 ## Exit Codes
 
-| Code | Constant | Meaning |
-|------|----------|---------|
-| 0 | `OK` | Success |
-| 1 | `CONFIG_VALIDATION_ERROR` | Invalid config, YAML errors, resource not found |
-| 2 | `RUNTIME_EXECUTION_ERROR` | Execution failed, network errors |
-| 3 | `GIT_REPOSITORY_ERROR` | Not in Git repo, branch/commit mismatch |
-| 4 | `DOCKER_ERROR` | Container operations failed (future) |
-| 5 | `DATABASE_ERROR` | Report storage/retrieval failed (future) |
-| 10 | `INVALID_CLI_ARGUMENTS` | Missing required options, invalid arguments |
+The CLI uses standardized exit codes for consistent error handling:
+
+### Success
+- **0 (OK)** - Command completed successfully
+
+### Operational Errors (1-5)
+- **1 (CONFIG_VALIDATION_ERROR)** - Invalid pipeline configuration, YAML errors, circular dependencies, resource not found (404)
+- **2 (RUNTIME_EXECUTION_ERROR)** - Pipeline execution failed, network errors, API Gateway unreachable
+- **3 (GIT_REPOSITORY_ERROR)** - Not in Git repository, branch/commit mismatch
+- **4 (DOCKER_ERROR)** - Container operations failed (future)
+- **5 (DATABASE_ERROR)** - Report storage/retrieval failed (future)
+
+### User Input Errors (10+)
+- **10 (INVALID_CLI_ARGUMENTS)** - Missing required options, invalid paths, malformed arguments
+
+**Usage in Scripts**:
+```bash
+#!/bin/bash
+cicd verify .pipelines/default.yaml
+if [ $? -eq 0 ]; then
+  echo "Validation passed"
+  cicd run --name default
+else
+  echo "Validation failed"
+  exit 1
+fi
+```
 
 ## Path Policy
 
-All pipeline configuration paths must be:
-1. **Relative** — absolute paths are rejected
-2. **No traversal** — paths with `..` escaping repo root are rejected
-3. **Under `.pipelines/`** — all configs must live in the `.pipelines/` directory
-4. **Existing** — path must reference an existing file or directory
+The CLI enforces strict path validation rules:
+
+### Rules
+1. **Relative Paths Only** - Absolute paths are rejected
+2. **No Path Traversal** - Paths with `..` that escape repository root are rejected
+3. **Under .pipelines/** - All configurations must be in `.pipelines/` directory
+4. **Must Exist** - Path must reference an existing file or directory
+
+### Examples
+
+**Valid Paths**:
+```bash
+cicd verify .pipelines/default.yaml
+cicd verify .pipelines/prod/release.yaml
+cicd verify .pipelines/
+```
+
+**Invalid Paths**:
+```bash
+cicd verify /home/user/pipeline.yaml           # Absolute path
+cicd verify .pipelines/../../config.yaml       # Path traversal
+cicd verify config/pipeline.yaml               # Not under .pipelines/
+cicd verify .pipelines/nonexistent.yaml        # File not found
+```
+
+## Git Repository Requirements
+
+All CLI commands must be executed from within a Git repository:
+
+### Repository Detection
+- CLI searches upward from current directory for `.git/` folder
+- Operations are scoped to the repository containing `.git/`
+- All paths are resolved relative to repository root
+
+### Git State Validation (for `run` command)
+
+The `run` command validates that the current Git state matches execution parameters:
+
+**Branch Validation**:
+- If `--branch` is specified, current branch must match
+- Detached HEAD is rejected when branch is required
+- Provides clear error messages for mismatches
+
+**Commit Validation**:
+- If `--commit` is specified (and not `latest`), HEAD must match
+- Accepts full SHA-1 hash or prefix
+- Keyword `latest` skips commit validation
+
+**Error Examples**:
+```
+Branch mismatch: requested 'feature-x' but current branch is 'main'.
+Commit mismatch: requested 'abc123' but current HEAD is 'def456'.
+Detached HEAD at abc123; expected branch 'main'.
+```
 
 ## Running the CLI
+
+### Prerequisites
+
+- **Java**: 21 or higher
+- **Git**: Repository must be initialized
+- **API Gateway**: Required for remote operations (default: http://localhost:8080)
 
 ### Building
 
 ```bash
+# Build the CLI
 ./gradlew :cli:build
+
+# Create distribution
+./gradlew :cli:assembleDist
+
+# Install locally
 ./gradlew :cli:installDist
 ```
 
 ### Execution
 
 ```bash
-# From installed distribution
+# Run from build
+./gradlew :cli:run --args='verify .pipelines/default.yaml'
+
+# Run from installed distribution
 ./cli/build/install/cli/bin/cicd verify .pipelines/default.yaml
 
 # Show help
 cicd --help
+cicd verify --help
 cicd report --help
+```
+
+### Common Workflows
+
+**Local Validation Before Commit**:
+```bash
+# Validate all pipelines
+cicd verify .pipelines/
+
+# Preview execution
+cicd dryrun .pipelines/default.yaml
+
+# Commit if valid
+git add .pipelines/
+git commit -m "Add pipeline configuration"
+```
+
+**Remote Execution**:
+```bash
+# Execute on current branch
+cicd run --name default
+
+# Execute on specific branch
+git checkout feature-x
+cicd run --name default --branch feature-x
+
+# Execute specific commit
+git checkout main
+cicd run --name default --branch main --commit abc123
+```
+
+**Viewing Reports**:
+```bash
+# Check all runs for a pipeline
+cicd report --pipeline default
+
+# Investigate a specific failed run
+cicd report --pipeline default --run 2
+
+# Drill into a failing stage
+cicd report --pipeline default --run 2 --stage build
 ```
 
 ## Testing
@@ -263,30 +410,235 @@ cicd report --help
 ### Unit Tests
 
 ```bash
+# Run all CLI tests
 ./gradlew :cli:test
+
+# Run specific test class
+./gradlew :cli:test --tests VerifyCommandTest
+
+# Generate coverage report
 ./gradlew :cli:test :cli:jacocoTestReport
 ```
 
-### Integration Tests (BATS)
+### Integration Tests
 
 ```bash
+# Build and install CLI
 ./gradlew :cli:installDist
+
+# Run BATS integration tests
 bats tests/integration/verify.bats
 bats tests/integration/dryrun.bats
 bats tests/integration/run.bats
-# report.bats — pending backend implementation
+# report.bats — pending API Gateway and Report Service implementation
+```
+
+### Manual Testing
+
+```bash
+# Test verify command
+cd /path/to/git/repo
+cicd verify .pipelines/default.yaml
+
+# Test with invalid config
+cicd verify .pipelines/broken.yaml
+
+# Test dryrun
+cicd dryrun .pipelines/default.yaml
+
+# Test run (requires API Gateway)
+cicd run --name default
+
+# Test report (requires API Gateway and Report Service)
+cicd report --pipeline default
 ```
 
 ## Technology Stack
 
-- **Picocli** 4.7.6 — command parsing and validation
-- **JGit** — Git repository operations
-- **Jackson** — JSON serialization for API Gateway communication
-- **SnakeYAML** 2.3 — YAML output formatting for report command
-- **Java HTTP Client** — standard library HTTP client
-- **JUnit 5** + **Mockito** — unit testing
-- **BATS** — integration testing
-`
+### Core Dependencies
+
+- **Picocli** 4.7.6: Command-line interface framework
+- **JGit**: Git repository operations
+- **Jackson**: JSON serialization for API Gateway communication
+- **SnakeYAML** 2.3: YAML output formatting for the `report` command
+- **Java HTTP Client**: Standard library HTTP client for API Gateway requests
+
+### Testing
+
+- **JUnit 5** 5.10.0: Testing framework
+- **Mockito** 5.21.0: Mocking framework
+- **BATS**: Bash Automated Testing System for integration tests
+
+### Integration
+
+**Pipeline Library**: Local validation and execution planning
+- `PipelineService` - Validates configurations and creates execution plans
+- `PipelineServiceFactory` - Factory for service instances
+- Exception handling for validation errors
+
+## Integration with Services
+
+### API Gateway Communication
+
+The CLI communicates with the API Gateway for remote operations:
+
+**Request Flow (`run`)**:
+1. CLI validates local Git state
+2. Reads pipeline configuration from `.pipelines/`
+3. Constructs JSON request with pipeline config and Git metadata
+4. Sends HTTP POST to API Gateway
+5. Displays response (execution ID, status, message)
+
+**Request Flow (`report`)**:
+1. CLI builds URL from provided options
+2. Sends HTTP GET to API Gateway report endpoint
+3. Deserializes JSON response into a map
+4. Prints YAML-formatted output to stdout
+
+**Run Request Format**:
+```json
+{
+  "pipelineName": "default",
+  "pipelineConfig": "pipeline:\n  name: default\n...",
+  "gitMetadata": {
+    "repository": "git@github.com:user/repo.git",
+    "branch": "main",
+    "commitHash": "abc123def456..."
+  }
+}
+```
+
+**Run Response Format**:
+```json
+{
+  "executionId": "uuid-string",
+  "pipelineName": "default",
+  "runNumber": 42,
+  "status": "QUEUED",
+  "message": "Pipeline queued for execution"
+}
+```
+
+### Pipeline Library Integration
+
+Local commands (`verify`, `dryrun`) use the pipeline library directly:
+
+**Validation Flow**:
+1. CLI resolves and validates file path
+2. Delegates to `PipelineService.validatePipeline()`
+3. Catches `ValidationException` with detailed error messages
+4. Formats errors for CLI output with file:line:column
+
+**Execution Plan Flow**:
+1. CLI validates pipeline configuration
+2. Calls `PipelineService.createExecutionPlan()`
+3. Uses `DryrunFormatter` to convert plan to YAML-style output
+4. Displays formatted execution preview
+
+## Error Handling
+
+### Validation Errors
+
+Configuration validation errors include precise locations:
+
+```
+.pipelines/bad-config.yaml:2:9: ERROR, Wrong type for 'pipeline.name'. Expected String, got integer
+.pipelines/bad-config.yaml:15:5: ERROR, Job 'deploy' references non-existent stage 'production'
+.pipelines/bad-config.yaml:20:1: ERROR, Cycle detected in 'needs' requirements: job1 -> job2 -> job3 -> job1
+```
+
+### Git Errors
+
+Git-related errors are clear and actionable:
+
+```
+Error: cicd must be run from within a Git repository
+Branch mismatch: requested 'feature-x' but current branch is 'main'
+Commit mismatch: requested 'abc123' but current HEAD is 'def456'
+```
+
+### Network Errors
+
+Remote operation errors include HTTP details:
+
+```
+Execution request failed: HTTP 400 - Invalid pipeline configuration
+Execution request failed: HTTP 500 - Internal server error
+Failed to connect to the API Gateway. Is it running?
+```
+
+## Troubleshooting
+
+### Common Issues
+
+**"Error: cicd must be run from within a Git repository"**
+- Ensure current directory is within a Git repository
+- Check that `.git/` directory exists in repository root
+- Run `git init` if starting a new repository
+
+**"absolute paths are not allowed"**
+- Use repository-relative paths only
+- Example: Use `.pipelines/default.yaml` instead of `/home/user/repo/.pipelines/default.yaml`
+
+**"configuration files must be located under .pipelines/"**
+- All pipeline configs must be in `.pipelines/` directory at repo root
+- Create directory: `mkdir -p .pipelines`
+- Move configuration files to `.pipelines/`
+
+**"Branch mismatch: requested 'X' but current branch is 'Y'"**
+- Checkout the correct branch: `git checkout X`
+- Or run without `--branch` to use current branch
+- Use `git branch` to verify current branch
+
+**"Commit mismatch: requested 'X' but current HEAD is 'Y'"**
+- Checkout the correct commit: `git checkout X`
+- Or use `--commit latest` to skip validation
+- Use `git log --oneline` to find commit hashes
+
+**"Failed to connect to the API Gateway. Is it running?"**
+- Verify API Gateway is running: `curl http://localhost:8080/api/v1/pipelines/health`
+- Check API Gateway URL configuration
+- Ensure firewall allows connection to API Gateway port
+
+**"Invalid options: --name and --file are mutually exclusive"**
+- Use either `--name` OR `--file`, not both
+- `--name` for pipelines in `.pipelines/`
+- `--file` for specific pipeline file path
+
+**"Error: --stage requires --run" / "Error: --job requires --stage"**
+- Provide options in order: `--pipeline` → `--run` → `--stage` → `--job`
+- Each level requires the one above it
+
+## Development Guidelines
+
+### Adding New Commands
+
+1. Create command class in `commands/` package
+2. Implement `Callable<Integer>` interface
+3. Add Picocli `@Command` annotation
+4. Implement validation and error handling
+5. Register command in `CicdCli` subcommands
+6. Write unit tests for command logic
+7. Add BATS integration tests for CLI behavior
+8. Update help documentation
+
+### Adding New Validators
+
+1. Create validator in `cores/` package
+2. Implement clear validation rules
+3. Throw specific exceptions with helpful messages
+4. Write comprehensive unit tests
+5. Document validation rules in Javadoc
+6. Integrate with command execution flow
+
+### Code Quality Standards
+
+- Follow existing code patterns and structure
+- Write comprehensive Javadoc for all public classes/methods
+- Maintain test coverage above 70%
+- Use Picocli best practices for command definition
+- Provide clear, actionable error messages
+- Run all checks before committing: `./gradlew check`
 
 ## Project Structure
 
@@ -315,6 +667,6 @@ cli/
 │       ├── verify.bats
 │       ├── dryrun.bats
 │       ├── run.bats
-│       └── report.bats 
+│       └── report.bats
 └── build.gradle
 ```
