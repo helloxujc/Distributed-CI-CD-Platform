@@ -58,39 +58,40 @@ public class ExecutionService {
   private static final String STAGE_RUN_ID_KEY = "__stageRunId__";
 
   private final DockerExecutor dockerExecutor;
-  private final WorkspaceService workspaceService;
   private final ExecutionPersistenceService persistenceService;
 
   /**
    * Constructs an {@code ExecutionService} with the required collaborators.
    *
    * @param dockerExecutor     executes individual jobs inside Docker containers
-   * @param workspaceService   clones the repository and prepares a local workspace
    * @param persistenceService writes and updates execution records in PostgreSQL
    */
   public ExecutionService(DockerExecutor dockerExecutor,
-                          WorkspaceService workspaceService,
                           ExecutionPersistenceService persistenceService) {
     this.dockerExecutor = dockerExecutor;
-    this.workspaceService = workspaceService;
     this.persistenceService = persistenceService;
   }
 
   /**
    * Executes the provided plan sequentially and persists all results to the database.
    *
+   * <p>The workspace directory is prepared by the caller ({@code ExecutionController})
+   * before invoking this method. Cleanup is also the caller's responsibility.
+   *
    * <p>The {@code run_no} is read directly from the saved entity (populated by
    * {@code @Generated} after INSERT) — no extra query needed.
    *
-   * @param plan         validated execution plan produced by the pipeline library
-   * @param gitMetadata  repository metadata (URL, branch, commit hash)
-   * @param pipelineName logical name of the pipeline
+   * @param plan          validated execution plan produced by the pipeline library
+   * @param gitMetadata   repository metadata (URL, branch, commit hash)
+   * @param pipelineName  logical name of the pipeline
+   * @param workspacePath path to the pre-cloned repository workspace
    * @return the complete execution result, including all job outcomes and the
    *         database-assigned {@code run_no}
    */
   public ExecutionResult executeSequential(ExecutionPlan plan,
                                            GitMetadata gitMetadata,
-                                           String pipelineName) {
+                                           String pipelineName,
+                                           java.nio.file.Path workspacePath) {
     // 1. Persist pipeline definition + open run
     Long pipelineId = persistenceService.upsertPipeline(pipelineName, gitMetadata);
     PipelineRunEntity pipelineRun = persistenceService.createPipelineRun(pipelineId, gitMetadata);
@@ -101,14 +102,8 @@ public class ExecutionService {
     Map<String, Map<String, Long>> idMap =
         persistenceService.preCreateStagesAndJobs(pipelineRunId, plan);
 
-    // 3. Clone repo and run
-    var workspacePath = workspaceService.prepareWorkspace(gitMetadata);
-    ExecutionResult result;
-    try {
-      result = executeWithWorkspace(plan, workspacePath, idMap);
-    } finally {
-      workspaceService.cleanupWorkspace(workspacePath);
-    }
+    // 3. Run with the provided workspace
+    ExecutionResult result = executeWithWorkspace(plan, workspacePath, idMap);
 
     // 4. Close the pipeline run
     ExecutionStatus finalStatus = result.isSuccess()
@@ -197,7 +192,9 @@ public class ExecutionService {
     }
 
     boolean success = !pipelineFailed;
-    if (success) log.info("All jobs completed successfully");
+    if (success) {
+      log.info("All jobs completed successfully");
+    }
 
     return ExecutionResult.builder()
         .jobResults(jobResults)
@@ -245,7 +242,9 @@ public class ExecutionService {
    */
   private boolean canRun(Job job, Map<String, JobStatus> statusMap) {
     List<String> needs = job.getNeeds();
-    if (needs == null || needs.isEmpty()) return true;
+    if (needs == null || needs.isEmpty()) {
+      return true;
+    }
     return needs.stream()
         .allMatch(dep -> statusMap.getOrDefault(dep, JobStatus.SKIPPED) == JobStatus.COMPLETED);
   }

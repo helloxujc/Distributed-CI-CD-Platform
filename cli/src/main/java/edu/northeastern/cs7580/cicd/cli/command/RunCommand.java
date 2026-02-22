@@ -159,9 +159,9 @@ public final class RunCommand implements Callable<Integer> {
       return ExitCodes.GIT_REPOSITORY_ERROR;
     }
 
-    String yamlContent;
+    String pipelineFilePath;
     try {
-      yamlContent = resolveYamlContent(repoRoot, name, file);
+      pipelineFilePath = resolveYamlFilePath(repoRoot, name, file);
     } catch (IOException e) {
       System.err.println("Failed to read pipeline configuration: " + e.getMessage());
       return ExitCodes.RUNTIME_EXECUTION_ERROR;
@@ -188,7 +188,7 @@ public final class RunCommand implements Callable<Integer> {
     }
     String filePath = file == null ? null : file.toString();
     RunRequestDto request = new RunRequestDto(pipelineName, filePath, branch, resolvedCommit);
-    request.setPipelineConfig(yamlContent);
+    request.setPipelineFilePath(pipelineFilePath);
     request.setRepositoryUrl(repositoryUrl);
     request.setResolvedCommitHash(resolvedCommit);
 
@@ -220,23 +220,23 @@ public final class RunCommand implements Callable<Integer> {
   }
 
   /**
-   * Reads the YAML pipeline configuration content.
+   * Resolves the relative path to the pipeline YAML file.
    *
-   * <p>If {@code pipelineFile} is provided, reads that file directly. Otherwise,
-   * scans all YAML files under {@code {repoRoot}/.pipelines/} for one whose
-   * {@code pipeline.name} field matches the given {@code pipelineName}.
+   * <p>If {@code pipelineFile} is provided, returns its relative path directly.
+   * Otherwise, scans all YAML files under {@code {repoRoot}/.pipelines/} for one
+   * whose {@code pipeline.name} field matches the given {@code pipelineName}, and
+   * returns its path relative to the repo root.
    *
    * @param repoRoot repository root directory
    * @param pipelineName pipeline name to search for (nullable)
    * @param pipelineFile explicit file path (nullable)
-   * @return YAML file content as a string
-   * @throws IOException if the file cannot be read or no matching file is found
+   * @return relative path from repo root (e.g. .pipelines/default.yaml)
+   * @throws IOException if no matching file is found
    */
-  private String resolveYamlContent(Path repoRoot, String pipelineName, Path pipelineFile)
+  private String resolveYamlFilePath(Path repoRoot, String pipelineName, Path pipelineFile)
       throws IOException {
     if (pipelineFile != null) {
-      Path resolved = repoRoot.resolve(pipelineFile);
-      return Files.readString(resolved);
+      return pipelineFile.toString();
     }
 
     Path pipelinesDir = repoRoot.resolve(PIPELINES_DIR);
@@ -249,7 +249,7 @@ public final class RunCommand implements Callable<Integer> {
       for (Path candidate : stream) {
         String content = Files.readString(candidate);
         if (containsPipelineName(content, pipelineName)) {
-          return content;
+          return repoRoot.relativize(candidate).toString();
         }
       }
     }

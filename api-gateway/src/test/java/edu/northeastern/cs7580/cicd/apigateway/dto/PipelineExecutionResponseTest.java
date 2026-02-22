@@ -242,7 +242,7 @@ class PipelineExecutionResponseTest {
   private PipelineExecutionRequest createValidRequest() {
     return PipelineExecutionRequest.builder()
         .pipelineName("default")
-        .pipelineConfig("pipeline:\n  name: default\nstages:\n  - build")
+        .pipelineFilePath(".pipelines/default.yaml")
         .gitMetadata(createValidGitMetadata())
         .build();
   }

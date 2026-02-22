@@ -1,19 +1,18 @@
 package edu.northeastern.cs7580.cicd.executionservice.controller;
 
+import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionRequest;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionResponse;
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import edu.northeastern.cs7580.cicd.executionservice.service.ExecutionService;
+import edu.northeastern.cs7580.cicd.executionservice.service.WorkspaceService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
 import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import jakarta.validation.Valid;
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,22 +28,20 @@ import org.springframework.web.bind.annotation.RestController;
  * REST controller for pipeline execution operations.
  *
  * <p>This controller receives pipeline execution requests from the API Gateway,
- * validates and parses the pipeline configuration, creates execution plans,
- * and orchestrates job execution through the ExecutionService.
+ * clones the repository, reads and validates the pipeline configuration from
+ * the cloned workspace, creates an execution plan, and delegates job execution
+ * to {@link ExecutionService}.
  *
  * <p><b>Request Flow:</b>
  * <ol>
  *   <li>Receive {@link PipelineExecutionRequest} from API Gateway</li>
- *   <li>Write pipeline YAML config to temporary file</li>
+ *   <li>Clone the repository via {@link WorkspaceService}</li>
+ *   <li>Read the pipeline YAML from the cloned workspace</li>
  *   <li>Validate configuration and create {@link ExecutionPlan}</li>
  *   <li>Execute pipeline sequentially via {@link ExecutionService}</li>
+ *   <li>Clean up the workspace</li>
  *   <li>Return {@link PipelineExecutionResponse} with execution results</li>
  * </ol>
- *
- * <p>The controller handles the impedance mismatch between the API Gateway's
- * string-based YAML configuration and the Execution Service's file-based
- * pipeline library by creating temporary YAML files for validation and
- * execution plan generation.
  *
  * <p>Run numbers are assigned by a PostgreSQL trigger scoped per pipeline and
  * are persisted by {@link ExecutionService}. The response includes the run number
@@ -55,64 +52,55 @@ import org.springframework.web.bind.annotation.RestController;
 public class ExecutionController {
 
   private static final Logger logger = LoggerFactory.getLogger(ExecutionController.class);
-  private static final String TEMP_CONFIG_DIR = "tmp/pipeline-configs";
+
   private final ExecutionService executionService;
+  private final WorkspaceService workspaceService;
   private final PipelineService pipelineService;
 
   /**
-   * Constructs an {@code ExecutionController} with the required execution service.
-   *
-   * <p>The {@link PipelineService} is created via its factory. The temporary config
-   * directory is created eagerly so that subsequent requests do not fail due to a
-   * missing directory.
+   * Constructs an {@code ExecutionController} with the required collaborators.
    *
    * @param executionService the service responsible for running pipelines and
    *                         persisting execution records
+   * @param workspaceService the service responsible for cloning the repository
    */
   @Autowired
-  public ExecutionController(ExecutionService executionService) {
+  public ExecutionController(ExecutionService executionService,
+                             WorkspaceService workspaceService) {
     this.executionService = executionService;
+    this.workspaceService = workspaceService;
     this.pipelineService = PipelineServiceFactory.create();
-
-    try {
-      Files.createDirectories(Paths.get(TEMP_CONFIG_DIR));
-    } catch (IOException e) {
-      logger.error("Failed to create temp config directory: {}", TEMP_CONFIG_DIR, e);
-    }
   }
 
   /**
-   * Constructor for testing — allows injection of a custom {@link PipelineService}.
+   * Constructor for testing — allows injection of custom collaborators.
    *
    * <p>This constructor is intentionally {@code protected} to limit its use to
    * test subclasses and avoid accidental use in production code.
    *
    * @param executionService the execution service
+   * @param workspaceService the workspace service (typically a mock in tests)
    * @param pipelineService  the pipeline service (typically a mock in tests)
    */
   protected ExecutionController(ExecutionService executionService,
+                                WorkspaceService workspaceService,
                                 PipelineService pipelineService) {
     this.executionService = executionService;
+    this.workspaceService = workspaceService;
     this.pipelineService = pipelineService;
   }
 
   /**
-   * Executes a pipeline based on the provided YAML configuration.
-   *
-   * <p>The YAML config is written to a temporary file so the pipeline library
-   * can validate it and produce a topologically sorted {@link ExecutionPlan}.
-   * The plan is then handed off to {@link ExecutionService}, which runs each
-   * job sequentially inside Docker containers and writes execution records to
-   * PostgreSQL. The temporary file is always deleted in the {@code finally} block.
+   * Executes a pipeline by cloning the repository and running the specified pipeline file.
    *
    * <p><b>Execution Process:</b>
    * <ol>
    *   <li>Generate unique execution ID (UUID)</li>
-   *   <li>Write YAML config to a temporary file</li>
+   *   <li>Clone the repository at the specified branch/commit via {@link WorkspaceService}</li>
+   *   <li>Resolve the pipeline YAML file within the cloned workspace</li>
    *   <li>Validate configuration and build an {@link ExecutionPlan}</li>
    *   <li>Execute jobs sequentially via {@link ExecutionService}</li>
-   *   <li>Map the {@link ExecutionResult} to a {@link PipelineExecutionResponse}</li>
-   *   <li>Delete the temporary file</li>
+   *   <li>Clean up the cloned workspace</li>
    * </ol>
    *
    * <p><b>Response Status Values:</b>
@@ -122,7 +110,7 @@ public class ExecutionController {
    *   <li>{@code VALIDATION_FAILED} — the YAML configuration is invalid</li>
    * </ul>
    *
-   * @param request pipeline execution request containing YAML config and Git metadata
+   * @param request pipeline execution request containing file path and Git metadata
    * @return HTTP 201 with a {@link PipelineExecutionResponse} on success or failure,
    *         HTTP 400 on validation errors, HTTP 500 on unexpected errors
    */
@@ -131,20 +119,22 @@ public class ExecutionController {
       @Valid @RequestBody PipelineExecutionRequest request) {
 
     String executionId = UUID.randomUUID().toString();
+    GitMetadata gitMetadata = request.getGitMetadata();
 
     logger.info("Received execution request (ID: {}): pipeline={}, branch={}, commit={}",
         executionId,
         request.getPipelineName(),
-        request.getGitMetadata().getBranch(),
-        request.getGitMetadata().getCommitHash());
+        gitMetadata.getBranch(),
+        gitMetadata.getCommitHash());
 
-    Path tempConfigFile = null;
+    Path workspacePath = null;
 
     try {
-      tempConfigFile = writeTempConfigFile(executionId, request.getPipelineConfig());
-      logger.debug("Created temporary config file: {}", tempConfigFile);
+      workspacePath = workspaceService.prepareWorkspace(gitMetadata);
+      logger.debug("Cloned workspace (ID: {}): {}", executionId, workspacePath);
 
-      ExecutionPlan plan = pipelineService.createExecutionPlan(tempConfigFile);
+      Path yamlPath = workspacePath.resolve(request.getPipelineFilePath());
+      ExecutionPlan plan = pipelineService.createExecutionPlan(yamlPath);
       logger.info("Created execution plan (ID: {}): {} stages, {} total jobs",
           executionId,
           plan.getStages().size(),
@@ -152,8 +142,9 @@ public class ExecutionController {
 
       ExecutionResult result = executionService.executeSequential(
           plan,
-          request.getGitMetadata(),
-          request.getPipelineName()
+          gitMetadata,
+          request.getPipelineName(),
+          workspacePath
       );
 
       if (result.isSuccess()) {
@@ -207,32 +198,7 @@ public class ExecutionController {
               .build());
 
     } finally {
-      if (tempConfigFile != null) {
-        try {
-          Files.deleteIfExists(tempConfigFile);
-          logger.debug("Deleted temporary config file: {}", tempConfigFile);
-        } catch (IOException e) {
-          logger.warn("Failed to delete temporary config file: {}", tempConfigFile, e);
-        }
-      }
+      workspaceService.cleanupWorkspace(workspacePath);
     }
-  }
-
-  /**
-   * Writes the pipeline YAML configuration to a temporary file.
-   *
-   * <p>The pipeline library requires a file path for validation and execution
-   * plan generation. The file is named after the execution ID to avoid collisions
-   * between concurrent requests. It is always deleted after execution completes.
-   *
-   * @param executionId unique execution ID used as the filename
-   * @param yamlConfig  full YAML content of the pipeline configuration
-   * @return path to the created temporary file
-   * @throws IOException if the file cannot be created or written
-   */
-  private Path writeTempConfigFile(String executionId, String yamlConfig) throws IOException {
-    Path tempFile = Paths.get(TEMP_CONFIG_DIR, executionId + ".yaml");
-    Files.writeString(tempFile, yamlConfig);
-    return tempFile;
   }
 }

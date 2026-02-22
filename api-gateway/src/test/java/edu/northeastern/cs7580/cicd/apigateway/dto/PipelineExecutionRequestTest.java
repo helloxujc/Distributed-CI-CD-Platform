@@ -39,7 +39,7 @@ class PipelineExecutionRequestTest {
   @Test
   void missingPipelineName_FailsValidation() {
     PipelineExecutionRequest request = PipelineExecutionRequest.builder()
-        .pipelineConfig("pipeline:\n  name: test")
+        .pipelineFilePath(".pipelines/default.yaml")
         .gitMetadata(createValidGitMetadata())
         .build();
 
@@ -55,7 +55,7 @@ class PipelineExecutionRequestTest {
   void blankPipelineName_FailsValidation() {
     PipelineExecutionRequest request = PipelineExecutionRequest.builder()
         .pipelineName("   ")
-        .pipelineConfig("pipeline:\n  name: test")
+        .pipelineFilePath(".pipelines/default.yaml")
         .gitMetadata(createValidGitMetadata())
         .build();
 
@@ -67,7 +67,7 @@ class PipelineExecutionRequestTest {
   }
 
   @Test
-  void missingPipelineConfig_FailsValidation() {
+  void missingPipelineFilePath_FailsValidation() {
     PipelineExecutionRequest request = PipelineExecutionRequest.builder()
         .pipelineName("default")
         .gitMetadata(createValidGitMetadata())
@@ -77,15 +77,15 @@ class PipelineExecutionRequestTest {
 
     assertEquals(1, violations.size());
     ConstraintViolation<PipelineExecutionRequest> violation = violations.iterator().next();
-    assertEquals("pipelineConfig", violation.getPropertyPath().toString());
-    assertEquals("Pipeline config is required", violation.getMessage());
+    assertEquals("pipelineFilePath", violation.getPropertyPath().toString());
+    assertEquals("Pipeline file path is required", violation.getMessage());
   }
 
   @Test
-  void blankPipelineConfig_FailsValidation() {
+  void blankPipelineFilePath_FailsValidation() {
     PipelineExecutionRequest request = PipelineExecutionRequest.builder()
         .pipelineName("default")
-        .pipelineConfig("")
+        .pipelineFilePath("   ")
         .gitMetadata(createValidGitMetadata())
         .build();
 
@@ -93,14 +93,14 @@ class PipelineExecutionRequestTest {
 
     assertEquals(1, violations.size());
     assertTrue(violations.stream()
-        .anyMatch(v -> v.getPropertyPath().toString().equals("pipelineConfig")));
+        .anyMatch(v -> v.getPropertyPath().toString().equals("pipelineFilePath")));
   }
 
   @Test
   void nullGitMetadata_FailsValidation() {
     PipelineExecutionRequest request = PipelineExecutionRequest.builder()
         .pipelineName("default")
-        .pipelineConfig("pipeline:\n  name: default")
+        .pipelineFilePath(".pipelines/default.yaml")
         .build();
 
     Set<ConstraintViolation<PipelineExecutionRequest>> violations = validator.validate(request);
@@ -120,7 +120,7 @@ class PipelineExecutionRequestTest {
 
     PipelineExecutionRequest request = PipelineExecutionRequest.builder()
         .pipelineName("default")
-        .pipelineConfig("pipeline:\n  name: default")
+        .pipelineFilePath(".pipelines/default.yaml")
         .gitMetadata(invalidMetadata)
         .build();
 
@@ -144,13 +144,12 @@ class PipelineExecutionRequestTest {
   void builder_CreatesValidObject() {
     PipelineExecutionRequest request = PipelineExecutionRequest.builder()
         .pipelineName("build-pipeline")
-        .pipelineConfig("pipeline:\n  name: build-pipeline\nstages:\n  - build")
+        .pipelineFilePath(".pipelines/default.yaml")
         .gitMetadata(createValidGitMetadata())
         .build();
 
     assertEquals("build-pipeline", request.getPipelineName());
-    assertEquals("pipeline:\n  name: build-pipeline\nstages:\n  - build",
-        request.getPipelineConfig());
+    assertEquals(".pipelines/default.yaml", request.getPipelineFilePath());
     assertNotNull(request.getGitMetadata());
     assertEquals("git@github.com:user/repo.git", request.getGitMetadata().getRepositoryUrl());
   }
@@ -162,7 +161,7 @@ class PipelineExecutionRequestTest {
     String json = objectMapper.writeValueAsString(request);
 
     assertTrue(json.contains("\"pipelineName\":\"default\""));
-    assertTrue(json.contains("\"pipelineConfig\":"));
+    assertTrue(json.contains("\"pipelineFilePath\":"));
     assertTrue(json.contains("\"gitMetadata\":{"));
     assertTrue(json.contains("\"repositoryUrl\":\"git@github.com:user/repo.git\""));
   }
@@ -172,7 +171,7 @@ class PipelineExecutionRequestTest {
     String json = """
         {
           "pipelineName": "test-pipeline",
-          "pipelineConfig": "pipeline:\\n  name: test",
+          "pipelineFilePath": ".pipelines/test-pipeline.yaml",
           "gitMetadata": {
             "repositoryUrl": "git@github.com:user/repo.git",
             "branch": "main",
@@ -184,7 +183,7 @@ class PipelineExecutionRequestTest {
     PipelineExecutionRequest request = objectMapper.readValue(json, PipelineExecutionRequest.class);
 
     assertEquals("test-pipeline", request.getPipelineName());
-    assertEquals("pipeline:\n  name: test", request.getPipelineConfig());
+    assertEquals(".pipelines/test-pipeline.yaml", request.getPipelineFilePath());
     assertNotNull(request.getGitMetadata());
     assertEquals("git@github.com:user/repo.git", request.getGitMetadata().getRepositoryUrl());
     assertEquals("main", request.getGitMetadata().getBranch());
@@ -205,7 +204,7 @@ class PipelineExecutionRequestTest {
     PipelineExecutionRequest request1 = createValidRequest();
     PipelineExecutionRequest request2 = PipelineExecutionRequest.builder()
         .pipelineName("different")
-        .pipelineConfig("pipeline:\n  name: default")
+        .pipelineFilePath(".pipelines/default.yaml")
         .gitMetadata(createValidGitMetadata())
         .build();
 
@@ -219,14 +218,14 @@ class PipelineExecutionRequestTest {
     String toString = request.toString();
 
     assertTrue(toString.contains("pipelineName=default"));
-    assertTrue(toString.contains("pipelineConfig="));
+    assertTrue(toString.contains("pipelineFilePath="));
     assertTrue(toString.contains("gitMetadata="));
   }
 
   private PipelineExecutionRequest createValidRequest() {
     return PipelineExecutionRequest.builder()
         .pipelineName("default")
-        .pipelineConfig("pipeline:\n  name: default\nstages:\n  - build")
+        .pipelineFilePath(".pipelines/default.yaml")
         .gitMetadata(createValidGitMetadata())
         .build();
   }

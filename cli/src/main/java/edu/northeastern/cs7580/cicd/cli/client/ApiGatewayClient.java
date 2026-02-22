@@ -113,7 +113,7 @@ public final class ApiGatewayClient implements PipelineExecutionClient {
 
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("pipelineName", request.getName());
-    payload.put("pipelineConfig", request.getPipelineConfig());
+    payload.put("pipelineFilePath", request.getPipelineFilePath());
     payload.put("gitMetadata", gitMetadata);
     return payload;
   }

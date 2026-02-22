@@ -29,11 +29,11 @@ public class PipelineExecutionRequest {
   private String pipelineName;
 
   /**
-   * Complete YAML configuration for the pipeline.
-   * Contains stages, jobs, and all execution instructions.
+   * Relative path to the pipeline YAML file from the repo root.
+   * Example: .pipelines/default.yaml
    */
-  @NotBlank(message = "Pipeline config is required")
-  private String pipelineConfig;
+  @NotBlank(message = "Pipeline file path is required")
+  private String pipelineFilePath;
 
   /**
    * Git repository metadata for this execution.

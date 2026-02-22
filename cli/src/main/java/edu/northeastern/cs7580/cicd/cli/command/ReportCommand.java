@@ -4,14 +4,13 @@ import edu.northeastern.cs7580.cicd.cli.client.ApiGatewayReportClient;
 import edu.northeastern.cs7580.cicd.cli.client.PipelineReportClient;
 import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.exception.ReportNotFoundException;
-import org.yaml.snakeyaml.DumperOptions;
-import org.yaml.snakeyaml.Yaml;
-import picocli.CommandLine;
-
 import java.net.ConnectException;
 import java.net.http.HttpConnectTimeoutException;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import org.yaml.snakeyaml.DumperOptions;
+import org.yaml.snakeyaml.Yaml;
+import picocli.CommandLine;
 
 /**
  * Implements the {@code cicd report} subcommand for retrieving and displaying
