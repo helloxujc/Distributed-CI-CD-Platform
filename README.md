@@ -71,24 +71,24 @@ The `dryrun` command validates the configuration file and prints the execution o
 #### Example Output
 ```yaml
 build:
-    compile:
-        image: gradle:8.12-jdk21
-        script:
-        - ./gradlew classes
+   compile:
+      image: gradle:8.12-jdk21
+      script:
+         - ./gradlew classes
 test:
-    unittests:
-        image: gradle:8.12-jdk21
-        script:
-        - ./gradlew test
-    reports:
-        image: gradle:8.12-jdk21
-        script:
-        - ./gradlew check
+   unittests:
+      image: gradle:8.12-jdk21
+      script:
+         - ./gradlew test
+   reports:
+      image: gradle:8.12-jdk21
+      script:
+         - ./gradlew check
 docs:
-    javadoc:
-        image: gradle:8.12-jdk21
-        script:
-        - ./gradlew javadoc
+   javadoc:
+      image: gradle:8.12-jdk21
+      script:
+         - ./gradlew javadoc
 ```
 
 **Note**: The output of `dryrun` is valid YAML but not a valid pipeline configuration format. It shows the execution plan with jobs organized by stage in execution order, respecting job dependencies defined via `needs`.
@@ -120,31 +120,6 @@ cicd run --name default --branch main --commit abc123
 - Workspace preparation with repository cloning
 - Comprehensive error handling and reporting
 
-### Microservices Architecture
-
-The system now operates as a distributed architecture with three main components:
-
-**CLI (Command-Line Interface)**
-- Local operations: `verify`, `dryrun` (direct pipeline library usage)
-- Remote operations: `run` (HTTP communication with API Gateway)
-- Git state validation and repository detection
-- Pipeline configuration management
-
-**API Gateway Service**
-- Unified entry point for all CLI requests (port 8080)
-- Request routing to backend services
-- Input validation and error translation
-- Reactive, non-blocking HTTP communication with Spring WebFlux
-
-**Execution Service**
-- Pipeline orchestration and job execution (port 8081)
-- Git workspace preparation (clone, checkout)
-- Docker-based container execution
-- Sequential job processing with fail-fast behavior
-- Comprehensive result tracking and reporting
-
-## Planned Features (Future Sprints) 🚧
-
 ### Pipeline Reporting (`report` command)
 
 Track and analyze pipeline execution history:
@@ -169,6 +144,34 @@ cicd report --pipeline default --run 1 --stage build --job compile
 - Run numbers and sequences
 - Stage and job execution details
 - Job output logs and exit codes
+
+### Microservices Architecture
+
+The system operates as a distributed architecture with four main components:
+
+**CLI (Command-Line Interface)**
+- Local operations: `verify`, `dryrun` (direct pipeline library usage)
+- Remote operations: `run`, `report` (HTTP communication with API Gateway)
+- Git state validation and repository detection
+- Pipeline configuration management
+
+**API Gateway Service**
+- Unified entry point for all CLI requests (port 8080)
+- Request routing to backend services
+- Input validation and error translation
+- Reactive, non-blocking HTTP communication with Spring WebFlux
+
+**Execution Service**
+- Pipeline orchestration and job execution (port 8081)
+- Git workspace preparation (clone, checkout)
+- Docker-based container execution
+- Sequential job processing with fail-fast behavior
+- Execution history persistence to PostgreSQL
+
+**Report Service**
+- Query and serve pipeline execution history (port 8082)
+- Per-pipeline, per-run, per-stage, and per-job reporting
+- PostgreSQL-backed execution record retrieval
 
 ## Pipeline Configuration Format
 
@@ -302,7 +305,7 @@ The system uses a microservices architecture with clear separation of concerns:
 **CLI Module** - Local command-line interface
 - Path: `cli/`
 - Direct pipeline library integration for validation and dry run
-- HTTP client for remote execution via API Gateway
+- HTTP client for remote execution and reporting via API Gateway
 - Git state validation and repository management
 
 **Pipeline Library** - Core validation and planning logic
@@ -316,7 +319,7 @@ The system uses a microservices architecture with clear separation of concerns:
 - Path: `api-gateway/`
 - Spring Boot + WebFlux (reactive)
 - Request validation and error translation
-- Routes to Execution Service
+- Routes to Execution Service and Report Service
 
 **Execution Service** - Pipeline orchestration
 - Path: `execution-service/`
@@ -324,85 +327,22 @@ The system uses a microservices architecture with clear separation of concerns:
 - Git workspace management (JGit)
 - Docker container execution
 - Sequential job processing with fail-fast
+- Execution history persistence to PostgreSQL
+
+**Report Service** - Execution history
+- Path: `report-service/`
+- Spring Boot application
+- PostgreSQL-backed execution record queries
+- Per-pipeline, per-run, per-stage, per-job reporting
 
 ### Project Structure
 
 ```
-src/main/java/edu/northeastern/cs7580/cicd/
-├── cli/
-│   ├── CicdCli.java                    # ✅ Implemented
-│   ├── commands/
-│   │   ├── VerifyCommand.java          # ✅ Implemented
-│   │   ├── DryRunCommand.java          # ✅ Implemented
-│   │   ├── RunCommand.java             # ✅ Implemented
-│   │   └── ReportCommand.java          # 🚧 Planned
-│   ├── cores/
-│   │   ├── DefaultPathResolver.java    # ✅ Implemented
-│   │   ├── ExitCodes.java              # ✅ Implemented
-│   │   ├── PathPolicy.java             # ✅ Implemented
-│   │   ├── RepoRootDetector.java       # ✅ Implemented
-│   │   ├── GitStateValidator.java      # ✅ Implemented
-│   │   └── DefaultGitStateValidator.java # ✅ Implemented
-│   ├── clients/
-│   │   ├── ApiGatewayClient.java       # ✅ Implemented
-│   │   └── dtos/                       # ✅ Implemented
-│   └── formatters/
-│       ├── DryrunFormatter.java        # ✅ Implemented
-│       └── DefaultDryrunFormatter.java # ✅ Implemented
-│   
-├── pipelinelib/
-│   ├── api/
-│   │   ├── PipelineService.java        # ✅ Implemented
-│   │   └── PipelineServiceFactory.java # ✅ Implemented
-│   ├── model/
-│   │   ├── ExecutionPlan.java          # ✅ Implemented
-│   │   ├── Job.java                    # ✅ Implemented
-│   │   ├── Pipeline.java               # ✅ Implemented
-│   │   ├── PipelineMetadata.java       # ✅ Implemented
-│   │   └── StageExecution.java         # ✅ Implemented
-│   ├── exceptions/
-│   │   └── ValidationException.java    # ✅ Implemented
-│   └── internal/
-│       ├── services/
-│       │   ├── PipelineValidationService.java  # ✅ Implemented
-│       │   └── PositionAwareYamlParser.java    # ✅ Implemented
-│       ├── validators/
-│       │   ├── YamlValidator.java      # ✅ Implemented
-│       │   ├── StageValidator.java     # ✅ Implemented
-│       │   ├── JobValidator.java       # ✅ Implemented
-│       │   └── NeedValidator.java      # ✅ Implemented
-│       └── builder/
-│           └── ExecutionPlanBuilder.java # ✅ Implemented
-│
-├── apigateway/
-│   ├── ApiGatewayApplication.java      # ✅ Implemented
-│   ├── controllers/
-│   │   └── PipelineController.java     # ✅ Implemented
-│   ├── services/
-│   │   └── ExecutionServiceClient.java # ✅ Implemented
-│   ├── dtos/                           # ✅ Implemented
-│   └── exceptions/
-│       └── GlobalExceptionHandler.java # ✅ Implemented
-│
-└── executionservice/
-    ├── ExecutionServiceApplication.java # ✅ Implemented
-    ├── controller/
-    │   └── ExecutionController.java    # ✅ Implemented
-    ├── service/
-    │   ├── ExecutionService.java       # ✅ Implemented
-    │   └── WorkspaceService.java       # ✅ Implemented
-    ├── executor/
-    │   └── DockerExecutor.java         # ✅ Implemented
-    ├── model/
-    │   ├── ExecutionResult.java        # ✅ Implemented
-    │   ├── JobResult.java              # ✅ Implemented
-    │   └── JobStatus.java              # ✅ Implemented
-    ├── dto/                            # ✅ Implemented
-    └── exception/                      # ✅ Implemented
-
-reporting/                               # 🚧 Planned
-├── storage/
-└── formatters/
+cli/
+pipeline-lib/
+api-gateway/
+execution-service/
+report-service/
 ```
 
 ### Current Validation Architecture
@@ -430,6 +370,7 @@ The execution system implements sequential job processing with fail-fast behavio
 
 **Components:**
 - `ExecutionService`: Orchestrates pipeline execution with topological job ordering
+- `ExecutionPersistenceService`: Writes execution records to PostgreSQL (fail-open)
 - `WorkspaceService`: Prepares Git workspaces (clone, checkout) for execution
 - `DockerExecutor`: Executes jobs in isolated Docker containers
 - `ExecutionResult`: Aggregates job results with success/failure status
@@ -439,11 +380,12 @@ The execution system implements sequential job processing with fail-fast behavio
 1. Validate pipeline configuration
 2. Create execution plan with dependency-ordered jobs
 3. Prepare workspace (clone repository, checkout commit)
-4. Execute jobs sequentially in Docker containers
-5. Stop on first failure (fail-fast)
-6. Mark remaining jobs as SKIPPED
-7. Clean up workspace and containers
-8. Return aggregated results
+4. Pre-create all stage/job DB records as `PENDING`
+5. Execute jobs sequentially in Docker containers
+6. Stop on first failure (fail-fast)
+7. Mark remaining jobs as SKIPPED
+8. Clean up workspace and containers
+9. Return aggregated results with DB-assigned run number
 
 ### CLI Framework
 
@@ -464,7 +406,7 @@ The CLI uses standardized exit codes to indicate different failure conditions:
 - `2` (RUNTIME_EXECUTION_ERROR) - Pipeline execution failed
 - `3` (GIT_REPOSITORY_ERROR) - Command not run from Git repository root or Git operations failed
 - `4` (DOCKER_ERROR) - Container operations failed
-- `5` (DATABASE_ERROR) - Storage/retrieval of execution history failed (future feature)
+- `5` (DATABASE_ERROR) - Storage/retrieval of execution history failed
 
 **User Input Errors (10+):**
 - `10` (INVALID_CLI_ARGUMENTS) - Missing arguments, invalid path format, or malformed options
@@ -477,6 +419,7 @@ The CLI uses standardized exit codes to indicate different failure conditions:
 - **Gradle**: 8.x
 - **Git**: Repository must be initialized
 - **Docker**: Required for pipeline execution (daemon must be running)
+- **PostgreSQL**: Required for execution history and reporting
 
 ### Installation
 ```bash
@@ -496,18 +439,22 @@ cd <project-directory>
 
 ### Starting Services
 
-**For Remote Execution:**
+**For Remote Execution and Reporting:**
 
 ```bash
 # Terminal 1 - Start Execution Service
 ./gradlew :execution-service:bootRun
 # Runs on http://localhost:8081
 
-# Terminal 2 - Start API Gateway
+# Terminal 2 - Start Report Service
+./gradlew :report-service:bootRun
+# Runs on http://localhost:8082
+
+# Terminal 3 - Start API Gateway
 ./gradlew :api-gateway:bootRun
 # Runs on http://localhost:8080
 
-# Terminal 3 - Use CLI
+# Terminal 4 - Use CLI
 ./gradlew :cli:installDist
 ./cli/build/install/cli/bin/cicd run --name default
 ```
@@ -563,6 +510,11 @@ cicd dryrun .pipelines/default.yaml
 cicd run --name default
 ```
 
+6. **View execution history:**
+```bash
+cicd report --pipeline default
+```
+
 ### Project Requirements
 
 - CLI must run from Git repository root (directory containing `.git/`)
@@ -583,6 +535,7 @@ cicd run --name default
 ./gradlew :pipeline-lib:test
 ./gradlew :api-gateway:test
 ./gradlew :execution-service:test
+./gradlew :report-service:test
 
 # Generate coverage report
 ./gradlew test jacocoTestReport
@@ -657,10 +610,12 @@ The project maintains high code quality standards:
 
 - **Spring Boot**: Application framework for services
 - **Spring WebFlux**: Reactive web framework (API Gateway)
-- **Spring Web**: REST API support (Execution Service)
+- **Spring Web**: REST API support (Execution Service, Report Service)
+- **Spring Data JPA**: Repository layer for PostgreSQL persistence
 - **Jackson**: JSON serialization for HTTP communication
 - **Docker Java**: Docker API client library
 - **JGit**: Git repository operations
+- **PostgreSQL**: Execution history persistence
 
 ### Testing
 
@@ -669,10 +624,6 @@ The project maintains high code quality standards:
 - **Mockito**: Mocking framework
 - **BATS**: Bash Automated Testing System for integration tests
 - **Spring Test**: Spring Boot test support
-
-### Planned Dependencies
-
-- **PostgreSQL**: Pipeline execution history (Report Service)
 
 ## Sprint Progress
 
@@ -722,6 +673,7 @@ The project maintains high code quality standards:
 - ✅ HTTP communication between services
 - ✅ Comprehensive error handling and logging
 - ✅ Service health endpoints
+- ✅ Execution history persistence to PostgreSQL
 
 **Key Achievements:**
 - Transitioned from monolithic to microservices architecture
@@ -730,16 +682,16 @@ The project maintains high code quality standards:
 - Branch/commit validation for execution safety
 - Real-time execution tracking with unique IDs
 - Workspace preparation with automatic cleanup
+- Full execution history stored at pipeline, stage, and job level
 
-### Sprint 4 - Reporting & Persistence 🚧
+### Sprint 4 - Reporting & Persistence ✅
 
-**Planned:**
-- 🚧 Report Service implementation
-- 🚧 PostgreSQL database integration
-- 🚧 Execution history storage
-- 🚧 `report` command in CLI
-- 🚧 Query execution history by pipeline/run/stage/job
-- 🚧 Performance metrics and analytics
+**Completed:**
+- ✅ Report Service implementation
+- ✅ PostgreSQL database integration
+- ✅ Execution history storage and retrieval
+- ✅ `report` command in CLI
+- ✅ Query execution history by pipeline/run/stage/job
 
 ## Configuration Examples
 
@@ -839,6 +791,11 @@ jobs:
 - Verify Docker daemon is running: `docker ps`
 - Check service logs for error details
 
+**Error: "Report Service unavailable"**
+- Start Report Service: `./gradlew :report-service:bootRun`
+- Verify PostgreSQL is running and accessible
+- Check service logs for error details
+
 **Error: "Docker daemon not running"**
 - Start Docker Desktop (macOS/Windows) or daemon (Linux)
 - Verify with `docker ps` command
@@ -907,5 +864,4 @@ Built as part of CS7580 DevOps course at Northeastern University.
 
 ---
 
-**Current Status**: Sprint 3 Complete - Microservices architecture with remote pipeline execution  
-**Next Milestone**: Sprint 4 - Implement reporting service with execution history persistence
+**Current Status**: Sprint 4 Complete - Reporting service with execution history persistence
