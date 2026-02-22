@@ -557,7 +557,7 @@ public class PipelineOrchestrationService {
 
 **Responsibility:** Query and report on pipeline execution history
 
-**Technology:** Spring Boot + Spring Data JPA
+**Technology:** Spring Boot + Spring WebFlux + Spring Data R2DBC
 
 **Port:** 8082
 
@@ -570,7 +570,7 @@ Report Service has **read-only access** to the database. It only performs SELECT
 ```
          Report Service
               ↓
-    Read-only Database Access (SELECT only)
+    Read-only Database Access (SELECT only, R2DBC)
               ↓
          PostgreSQL (SHARED)
               ↑
@@ -588,57 +588,99 @@ Report Service has **read-only access** to the database. It only performs SELECT
 
 ```
 Report Service
-├── REST API Layer
-│   ├── Query endpoints (called by CLI)
-│   └── Report generation
+├── REST API Layer (Spring WebFlux)
+│   └── ReportController
+│       ├── Four report endpoints (pipeline / run / stage / job)
+│       └── Health check endpoint
 │
 ├── Service Layer
-│   └── ReportService (Complex query logic)
+│   └── ReportService
+│       ├── Resolves resource hierarchy reactively
+│       │   (pipeline → run → stage → job)
+│       └── Assembles nested DTO response objects
 │
-└── Repository Layer (Read-only)
-    ├── PipelineRunRepository (SELECT only)
-    ├── StageRunRepository (SELECT only)
-    └── JobRunRepository (SELECT only)
+├── Repository Layer (Read-only, R2DBC)
+│   ├── PipelineRepository      (SELECT on pipelines)
+│   ├── PipelineRunRepository   (SELECT on pipeline_runs)
+│   ├── StageRunRepository      (SELECT on stage_runs)
+│   └── JobRunRepository        (SELECT on job_runs)
+│
+└── Exception Handling
+    ├── ResourceNotFoundException  (→ HTTP 404)
+    └── GlobalExceptionHandler     (→ HTTP 404 / 500)
 ```
 
 **Key Functions:**
 
-- **REST API Controller**:
-    - Handles query requests from CLI
-    - Generates formatted reports
-    - Supports filtering and pagination
-- Query pipeline execution records
-- Query stage and job execution details
-- Generate execution reports in YAML format
-- Provide historical analytics
+- **REST API Controller**: Receives report queries from CLI via API Gateway and delegates to `ReportService`. All endpoints are reactive and return `Mono<ResponseEntity<T>>`.
+- **ReportService**: Resolves the full resource hierarchy top-down using reactive repository calls, emitting `ResourceNotFoundException` if any level is missing. Assembles results into nested DTO objects and formats timestamps as ISO 8601 strings.
+- **Repository Layer**: Extends `ReactiveCrudRepository` (R2DBC). Spring Data derives all query implementations from method names — no manual SQL needed.
 
 **API Endpoints:**
 
-| Method | Endpoint | Purpose | Caller |
-|--------|----------|---------|--------|
-| GET | `/api/v1/report/pipelines/{pipeline}` | Get all runs for pipeline | CLI |
-| GET | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}` | Get specific run details | CLI |
-| GET | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}` | Get stage details | CLI |
-| GET | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}` | Get job details | CLI |
+| Method | Endpoint | Response DTO | Purpose |
+|--------|----------|--------------|---------|
+| GET | `/api/v1/report/pipelines/{pipeline}` | `PipelineReportResponse` | All runs for a pipeline |
+| GET | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}` | `RunDetailResponse` | Run details with stages |
+| GET | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}` | `StageDetailResponse` | Stage details with jobs |
+| GET | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}` | `JobDetailResponse` | Job details |
+| GET | `/api/v1/report/health` | `String` | Health check |
+
+All endpoints return JSON. The CLI is responsible for formatting responses as YAML for display. HTTP 404 is returned with a descriptive message when any resource in the hierarchy is not found.
+
+**Resource Lookup Chain:**
+
+`ReportService` resolves resources from the top down for each request:
+
+1. `PipelineRepository.findByPipelineName(name)` → `Pipeline` → `pipeline_id`
+2. `PipelineRunRepository.findByPipelineIdAndRunNo(id, runNo)` → `PipelineRun` → `pipeline_run_id`
+3. `StageRunRepository.findByPipelineRunIdAndStageName(id, name)` → `StageRun` → `stage_run_id`
+4. `JobRunRepository.findByStageRunIdAndJobName(id, name)` → `JobRun`
+
+If any step returns empty, a `ResourceNotFoundException` is emitted with a message identifying exactly which resource was missing (e.g. `"Stage 'build' not found in run 1 of pipeline 'default'"`).
+
+**DTO Response Structure:**
+
+JSON field names use hyphens (`run-no`, `git-repo`, `git-branch`, `git-hash`) via `@JsonProperty` to match the project specification's report output format.
+
+```
+PipelineReportResponse
+└── pipeline: { name, runs: [ RunSummary ] }
+        RunSummary: run-no, status, git-repo, git-branch, git-hash, start, end
+
+RunDetailResponse
+└── pipeline: { name, run-no, status, start, end, stages: [ StageSummary ] }
+        StageSummary: name, status, start, end
+
+StageDetailResponse
+└── pipeline: { name, run-no, status, start, end,
+        stage: { name, status, start, end, jobs: [ JobSummary ] } }
+
+JobDetailResponse
+└── pipeline: { name, run-no, status, start, end,
+        stage: { name, status, start, end,
+            job: { name, status, start, end } } }
+```
+
+**Why R2DBC instead of JPA:**
+
+The Report Service uses Spring WebFlux for fully reactive, non-blocking request handling. R2DBC provides a matching non-blocking database driver, ensuring no thread-blocking occurs anywhere in the request path — from HTTP handler to database query.
 
 **Why Read-Only Access:**
 
 - **Data integrity**: Cannot accidentally corrupt execution data
 - **Performance**: Can use read replicas without affecting writes
 - **Simplicity**: No transaction management needed
-- **Security**: Limited permissions on database user
+- **Security**: Database user granted SELECT permissions only
 - **Caching**: Can aggressively cache without invalidation concerns
 
 **Scaling Characteristics:**
 
 - Stateless (read-only queries)
-- Read-heavy workload
-- Can use database read replicas
-- Can implement aggressive caching
+- Fully non-blocking (WebFlux + R2DBC)
+- Read-heavy workload — can use database read replicas
 - Horizontal scaling for high query load
 - No write concerns or transaction conflicts
-
----
 
 ## Data Model
 
@@ -705,53 +747,126 @@ erDiagram
 ### Database Schema
 
 ```sql
-CREATE TABLE pipelines (
-    name VARCHAR(255) PRIMARY KEY,
-    description TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+CREATE TYPE execution_status AS ENUM (
+    'PENDING',
+    'RUNNING',
+    'SUCCESS',
+    'FAILED',
+    'CANCELLED'
+    );
+
+
+CREATE TABLE pipelines
+(
+    id            BIGSERIAL PRIMARY KEY,
+    repo_id       VARCHAR(64)   NOT NULL,
+    pipeline_name VARCHAR(255)  NOT NULL,
+    git_repo      VARCHAR(1024) NOT NULL,
+    created_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+
+    -- repo + pipeline name uniquely identifies a pipeline across all users/repos
+    CONSTRAINT uq_repo_pipeline UNIQUE (repo_id, pipeline_name)
 );
 
-CREATE TABLE pipeline_runs (
-    id SERIAL PRIMARY KEY,
-    pipeline_name VARCHAR(255) REFERENCES pipelines(name),
-    run_no INTEGER NOT NULL,
-    status VARCHAR(50) NOT NULL,
-    git_repo VARCHAR(512) NOT NULL,
-    git_branch VARCHAR(255) NOT NULL,
-    git_hash VARCHAR(64) NOT NULL,
-    start_time TIMESTAMP NOT NULL,
-    end_time TIMESTAMP,
-    UNIQUE(pipeline_name, run_no)
+CREATE INDEX idx_pipelines_repo_id ON pipelines (repo_id);
+CREATE INDEX idx_pipelines_pipeline_name ON pipelines (pipeline_name);
+
+
+CREATE TABLE pipeline_runs
+(
+    id          BIGSERIAL PRIMARY KEY,
+    pipeline_id BIGINT           NOT NULL
+        REFERENCES pipelines (id) ON DELETE CASCADE,
+    run_no      INTEGER          NOT NULL,
+    status      execution_status NOT NULL DEFAULT 'RUNNING',
+    git_branch  VARCHAR(255)     NOT NULL,
+    git_hash    VARCHAR(40)      NOT NULL,
+    start_time  TIMESTAMPTZ      NOT NULL,
+    end_time    TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_pipeline_run_no UNIQUE (pipeline_id, run_no),
+
+    CONSTRAINT chk_pipeline_end_after_start
+        CHECK (end_time IS NULL OR end_time >= start_time)
 );
 
-CREATE TABLE stage_runs (
-    id SERIAL PRIMARY KEY,
-    pipeline_run_id INTEGER REFERENCES pipeline_runs(id),
-    name VARCHAR(255) NOT NULL,
-    stage_order INTEGER NOT NULL,
-    status VARCHAR(50) NOT NULL,
-    start_time TIMESTAMP,
-    end_time TIMESTAMP
+CREATE INDEX idx_pipeline_runs_pipeline_id ON pipeline_runs (pipeline_id);
+CREATE INDEX idx_pipeline_runs_status ON pipeline_runs (status);
+CREATE INDEX idx_pipeline_runs_start_time ON pipeline_runs (start_time DESC);
+CREATE INDEX idx_pipeline_runs_git_hash ON pipeline_runs (git_hash);
+
+
+CREATE
+OR REPLACE FUNCTION trg_pipeline_runs_set_run_no()
+    RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM
+id
+    FROM    pipeline_runs
+    WHERE   pipeline_id = NEW.pipeline_id
+    ORDER BY run_no DESC
+    LIMIT 1
+        FOR
+UPDATE;
+
+SELECT COALESCE(MAX(run_no), 0) + 1
+INTO NEW.run_no
+FROM pipeline_runs
+WHERE pipeline_id = NEW.pipeline_id;
+
+RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER set_pipeline_run_no
+    BEFORE INSERT
+    ON pipeline_runs
+    FOR EACH ROW EXECUTE FUNCTION trg_pipeline_runs_set_run_no();
+
+
+CREATE TABLE stage_runs
+(
+    id              BIGSERIAL PRIMARY KEY,
+    pipeline_run_id BIGINT           NOT NULL
+        REFERENCES pipeline_runs (id) ON DELETE CASCADE,
+    stage_name      VARCHAR(255)     NOT NULL,
+    status          execution_status NOT NULL DEFAULT 'RUNNING',
+    start_time      TIMESTAMPTZ      NOT NULL,
+    end_time        TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT chk_stage_end_after_start
+        CHECK (end_time IS NULL OR end_time >= start_time)
 );
 
-CREATE TABLE job_runs (
-    id SERIAL PRIMARY KEY,
-    stage_run_id INTEGER REFERENCES stage_runs(id),
-    name VARCHAR(255) NOT NULL,
-    image VARCHAR(512) NOT NULL,
-    script TEXT NOT NULL,
-    status VARCHAR(50) NOT NULL,
-    logs TEXT,
-    exit_code INTEGER,
-    start_time TIMESTAMP,
-    end_time TIMESTAMP
+CREATE INDEX idx_stage_runs_pipeline_run_id ON stage_runs (pipeline_run_id);
+CREATE INDEX idx_stage_runs_status ON stage_runs (status);
+CREATE INDEX idx_stage_runs_name ON stage_runs (stage_name);
+
+
+CREATE TABLE job_runs
+(
+    id           BIGSERIAL PRIMARY KEY,
+    stage_run_id BIGINT           NOT NULL
+        REFERENCES stage_runs (id) ON DELETE CASCADE,
+    job_name     VARCHAR(255)     NOT NULL,
+    status       execution_status NOT NULL DEFAULT 'RUNNING',
+    start_time   TIMESTAMPTZ      NOT NULL,
+    end_time     TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
+    updated_at   TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT chk_job_end_after_start
+        CHECK (end_time IS NULL OR end_time >= start_time)
 );
 
-CREATE INDEX idx_pipeline_runs_name ON pipeline_runs(pipeline_name);
-CREATE INDEX idx_pipeline_runs_status ON pipeline_runs(status);
-CREATE INDEX idx_stage_runs_pipeline ON stage_runs(pipeline_run_id);
-CREATE INDEX idx_job_runs_stage ON job_runs(stage_run_id);
+CREATE INDEX idx_job_runs_stage_run_id ON job_runs (stage_run_id);
+CREATE INDEX idx_job_runs_status ON job_runs (status);
+CREATE INDEX idx_job_runs_name ON job_runs (job_name);
 ```
 
 ---
