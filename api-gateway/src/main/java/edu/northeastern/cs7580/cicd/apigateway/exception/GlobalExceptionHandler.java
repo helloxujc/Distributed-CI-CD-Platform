@@ -14,19 +14,32 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
- * Global exception handler for API Gateway.
+ * Global exception handler for the API Gateway.
  *
- * <p>This handler intercepts exceptions thrown by controllers and service clients,
- * translating them into appropriate HTTP error responses. It ensures consistent
- * error formatting across all API endpoints and provides meaningful error messages
- * to CLI users.
+ * <p>Intercepts exceptions thrown during request processing and translates
+ * them into consistent, structured HTTP error responses. This ensures all
+ * error responses follow a uniform JSON shape regardless of which controller
+ * or service client produced the exception.
  *
- * <p>Handles two main categories of exceptions:
+ * <p><b>Handled exception categories:</b>
  * <ul>
- *   <li>Backend service errors (WebClientResponseException) - propagates status codes
- *       from downstream services</li>
- *   <li>Unexpected internal errors (Exception) - returns HTTP 500 with error details</li>
+ *   <li>{@link WebClientResponseException} — errors returned by downstream
+ *       microservices (Execution Service, Report Service). The original HTTP
+ *       status code and response body are preserved and forwarded to the caller
+ *       so that structured error details (e.g. validation failure messages)
+ *       reach the CLI intact.</li>
+ *   <li>{@link Exception} — all other unhandled exceptions. Translated to
+ *       HTTP 500 with the exception message included for diagnostics.</li>
  * </ul>
+ *
+ * <p><b>Response body shape:</b>
+ * <pre>
+ * {
+ *   "status":  &lt;HTTP status code&gt;,
+ *   "error":   &lt;short description, 500 only&gt;,
+ *   "message": &lt;human-readable detail&gt;
+ * }
+ * </pre>
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -35,20 +48,26 @@ public class GlobalExceptionHandler {
   private static final ObjectMapper objectMapper = new ObjectMapper();
 
   /**
-   * Handles errors from backend service calls.
+   * Handles HTTP errors returned by downstream microservices.
    *
-   * <p>When the Execution Service returns an error response, this handler
-   * attempts to parse and forward the original response body as-is, preserving
-   * structured error details such as validation error messages. This allows
-   * error information (e.g. pipeline validation failures) to propagate intact
-   * to the CLI.
+   * <p>Attempts to deserialize the backend response body as a JSON object and
+   * forward it to the caller with the original HTTP status code. This preserves
+   * structured error details — for example, pipeline validation failure messages
+   * from the Execution Service — so they propagate intact to the CLI.
    *
-   * <p>If the response body is not valid JSON, falls back to a generic error
-   * response containing the raw body as the message.
+   * <p>If the response body is not valid JSON (e.g. a plain-text error from a
+   * proxy or load balancer), falls back to a generic error map containing the
+   * raw body string as the {@code message} value.
    *
-   * @param ex WebClient exception containing backend service error details
-   * @return original response body forwarded with the same status code, or a
-   *     generic error response if the body could not be parsed
+   * <p><b>Response status:</b> mirrors the status code returned by the backend
+   * service (e.g. HTTP 400 for validation errors, HTTP 503 if the backend is
+   * temporarily unavailable).
+   *
+   * @param ex the {@link WebClientResponseException} thrown by the reactive
+   *           HTTP client when a backend service returns a 4xx or 5xx response
+   * @return a {@link ResponseEntity} whose status code and body match the
+   *         backend error response; falls back to a generic map if the body
+   *         could not be parsed as JSON
    */
   @ExceptionHandler(WebClientResponseException.class)
   public ResponseEntity<Map<String, Object>> handleWebClientException(
@@ -74,14 +93,22 @@ public class GlobalExceptionHandler {
   }
 
   /**
-   * Handles unexpected exceptions that are not specifically handled elsewhere.
+   * Catch-all handler for any exception not handled by a more specific handler.
    *
-   * <p>This is the catch-all handler for any exception that occurs during
-   * request processing. It returns HTTP 500 with error details to help
-   * diagnose issues.
+   * <p>Covers unexpected runtime errors such as network failures, null pointer
+   * exceptions, or misconfigured beans that surface during request processing.
+   * Always returns HTTP 500 so the CLI receives a deterministic error shape
+   * rather than an empty or malformed response.
    *
-   * @param ex any unhandled exception
-   * @return error response with HTTP 500 status
+   * <p><b>Response body fields:</b>
+   * <ul>
+   *   <li>{@code status} — {@code 500}</li>
+   *   <li>{@code error} — {@code "Internal Server Error"}</li>
+   *   <li>{@code message} — {@link Exception#getMessage()} of the thrown exception</li>
+   * </ul>
+   *
+   * @param ex the unhandled exception
+   * @return HTTP 500 response with a JSON error body containing the exception message
    */
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Map<String, Object>> handleGenericException(Exception ex) {

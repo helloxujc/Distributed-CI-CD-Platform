@@ -1,5 +1,6 @@
 package edu.northeastern.cs7580.cicd.apigateway.service;
 
+import edu.northeastern.cs7580.cicd.apigateway.controller.ReportController;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,16 +11,35 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /**
- * Client for communicating with the Report Service.
+ * Reactive HTTP client for communicating with the Report Service.
  *
- * <p>This client uses WebClient for non-blocking HTTP communication with the
- * backend Report Service API. It forwards report query requests from the API
- * Gateway to the Report Service, which handles querying pipeline execution
- * history from the database.
+ * <p>This client uses Spring WebFlux {@link WebClient} for non-blocking HTTP
+ * communication with the Report Service. It forwards report query requests from
+ * the API Gateway to the backend service that queries pipeline execution history
+ * from the database.
  *
- * <p>The client is configured with the Report Service base URL, which can be
- * set via the {@code services.report.url} property or the
- * {@code REPORT_SERVICE_URL} environment variable.
+ * <p>Responses are returned as raw JSON strings and passed through to the caller
+ * without deserialization, preserving the Report Service's response structure
+ * intact.
+ *
+ * <p><b>Configuration:</b>
+ * The Report Service base URL is resolved from the {@code services.report.url}
+ * application property, which can be overridden via the {@code REPORT_SERVICE_URL}
+ * environment variable:
+ * <ul>
+ *   <li><b>Local development</b> — defaults to {@code http://localhost:8082}</li>
+ *   <li><b>Docker Compose</b> — set to the service hostname (e.g.
+ *       {@code http://report-service:8082})</li>
+ *   <li><b>Kubernetes</b> — set to the in-cluster service DNS name</li>
+ * </ul>
+ *
+ * <p><b>Error handling:</b>
+ * 4xx and 5xx responses from the Report Service surface as
+ * {@link org.springframework.web.reactive.function.client.WebClientResponseException}
+ * and are caught by the global exception handler, which forwards the original
+ * status code and body to the caller.
+ *
+ * @see ReportController
  */
 @Service
 public class ReportServiceClient {
@@ -28,10 +48,14 @@ public class ReportServiceClient {
   private final WebClient webClient;
 
   /**
-   * Creates a new Report Service client.
+   * Constructs a {@code ReportServiceClient} and initializes the underlying
+   * {@link WebClient} with the configured base URL.
    *
-   * @param reportServiceUrl base URL of the Report Service, defaults to
-   *                         http://localhost:8082 for local development
+   * @param reportServiceUrl base URL of the Report Service; resolved from the
+   *                         {@code services.report.url} property or the
+   *                         {@code REPORT_SERVICE_URL} environment variable;
+   *                         defaults to {@code http://localhost:8082} if neither
+   *                         is set
    */
   public ReportServiceClient(
       @Value("${services.report.url:http://localhost:8082}") String reportServiceUrl) {
@@ -44,10 +68,19 @@ public class ReportServiceClient {
   }
 
   /**
-   * Retrieves the report for all runs of a pipeline.
+   * Retrieves a summary of all runs for the specified pipeline.
    *
-   * @param pipeline the pipeline name
-   * @return raw JSON response from the Report Service
+   * <p>Sends a {@code GET} request to
+   * {@code /api/v1/report/pipelines/{pipeline}}. The response includes a list
+   * of run summaries ordered by run number, each containing the run status,
+   * Git metadata, and timestamps.
+   *
+   * @param pipeline the logical pipeline name as declared in the YAML configuration
+   *                 (e.g. {@code "default"}, {@code "release-prod"}); must not be
+   *                 {@code null} or blank
+   * @return a {@link Mono} emitting the raw JSON response string from the Report
+   *         Service; errors are emitted as {@code WebClientResponseException} or
+   *         {@code TimeoutException} if no response is received within 30 seconds
    */
   public Mono<String> getPipelineReport(String pipeline) {
     log.debug("Fetching report for pipeline: {}", pipeline);
@@ -61,11 +94,19 @@ public class ReportServiceClient {
   }
 
   /**
-   * Retrieves the report for a specific run of a pipeline.
+   * Retrieves details of a specific run within a pipeline.
    *
-   * @param pipeline the pipeline name
-   * @param runNo    the run number
-   * @return raw JSON response from the Report Service
+   * <p>Sends a {@code GET} request to
+   * {@code /api/v1/report/pipelines/{pipeline}/runs/{runNo}}. The response
+   * includes the run summary and a breakdown of all stages, including
+   * per-stage status and timing information.
+   *
+   * @param pipeline the logical pipeline name; must not be {@code null} or blank
+   * @param runNo    the sequential run number scoped to the pipeline (e.g. {@code 1},
+   *                 {@code 42})
+   * @return a {@link Mono} emitting the raw JSON response string from the Report
+   *         Service; errors are emitted as {@code WebClientResponseException} or
+   *         {@code TimeoutException} if no response is received within 30 seconds
    */
   public Mono<String> getRunReport(String pipeline, int runNo) {
     log.debug("Fetching report for pipeline: {}, run: {}", pipeline, runNo);
@@ -79,12 +120,20 @@ public class ReportServiceClient {
   }
 
   /**
-   * Retrieves the report for a specific stage of a pipeline run.
+   * Retrieves details of a specific stage within a pipeline run.
    *
-   * @param pipeline the pipeline name
-   * @param runNo    the run number
-   * @param stage    the stage name
-   * @return raw JSON response from the Report Service
+   * <p>Sends a {@code GET} request to
+   * {@code /api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}}.
+   * The response includes the stage summary and a breakdown of all jobs in the
+   * stage, including per-job status, exit codes, and timing information.
+   *
+   * @param pipeline the logical pipeline name; must not be {@code null} or blank
+   * @param runNo    the sequential run number scoped to the pipeline
+   * @param stage    the stage name as declared in the YAML configuration
+   *                 (e.g. {@code "build"}, {@code "test"})
+   * @return a {@link Mono} emitting the raw JSON response string from the Report
+   *         Service; errors are emitted as {@code WebClientResponseException} or
+   *         {@code TimeoutException} if no response is received within 30 seconds
    */
   public Mono<String> getStageReport(String pipeline, int runNo, String stage) {
     log.debug("Fetching report for pipeline: {}, run: {}, stage: {}",
@@ -100,13 +149,21 @@ public class ReportServiceClient {
   }
 
   /**
-   * Retrieves the report for a specific job of a stage in a pipeline run.
+   * Retrieves details of a specific job within a stage of a pipeline run.
    *
-   * @param pipeline the pipeline name
-   * @param runNo    the run number
-   * @param stage    the stage name
-   * @param job      the job name
-   * @return raw JSON response from the Report Service
+   * <p>Sends a {@code GET} request to
+   * {@code /api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}}.
+   * The response includes full job execution details: status, exit code,
+   * combined stdout/stderr output, and wall-clock execution duration.
+   *
+   * @param pipeline the logical pipeline name; must not be {@code null} or blank
+   * @param runNo    the sequential run number scoped to the pipeline
+   * @param stage    the stage name as declared in the YAML configuration
+   * @param job      the job name as declared in the YAML configuration
+   *                 (e.g. {@code "compile"}, {@code "unit-tests"})
+   * @return a {@link Mono} emitting the raw JSON response string from the Report
+   *         Service; errors are emitted as {@code WebClientResponseException} or
+   *         {@code TimeoutException} if no response is received within 30 seconds
    */
   public Mono<String> getJobReport(String pipeline, int runNo, String stage, String job) {
     log.debug("Fetching report for pipeline: {}, run: {}, stage: {}, job: {}",

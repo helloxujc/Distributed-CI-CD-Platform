@@ -19,15 +19,27 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import reactor.core.publisher.Mono;
 
 /**
- * API Gateway controller for pipeline operations.
+ * REST controller that serves as the unified entry point for all pipeline
+ * operations in the API Gateway.
  *
- * <p>This controller acts as the entry point for all CLI requests and routes
- * them to appropriate backend services. It provides endpoints for pipeline
- * execution and report retrieval, delegating the actual work to the Execution
- * Service and Report Service respectively.
+ * <p>This controller receives requests from the CLI and routes them to the
+ * appropriate backend microservice. Currently supported operations:
+ * <ul>
+ *   <li><b>Pipeline execution</b> — forwarded to the Execution Service</li>
+ * </ul>
  *
- * <p>All endpoints are reactive and return {@code Mono} types for non-blocking
- * I/O operations when communicating with backend microservices.
+ * <p>All endpoints are reactive and return {@link Mono} types for non-blocking
+ * I/O when communicating with backend microservices.
+ *
+ * <p><b>Error handling strategy:</b>
+ * <ul>
+ *   <li>{@link WebClientResponseException} — the backend HTTP status and body are
+ *       preserved and forwarded to the caller unchanged</li>
+ *   <li>All other exceptions — translated to HTTP 500 with a {@code FAILED} status
+ *       body containing the error message</li>
+ * </ul>
+ *
+ * @see ExecutionServiceClient
  */
 @RestController
 @RequestMapping("/api/v1/pipelines")
@@ -38,24 +50,42 @@ public class PipelineController {
   private final ExecutionServiceClient executionServiceClient;
 
   /**
-   * Creates a new pipeline controller.
+   * Constructs a {@code PipelineController} with the required service client.
    *
-   * @param executionServiceClient client for Execution Service communication
+   * @param executionServiceClient reactive client for Execution Service communication
    */
-  public PipelineController(
-      ExecutionServiceClient executionServiceClient) {
+  public PipelineController(ExecutionServiceClient executionServiceClient) {
     this.executionServiceClient = executionServiceClient;
   }
 
   /**
    * Executes a pipeline by forwarding the request to the Execution Service.
    *
-   * <p>This endpoint validates the incoming request and forwards it to the
-   * backend Execution Service. The pipeline is queued for execution and an
-   * execution ID is returned immediately for tracking purposes.
+   * <p>The request is validated before forwarding. On success, the Execution
+   * Service response — including the execution ID, run number, and final status
+   * — is returned directly to the caller.
    *
-   * @param request pipeline execution request containing configuration and Git metadata
-   * @return response with execution ID and status, HTTP 201 on success, HTTP 500 on error
+   * <p><b>Response status codes:</b>
+   * <ul>
+   *   <li>HTTP 201 — pipeline executed (status may be {@code SUCCESS} or {@code FAILED})</li>
+   *   <li>HTTP 400 — request validation failed or pipeline YAML is invalid</li>
+   *   <li>HTTP 500 — unexpected error or Execution Service unreachable</li>
+   * </ul>
+   *
+   * <p><b>Error handling:</b>
+   * <ul>
+   *   <li>If the Execution Service returns a well-formed {@link PipelineExecutionResponse}
+   *       error body, it is forwarded with the original status code.</li>
+   *   <li>If the error body cannot be deserialized, the raw response string is
+   *       wrapped in a {@code FAILED} response.</li>
+   *   <li>Network or unexpected errors produce HTTP 500.</li>
+   * </ul>
+   *
+   * @param request the pipeline execution request containing the pipeline name,
+   *                pipeline file path, and Git metadata; must not be {@code null}
+   *                and must pass Jakarta Bean Validation constraints
+   * @return a {@link Mono} emitting a {@link ResponseEntity} containing the
+   *         {@link PipelineExecutionResponse}; never empty
    */
   @PostMapping("/execute")
   public Mono<ResponseEntity<PipelineExecutionResponse>> executePipeline(
@@ -96,7 +126,10 @@ public class PipelineController {
   /**
    * Health check endpoint for the API Gateway.
    *
-   * @return simple health status message, HTTP 200
+   * <p>Returns a plain-text confirmation that the API Gateway is running.
+   * This endpoint does not check the health of downstream services.
+   *
+   * @return a {@link Mono} emitting HTTP 200 with a health status message
    */
   @GetMapping("/health")
   public Mono<ResponseEntity<String>> health() {
