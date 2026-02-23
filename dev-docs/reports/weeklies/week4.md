@@ -35,10 +35,10 @@
 in the GET route design across modules. We discussed and standardized the route details, aligning them with our 
 overall system design. We also fixed inconsistent package and file naming issues, which improved clarity.
 
-- We revisited the primary key design for the pipeline table. Initially, we used the pipeline name as the primary key. 
-However, we realized that different users might have repositories with pipelines sharing the same name. After 
-discussing with Professor Skoteiniotis, we redesigned the key to be based on the combination of repository path and 
-pipeline name, and let the database generate a unique identifier. This resolved potential duplication concerns.
+- We revisited the pipeline table design. Initially, we used the pipeline name as the primary key. However, we realized 
+that different repositories might have pipelines sharing the same name. After discussing with Professor Skoteiniotis, 
+we redesigned the table to use a database-generated auto-increment ID as the primary key, with a composite unique 
+constraint on repository ID and pipeline name to prevent naming conflicts across repositories.
 
 - While refactoring the DTO between the API Gateway and Execution Service, we realized that passing the entire YAML 
 file was unnecessary and inefficient. We redesigned the DTO to include only the required fields based on actual data 
@@ -52,8 +52,9 @@ configuration to ensure tests run only once, which improved build efficiency.
 
 # Design updates
 
-- We changed the primary key design for the pipeline table from using only the pipeline name to using a combination of 
-repository path and pipeline name, with a database-generated unique identifier to prevent naming conflicts.
+- We updated the pipeline table design to prevent naming conflicts across repositories. Previously, only the pipeline 
+name was used as a unique identifier. We redesigned it so that uniqueness is enforced by a composite key of (repository 
+ID, pipeline name), while using a database-generated surrogate ID as the actual primary key.
   - Link to updates: [Database Schema](../../designs/design.md#database-schema)
 
 - We updated the GET route design by replacing query parameters with path variables to better align with RESTful 
