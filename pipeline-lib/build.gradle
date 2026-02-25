@@ -2,13 +2,13 @@ import com.github.spotbugs.snom.SpotBugsTask
 
 plugins {
     id 'java-library'
-//    id 'maven-publish'
+    id 'com.vanniktech.maven.publish' version '0.30.0'
     id 'checkstyle'
     id 'jacoco'
     id 'com.github.spotbugs' version '6.4.8'
 }
 
-group = 'edu.northeastern.cs7580'
+group = 'io.github.northeastern-cs7580-team-c'
 version = '1.0.0'
 description = 'CI/CD Pipeline Validation and Execution Planning Library'
 
@@ -53,12 +53,6 @@ test {
         events = ["skipped", "failed"]
         exceptionFormat = "full"
     }
-}
-
-// Generate Javadoc and source JARs
-java {
-    withJavadocJar()
-    withSourcesJar()
 }
 
 javadoc {
@@ -190,33 +184,36 @@ tasks.named('compileJava') {
     options.compilerArgs += ['--enable-preview']
 }
 
-// Maven publishing to local repository, not used in this project yet but can be enabled if needed
-//publishing {
-//    publications {
-//        mavenJava(MavenPublication) {
-//            from components.java
-//            artifactId = 'pipeline-lib'
-//
-//            pom {
-//                name = 'CI/CD Pipeline Library'
-//                description = 'Shared validation and execution planning library for CI/CD pipeline configurations'
-//                url = 'https://github.com/northeastern-cs7580/cicd'
-//
-//                licenses {
-//                    license {
-//                        name = 'MIT License'
-//                        url = 'https://opensource.org/licenses/MIT'
-//                    }
-//                }
-//
-//                developers {
-//                    developer {
-//                        id = 'cs7580-team'
-//                        name = 'CS7580 Team'
-//                        email = 'team@northeastern.edu'
-//                    }
-//                }
-//            }
-//        }
-//    }
-//}
+mavenPublishing {
+    publishToMavenCentral(com.vanniktech.maven.publish.SonatypeHost.CENTRAL_PORTAL)
+    signAllPublications()
+
+    coordinates('io.github.northeastern-cs7580-team-c', 'pipeline-lib', '1.0.0')
+
+    pom {
+        name = 'CI/CD Pipeline Library'
+        description = 'Shared validation and execution planning library for CI/CD pipeline configurations'
+        url = 'https://github.com/CS7580-SEA-SP26/c-team'
+
+        licenses {
+            license {
+                name = 'MIT License'
+                url = 'https://opensource.org/licenses/MIT'
+            }
+        }
+
+        developers {
+            developer {
+                id = 'cs7580-team-c'
+                name = 'CS7580 Team C'
+                email = 'zheng.lel@northeastern.edu'
+            }
+        }
+
+        scm {
+            connection = 'scm:git:git://github.com/CS7580-SEA-SP26/c-team.git'
+            developerConnection = 'scm:git:ssh://github.com/CS7580-SEA-SP26/c-team.git'
+            url = 'https://github.com/CS7580-SEA-SP26/c-team'
+        }
+    }
+}
