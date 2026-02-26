@@ -31,19 +31,21 @@ The CI/CD Pipeline Library provides comprehensive validation and execution plann
 
 ## Installation
 
+The library is published on Maven Central. No additional repository configuration is required.
+
+**Maven Central:** https://central.sonatype.com/artifact/io.github.northeastern-cs7580-team-c/pipeline-lib
+
 ### Gradle
 ```gradle
 dependencies {
-    implementation project(':pipeline-lib')
-    // or when published:
-    // implementation 'edu.northeastern.cs7580:pipeline-lib:1.0.0'
+    implementation 'io.github.northeastern-cs7580-team-c:pipeline-lib:1.0.0'
 }
 ```
 
 ### Maven
 ```xml
 <dependency>
-    <groupId>edu.northeastern.cs7580</groupId>
+    <groupId>io.github.northeastern-cs7580-team-c</groupId>
     <artifactId>pipeline-lib</artifactId>
     <version>1.0.0</version>
 </dependency>
@@ -71,27 +73,16 @@ import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 PipelineService service = PipelineServiceFactory.create();
 
 // Validate a single pipeline file
-try{
-    Pipeline pipeline = service.validatePipeline(
-        Path.of(".pipelines/default.yaml")
-    );
-    System.out.
-
-    println("✓ Pipeline '"+pipeline.getPipeline().
-
-    getName() +"' is valid");
-    }catch(
-    ValidationException e){
-    System.err.
-
-    println("Validation failed:");
-    System.err.
-
-    println(e.getMessage());
+try {
+    Pipeline pipeline = service.validatePipeline(Path.of(".pipelines/default.yaml"));
+    System.out.println("✓ Pipeline '" + pipeline.getPipeline().getName() + "' is valid");
+} catch (ValidationException e) {
+    System.err.println("Validation failed:");
+    System.err.println(e.getMessage());
     // Output:
     // .pipelines/default.yaml:15:3: ERROR, Duplicate job name 'compile'
     // .pipelines/default.yaml:22:5: ERROR, Job 'test' references undefined job 'build'
-    }
+}
 ```
 
 ### Directory Validation
@@ -367,11 +358,11 @@ edu.northeastern.cs7580.cicd.pipelinelib
 │   ├── Job
 │   ├── StageExecution
 │   └── PipelineMetadata
-├── exceptions/             (PUBLIC - exported)
+├── exception/              (PUBLIC - exported)
 │   └── ValidationException
 └── internal/               (INTERNAL - not exported)
-    ├── services/
-    ├── validators/
+    ├── service/
+    ├── validator/
     ├── builder/
     └── parser/
 ```
@@ -393,181 +384,71 @@ Attempting to import internal classes will result in a compile-time error:
 error: package edu.northeastern.cs7580.cicd.pipelinelib.internal.service is not visible
 ```
 
-## Thread Safety
+## Development
 
-- ✅ **PipelineService** instances are thread-safe for concurrent validation operations
-- ✅ **ExecutionPlan** and **Pipeline** objects are immutable after creation
-- ✅ Collections returned by getters are unmodifiable views
-- ⚠️ Do not share ExecutionPlan instances across threads during modification
+### Prerequisites
+- Java 21+
+- Gradle (wrapper included)
 
-## Testing
-
-Run the test suite:
-```bash
-./gradlew :pipeline-lib:test
-```
-
-Generate coverage report:
-```bash
-./gradlew :pipeline-lib:jacocoTestReport
-open build/reports/jacoco/test/html/index.html
-```
-
-## Building
-
-Build the library:
+### Build
 ```bash
 ./gradlew :pipeline-lib:build
 ```
 
-Generate Javadoc:
+### Run Tests
+```bash
+./gradlew :pipeline-lib:test
+```
+
+### Generate Coverage Report
+```bash
+./gradlew :pipeline-lib:jacocoTestReport
+open pipeline-lib/build/reports/jacoco/test/html/index.html
+```
+
+### Generate Javadoc
 ```bash
 ./gradlew :pipeline-lib:javadoc
-open build/docs/javadoc/index.html
+open pipeline-lib/build/docs/javadoc/index.html
 ```
 
-Publish to Maven Local (for local testing):
-```bash
-./gradlew :pipeline-lib:publishToMavenLocal
-```
-
-## Code Quality
-
-The library maintains high code quality standards:
-
-- **Checkstyle:** Google Java Style Guide
-- **SpotBugs:** Static analysis for bug detection
-- **JaCoCo:** >70% code coverage
-- **Javadoc:** Comprehensive documentation for all public APIs
-
-Run quality checks:
+### Run All Quality Checks
 ```bash
 ./gradlew :pipeline-lib:check
 ```
 
-## Design Principles
-
-### 1. Defensive Programming
-All public model classes use defensive copying to prevent external modification:
-```java
-// Getters return unmodifiable views
-public List<StageExecution> getStages() {
-    return Collections.unmodifiableList(stages);
-}
-
-// Setters create defensive copies
-public void setJobs(Map<String, Job> jobs) {
-    this.jobs = new HashMap<>(jobs);
-}
+### Publishing a New Version
+1. Bump `version` in `pipeline-lib/build.gradle`
+2. Set credentials as environment variables:
+```bash
+export ORG_GRADLE_PROJECT_signingInMemoryKey=$(cat /path/to/key.asc)
+export ORG_GRADLE_PROJECT_signingInMemoryKeyPassword=<passphrase>
+export ORG_GRADLE_PROJECT_mavenCentralUsername=<sonatype-token-username>
+export ORG_GRADLE_PROJECT_mavenCentralPassword=<sonatype-token-password>
 ```
-
-### 2. Error Collection
-Validation collects multiple errors before throwing, providing comprehensive feedback:
-```java
-// Bad: Fail-fast approach (user sees one error at a time)
-if (missingField) {
-    throw new ValidationException("Missing field");
-}
-
-// Good: Error collection (user sees all errors at once)
-if (missingField) {
-    errorCollector.addError(position, "Missing field");
-}
-// ... more validation ...
-errorCollector.throwIfHasErrors();
+3. Publish:
+```bash
+./gradlew :pipeline-lib:publishToMavenCentral
 ```
+4. Go to [central.sonatype.com/publishing/deployments](https://central.sonatype.com/publishing/deployments) and click **Publish**
+5. Update the version in all dependent services' `build.gradle` files
 
-### 3. Position-Aware Parsing
-All validation errors include precise file locations for easy navigation:
-```java
-.pipelines/build.yaml:15:3: ERROR, Duplicate job name 'compile'
-                      ↑  ↑
-                   line  column
-```
+## Code Quality
 
-### 4. Clean Public API
-External code only depends on interfaces and models, never implementation:
-
-```java
-// ✅ Good - depends on interface
-
-import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
-
-// ❌ Bad - cannot import internal classes (enforced by module system)
-import edu.northeastern.cs7580.cicd.pipelinelib.internal.service.PipelineValidationService;
-// Compile error: package is not visible
-```
-
+- **Checkstyle:** Google Java Style Guide — `./gradlew :pipeline-lib:checkstyleMain`
+- **SpotBugs:** Static analysis — `./gradlew :pipeline-lib:spotbugsMain`
+- **JaCoCo:** >70% code coverage required
 
 ## Validation Rules
 
-The library enforces the following rules:
-
 1. **Pipeline Section:** Required, must be a map with `name` field
-2. **Stages:** At least one stage must have jobs assigned. If this key is not present then the default stages are assumed. The default stages are `build`, `test`, `docs`.
+2. **Stages:** At least one stage must have jobs assigned. Default stages are `build`, `test`, `docs` if not specified
 3. **Jobs:** Must have `stage`, `image`, and `script` fields
 4. **Job Names:** Must be unique across entire pipeline
 5. **Stage References:** Jobs must reference defined stages
 6. **Dependencies:** Referenced jobs must exist and be in same stage
 7. **Circular Dependencies:** Not allowed (detected via topological sort)
 8. **Pipeline Names:** Must be unique within a directory
-
-## Error Examples
-```yaml
-# Duplicate job name
-compile:
-  - stage: build
-  - image: maven
-compile:  # ← Error: line X
-  - stage: test
-
-# Missing required field
-test-job:
-  - stage: test
-  # ← Error: Missing 'image' field
-
-# Circular dependency
-job1:
-  - needs: [job2]
-job2:
-  - needs: [job1]  # ← Error: Circular dependency
-
-# Undefined stage
-deploy:
-  - stage: production  # ← Error: Stage 'production' not defined
-```
-
-## Contributing
-
-### Running Tests
-```bash
-# Run all tests
-./gradlew :pipeline-lib:test
-
-# Run specific test class
-./gradlew :pipeline-lib:test --tests "*PipelineServiceTest"
-
-# Run with coverage
-./gradlew :pipeline-lib:test jacocoTestReport
-```
-
-### Code Style
-
-The project follows Google Java Style Guide. Run Checkstyle:
-```bash
-./gradlew :pipeline-lib:checkstyleMain
-```
-
-### Static Analysis
-
-Run SpotBugs to detect potential bugs:
-```bash
-./gradlew :pipeline-lib:spotbugsMain
-```
-
-## License
-
-This library is part of the CS7580 DevOps course project at Northeastern University.
 
 ## Version History
 
@@ -578,3 +459,7 @@ This library is part of the CS7580 DevOps course project at Northeastern Univers
 - Java module system encapsulation
 - Duplicate job name detection
 - Clean exception handling with user-friendly messages
+
+## License
+
+This library is part of the CS7580 DevOps course project at Northeastern University.
