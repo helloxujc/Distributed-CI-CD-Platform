@@ -21,15 +21,17 @@ As part of the microservices architecture (Phase 2), the API Gateway decouples t
 ```
 src/main/java/edu/northeastern/cs7580/cicd/apigateway/
 ├── ApiGatewayApplication.java          # Spring Boot entry point
-├── controllers/
-│   └── PipelineController.java         # REST API endpoints
-├── services/
-│   └── ExecutionServiceClient.java     # Backend service communication
-├── dtos/
+├── controller/
+│   ├── PipelineController.java         # Execution REST endpoints
+│   └── ReportController.java           # Report REST endpoints
+├── service/
+│   ├── ExecutionServiceClient.java     # Execution Service communication
+│   └── ReportServiceClient.java        # Report Service communication
+├── dto/
 │   ├── PipelineExecutionRequest.java   # Execution request model
 │   ├── PipelineExecutionResponse.java  # Execution response model
 │   └── GitMetadata.java                # Git repository metadata
-└── exceptions/
+└── exception/
     └── GlobalExceptionHandler.java     # Centralized error handling
 ```
 
@@ -37,10 +39,10 @@ src/main/java/edu/northeastern/cs7580/cicd/apigateway/
 
 The API Gateway communicates with backend services via HTTP:
 
-- **Execution Service** (`/api/v1/executions`) - Handles pipeline execution requests
-- **Report Service** (planned) - Handles execution report queries
+- **Execution Service** (`POST /api/v1/execution/execute`) — handles pipeline execution requests, default port 8081
+- **Report Service** (`GET /api/v1/report/pipelines/...`) — handles execution report queries, default port 8082
 
-Communication is implemented using Spring WebClient for reactive, non-blocking operations with configurable timeouts and error handling.
+Communication is implemented using Spring WebClient for reactive, non-blocking operations with a 30-second timeout.
 
 ## API Endpoints
 
@@ -54,42 +56,82 @@ Initiates a pipeline execution by forwarding the request to the Execution Servic
 ```json
 {
   "pipelineName": "default",
-  "pipelineConfig": "pipeline:\n  name: default\n...",
+  "pipelineFilePath": ".pipelines/default.yaml",
   "gitMetadata": {
-    "repository": "git@github.com:user/repo.git",
+    "repositoryUrl": "git@github.com:user/repo.git",
     "branch": "main",
     "commitHash": "abc123def456..."
   }
 }
 ```
 
-**Response** (HTTP 201):
+**Response** (HTTP 201 — success):
 ```json
 {
   "executionId": "uuid-string",
   "pipelineName": "default",
   "runNumber": 42,
-  "status": "QUEUED",
-  "message": "Pipeline queued for execution"
+  "status": "SUCCESS",
+  "message": "Pipeline completed successfully. All 3 jobs passed."
 }
 ```
 
-**Response** (HTTP 500 on error):
+**Response** (HTTP 201 — failed):
 ```json
 {
-  "executionId": null,
-  "pipelineName": null,
-  "runNumber": null,
+  "executionId": "uuid-string",
+  "pipelineName": "default",
+  "runNumber": 42,
   "status": "FAILED",
-  "message": "Failed to execute pipeline: error details"
+  "message": "Pipeline failed at job 'test'"
 }
 ```
+
+**Response** (HTTP 400 — validation error):
+```json
+{
+  "status": "FAILED",
+  "message": "Pipeline validation failed: Circular dependency detected"
+}
+```
+
+---
+
+### Get Pipeline Report
+
+**Endpoint**: `GET /api/v1/pipelines/report/pipelines/{pipeline}`
+
+Returns all past runs for the given pipeline.
+
+---
+
+### Get Run Report
+
+**Endpoint**: `GET /api/v1/pipelines/report/pipelines/{pipeline}/runs/{runNo}`
+
+Returns details of a specific run, including all stages.
+
+---
+
+### Get Stage Report
+
+**Endpoint**: `GET /api/v1/pipelines/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}`
+
+Returns details of a specific stage, including all jobs.
+
+---
+
+### Get Job Report
+
+**Endpoint**: `GET /api/v1/pipelines/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}`
+
+Returns details of a specific job.
+
+---
 
 ### Health Check
 
 **Endpoint**: `GET /api/v1/pipelines/health`
-
-Returns API Gateway health status.
 
 **Response** (HTTP 200):
 ```
@@ -103,13 +145,11 @@ API Gateway is healthy
 The API Gateway uses Spring Boot's configuration system with support for environment variables:
 
 **Key Properties**:
-- `server.port` - HTTP server port (default: 8080)
-- `services.execution.url` - Execution Service base URL (default: http://localhost:8081)
-- `services.report.url` - Report Service base URL (planned)
+- `server.port` — HTTP server port (default: 8080)
+- `services.execution.url` — Execution Service base URL (default: `http://localhost:8081`)
+- `services.report.url` — Report Service base URL (default: `http://localhost:8082`)
 
 ### Environment Variables
-
-For flexible deployments, configuration can be overridden via environment variables:
 
 ```bash
 # API Gateway port
@@ -126,19 +166,20 @@ REPORT_SERVICE_URL=http://report-service:8082
 ```properties
 server.port=8080
 services.execution.url=http://localhost:8081
+services.report.url=http://localhost:8082
 ```
 
 ## Data Models
 
 ### Request Models
 
-**PipelineExecutionRequest**: Contains pipeline configuration and Git context
-- `pipelineName` (required): Pipeline identifier from `.pipelines/` directory
-- `pipelineConfig` (required): Complete YAML configuration
+**PipelineExecutionRequest**: Contains pipeline file path and Git context
+- `pipelineName` (required): Pipeline identifier matching the `pipeline.name` field in the YAML
+- `pipelineFilePath` (required): Relative path to the pipeline YAML file from the repo root (e.g. `.pipelines/default.yaml`)
 - `gitMetadata` (required): Repository, branch, and commit information
 
 **GitMetadata**: Git repository context
-- `repository` (required): Git repository URL
+- `repositoryUrl` (required): Git repository URL
 - `branch` (required): Git branch name
 - `commitHash` (required): Full Git commit SHA-1 hash
 
@@ -148,48 +189,44 @@ services.execution.url=http://localhost:8081
 - `executionId`: Unique identifier for tracking execution
 - `pipelineName`: Name of executed pipeline
 - `runNumber`: Sequential run number for this pipeline
-- `status`: Execution status (QUEUED, RUNNING, SUCCESS, FAILED)
+- `status`: Execution status (`SUCCESS`, `FAILED`, `VALIDATION_FAILED`)
 - `message`: Human-readable status message or error details
 
 ## Error Handling
 
-The API Gateway implements comprehensive error handling with consistent error formatting:
-
 ### Backend Service Errors
 
-When backend services return error responses, the gateway propagates the status code and formats the error for CLI consumption:
+When backend services return error responses, the gateway preserves the original HTTP status code and response body:
 
 ```json
 {
-  "status": 400,
-  "error": "Bad Request",
-  "message": "Backend service error: Invalid pipeline configuration"
+  "status": "FAILED",
+  "message": "Backend service error details"
 }
 ```
 
 ### Internal Errors
 
-Unexpected errors are caught and returned with HTTP 500 status:
+Unexpected errors are caught and returned with HTTP 500:
 
 ```json
 {
-  "status": 500,
-  "error": "Internal Server Error",
-  "message": "Unexpected error details"
+  "status": "FAILED",
+  "message": "Failed to execute pipeline: <error details>"
 }
 ```
 
 ### Validation Errors
 
-Request validation errors are caught by Spring's validation framework and returned with appropriate status codes and messages.
+Request validation errors are rejected before forwarding to backend services and returned with HTTP 400.
 
 ## Running the Service
 
 ### Prerequisites
 
 - **Java**: 21 or higher
-- **Spring Boot**: 3.x
-- **Backend Services**: Execution Service must be running
+- **Execution Service**: Running on port 8081
+- **Report Service**: Running on port 8082
 
 ### Local Development
 
@@ -203,8 +240,9 @@ Request validation errors are caught by Spring's validation framework and return
 # Run with custom port
 ./gradlew :api-gateway:bootRun --args='--server.port=9090'
 
-# Run with custom backend URL
-./gradlew :api-gateway:bootRun --args='--services.execution.url=http://localhost:8081'
+# Run with custom backend URLs
+./gradlew :api-gateway:bootRun \
+  --args='--services.execution.url=http://localhost:8081 --services.report.url=http://localhost:8082'
 ```
 
 The service starts on http://localhost:8080 by default.
@@ -213,32 +251,15 @@ The service starts on http://localhost:8080 by default.
 
 ### Unit Tests
 
-Run unit tests with coverage:
-
 ```bash
 # Run all tests
 ./gradlew :api-gateway:test
 
 # Generate coverage report
 ./gradlew :api-gateway:jacocoTestReport
-
-# Run with verbose output
-./gradlew :api-gateway:test --info
-```
-
-### Integration Tests
-
-Test the full request flow with backend services:
-
-```bash
-# Start backend services first (Execution Service on port 8081)
-# Then run integration tests
-./gradlew :api-gateway:integrationTest
 ```
 
 ### Manual Testing
-
-Test endpoints using curl:
 
 ```bash
 # Health check
@@ -249,13 +270,25 @@ curl -X POST http://localhost:8080/api/v1/pipelines/execute \
   -H "Content-Type: application/json" \
   -d '{
     "pipelineName": "default",
-    "pipelineConfig": "pipeline:\n  name: default\n...",
+    "pipelineFilePath": ".pipelines/default.yaml",
     "gitMetadata": {
-      "repository": "git@github.com:user/repo.git",
+      "repositoryUrl": "git@github.com:user/repo.git",
       "branch": "main",
-      "commitHash": "abc123"
+      "commitHash": "abc123def456"
     }
   }'
+
+# Get pipeline report
+curl http://localhost:8080/api/v1/pipelines/report/pipelines/default
+
+# Get run report
+curl http://localhost:8080/api/v1/pipelines/report/pipelines/default/runs/1
+
+# Get stage report
+curl http://localhost:8080/api/v1/pipelines/report/pipelines/default/runs/1/stages/build
+
+# Get job report
+curl http://localhost:8080/api/v1/pipelines/report/pipelines/default/runs/1/stages/build/jobs/compile
 ```
 
 ## Technology Stack
@@ -273,177 +306,40 @@ curl -X POST http://localhost:8080/api/v1/pipelines/execute \
 - **JUnit 5**: Testing framework
 - **Spring Test**: Integration testing support
 - **MockWebServer**: Backend service mocking
+- **Reactor Test (StepVerifier)**: Testing reactive streams
 
 ## Logging
 
-The API Gateway implements structured logging for observability:
-
 **Log Levels**:
-- `INFO`: Service startup, successful operations, execution tracking
-- `DEBUG`: Request/response details, routing decisions
+- `INFO`: Incoming requests, successful routing, execution tracking
+- `DEBUG`: Request/response details
 - `ERROR`: Backend service errors, unexpected exceptions
-
-**Key Log Messages**:
-- Gateway initialization with service URLs
-- Incoming execution requests
-- Backend service communication
-- Error conditions with stack traces
 
 **Example Log Output**:
 ```
-INFO  ApiGatewayApplication - Starting ApiGatewayApplication
-INFO  ExecutionServiceClient - Execution Service client initialized with URL: http://localhost:8081
 INFO  PipelineController - Received pipeline execution request for: default
 INFO  PipelineController - Pipeline execution initiated: default (ID: abc-123-def)
-ERROR GlobalExceptionHandler - Backend service error: 400 - Invalid pipeline configuration
+INFO  ReportController - Routing report request for pipeline: default
+ERROR PipelineController - Execution Service returned error: 400 BAD_REQUEST
 ```
-
-## Monitoring
-
-### Health Checks
-
-The `/api/v1/pipelines/health` endpoint can be used by:
-- Load balancers for availability checks
-- Monitoring systems for uptime tracking
-- Service orchestration platforms for health monitoring
-
-### Metrics (Planned)
-
-Future releases will include:
-- Request rate and latency metrics
-- Backend service response times
-- Error rate tracking
-- Circuit breaker status
-
-## Security Considerations
-
-### Current Implementation
-
-- Input validation on all request fields
-- Backend service URL validation
-- Request timeout enforcement (30 seconds)
-- Structured error messages without sensitive details
-
-### Future Enhancements
-
-- API authentication/authorization
-- Rate limiting
-- Request signing for backend communication
-- TLS/SSL for service-to-service communication
-
-## Integration with CLI
-
-The CLI communicates with the API Gateway via HTTP:
-
-```bash
-# CLI sends execution request
-cicd run --name default --branch main
-
-# CLI receives execution ID
-# Execution ID: abc-123-def
-# Status: QUEUED
-# Run Number: 42
-```
-
-The CLI is responsible for:
-- Reading pipeline configurations from `.pipelines/` directory
-- Resolving Git metadata (repository, branch, commit)
-- Formatting requests according to API Gateway expectations
-- Parsing responses and displaying results to users
 
 ## Troubleshooting
 
-### Common Issues
-
 **Connection Refused to Backend Service**
-- Verify Execution Service is running on configured port (default: 8081)
-- Check `services.execution.url` configuration in application properties
-- Ensure network connectivity between services
-- Check firewall rules if running on different machines
+- Verify Execution Service is running on port 8081
+- Verify Report Service is running on port 8082
+- Check `services.execution.url` and `services.report.url` in application properties
 
 **Request Timeout**
-- Default timeout is 30 seconds
+- Default timeout is 30 seconds per backend call
 - Check backend service logs for slow operations
-- Consider increasing timeout for complex pipelines
-- Verify backend service is responding to requests
 
 **Validation Errors**
-- Ensure all required fields are provided in request
-- Verify Git metadata format (full commit hash required)
-- Check pipeline configuration is valid YAML
-- Review error messages for specific field issues
+- Ensure all required fields are provided: `pipelineName`, `pipelineFilePath`, `gitMetadata`
+- Verify `gitMetadata` contains `repositoryUrl`, `branch`, and `commitHash`
 
 **Port Already in Use**
 - Another service is using port 8080
-- Stop the conflicting service or change API Gateway port
-- Use `--server.port=<port>` to specify alternative port
-
-**Backend Service Not Found**
-- Verify Execution Service URL is correct
-- Check that backend service is running and accessible
-- Test backend service health endpoint directly
-
-## Development Guidelines
-
-### Adding New Endpoints
-
-1. Define request/response DTOs in `dtos/` package
-2. Add validation annotations to DTOs
-3. Create controller method in `PipelineController`
-4. Implement error handling in method
-5. Write unit tests for controller
-6. Write integration tests with mock backend
-7. Update API documentation
-
-### Service Client Integration
-
-1. Create client class in `services/` package
-2. Configure service URL via application properties
-3. Implement WebClient operations with proper error handling
-4. Add timeout handling (default 30 seconds)
-5. Write unit tests with MockWebServer
-6. Write integration tests with real backend
-
-### Code Quality Standards
-
-- Follow Spring Boot best practices
-- Write comprehensive Javadoc for all public methods
-- Maintain test coverage above 70%
-- Use Lombok to reduce boilerplate
-- Follow existing code patterns and structure
-- Run Checkstyle and SpotBugs before committing
-
-## Project Structure
-
-```
-api-gateway/
-├── src/
-│   ├── main/
-│   │   ├── java/
-│   │   │   └── edu/northeastern/cs7580/cicd/apigateway/
-│   │   │       ├── ApiGatewayApplication.java
-│   │   │       ├── controllers/
-│   │   │       ├── services/
-│   │   │       ├── dtos/
-│   │   │       └── exceptions/
-│   │   └── resources/
-│   │       └── application.properties
-│   └── test/
-│       ├── java/
-│       │   └── edu/northeastern/cs7580/cicd/apigateway/
-│       └── resources/
-└── build.gradle
-```
-
-## Contributing
-
-Follow the project's development guidelines:
-
-1. Write comprehensive Javadoc for all classes and methods
-2. Maintain test coverage above 70%
-3. Follow Spring Boot best practices and conventions
-4. Update integration tests for new endpoints
-5. Document configuration changes in README
-6. Run all checks before submitting: `./gradlew check`
+- Use `--server.port=<port>` to specify an alternative port
 
 ---
