@@ -3,9 +3,9 @@ spring:
     name: cicd-report-service
 
   r2dbc:
-    url: r2dbc:postgresql://localhost:5432/cicd
-    username: postgres
-    password: cicd
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:cicd}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:cicd}
 
 server:
   port: 8082
