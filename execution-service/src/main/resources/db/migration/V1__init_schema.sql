@@ -20,9 +20,8 @@ CREATE TYPE execution_status AS ENUM (
     'PENDING',
     'RUNNING',
     'SUCCESS',
-    'FAILED',
-    'CANCELLED'
-    );
+    'FAILED'
+);
 
 
 -- ---------------------------------------------------------------------------
