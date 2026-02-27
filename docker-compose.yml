@@ -20,8 +20,6 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
-    networks:
-      - cicd-network
 
   # RabbitMQ Message Broker
   rabbitmq:
@@ -41,8 +39,6 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
-    networks:
-      - cicd-network
 
   # Redis Cache
   redis:
@@ -59,19 +55,25 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
-    networks:
-      - cicd-network
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - SERVICES_EXECUTION_URL=http://execution-service:8081
+      - SERVICES_REPORT_URL=http://report-service:8082
+    depends_on:
+      - execution-service
+#      - report-service
+
 
 # Named volumes for data persistence
 volumes:
-  postgres_data:
-    driver: local
   rabbitmq_data:
     driver: local
   redis_data:
     driver: local
-
-# Network for service communication
-networks:
-  cicd-network:
-    driver: bridge
