@@ -96,13 +96,6 @@ jobs:
         run: ./gradlew checkstyle
       - name: SpotBugs
         run: ./gradlew spotbugs
-      - name: Upload SpotBugs report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: spotbugs-report
-          path: '**/build/reports/spotbugs/*.html'
-          retention-days: 7
 
   generate-docs:
     runs-on: ubuntu-latest
@@ -117,12 +110,6 @@ jobs:
       - run: chmod +x gradlew
       - name: Javadoc
         run: ./gradlew javadoc
-      - name: Upload Javadoc
-        uses: actions/upload-artifact@v4
-        with:
-          name: javadocs
-          path: '**/build/docs/javadoc/'
-          retention-days: 7
 
   package:
     runs-on: ubuntu-latest
