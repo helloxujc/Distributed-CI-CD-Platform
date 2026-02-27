@@ -10,6 +10,22 @@ repositories {
     mavenCentral()
 }
 
+tasks.register('installCli') {
+    dependsOn shadowJar
+    doLast {
+        def installDir = layout.buildDirectory.dir('install/cicd').get().asFile
+        installDir.mkdirs()
+        copy {
+            from shadowJar.archiveFile
+            into installDir
+            rename { 'cicd.jar' }
+        }
+        def script = new File(installDir, 'cicd')
+        script.text = '#!/bin/sh\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexec java -jar "$DIR/cicd.jar" "$@"\n'
+        script.setExecutable(true)
+    }
+}
+
 dependencies {
     implementation 'io.github.northeastern-cs7580-team-c:pipeline-lib:1.0.0'
     testImplementation 'io.github.northeastern-cs7580-team-c:pipeline-lib:1.0.0'

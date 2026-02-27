@@ -330,38 +330,48 @@ Detached HEAD at abc123; expected branch 'main'.
 
 ## Running the CLI
 
-### Prerequisites
+### Installation (Pre-built Release — No Java Required)
 
-- **Java**: 21 or higher
-- **Git**: Repository must be initialized
-- **API Gateway**: Required for remote operations (default: http://localhost:8080)
-
-### Building
+Download and extract the pre-built release archive. No Java installation needed.
 
 ```bash
-# Build the CLI
-./gradlew :cli:build
+curl -L "https://github.com/CS7580-SEA-SP26/c-team/releases/download/cli-v0.1.0-beta/cicd-linux-x64.tar.gz" | tar xz
+export PATH="$PWD/cicd-linux-x64:$PATH"
+cicd --version
+cicd --help
+```
 
-# Create distribution
-./gradlew :cli:assembleDist
+The archive bundles a trimmed JRE — the `cicd` command works on a fresh Ubuntu 24.04 machine with no prior setup.
 
-# Install locally
-./gradlew :cli:installDist
+### Building from Source
+
+**Prerequisites**:
+- Java 21 or higher
+- Git repository initialized
+- API Gateway running for remote operations (default: `http://localhost:8080`)
+
+```bash
+# Build and install locally
+./gradlew :cli:installCli
+
+# Add to PATH
+export PATH="$PWD/cli/build/install/cicd:$PATH"
+
+# Verify
+cicd --version
+cicd --help
 ```
 
 ### Execution
 
 ```bash
-# Run from build
-./gradlew :cli:run --args='verify .pipelines/default.yaml'
-
-# Run from installed distribution
-./cli/build/install/cli/bin/cicd verify .pipelines/default.yaml
-
 # Show help
 cicd --help
 cicd verify --help
 cicd report --help
+
+# Run a command
+cicd verify .pipelines/default.yaml
 ```
 
 ### Common Workflows
@@ -424,7 +434,7 @@ cicd report --pipeline default --run 2 --stage build
 
 ```bash
 # Build and install CLI
-./gradlew :cli:installDist
+./gradlew :cli:installCli
 
 # Run BATS integration tests
 bats tests/integration/verify.bats
