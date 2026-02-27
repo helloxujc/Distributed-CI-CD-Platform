@@ -68,8 +68,25 @@ services:
       - SERVICES_REPORT_URL=http://report-service:8082
     depends_on:
       - execution-service
-#      - report-service
+      - report-service
 
+
+  # Report Service
+  report-service:
+    build:
+      context: .
+      dockerfile: report-service/Dockerfile
+    ports:
+      - "8082:8082"
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=cicd
+      - DB_USER=postgres
+      - DB_PASSWORD=cicd
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   # Execution Service
   execution-service:
