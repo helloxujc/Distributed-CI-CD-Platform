@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 
-CICD_BIN="./cli/build/install/cicd/bin/cicd"
+CICD_BIN="./cli/build/install/cicd/cicd"
 
 setup() {
   if [ ! -x "$CICD_BIN" ]; then
