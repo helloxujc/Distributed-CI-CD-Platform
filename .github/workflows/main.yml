@@ -73,11 +73,13 @@ jobs:
         with:
           name: test-results
           path: '**/build/test-results/test/*.xml'
+          retention-days: 7
       - name: Upload JaCoCo report
         uses: actions/upload-artifact@v4
         with:
           name: jacoco-report
           path: build/reports/jacoco/aggregate/html/
+          retention-days: 7
 
   code-quality:
     runs-on: ubuntu-latest
@@ -100,6 +102,7 @@ jobs:
         with:
           name: spotbugs-report
           path: '**/build/reports/spotbugs/*.html'
+          retention-days: 7
 
   generate-docs:
     runs-on: ubuntu-latest
@@ -119,6 +122,7 @@ jobs:
         with:
           name: javadocs
           path: '**/build/docs/javadoc/'
+          retention-days: 7
 
   package:
     runs-on: ubuntu-latest
@@ -138,3 +142,4 @@ jobs:
         with:
           name: app-jar
           path: '**/build/libs/*.jar'
+          retention-days: 7
