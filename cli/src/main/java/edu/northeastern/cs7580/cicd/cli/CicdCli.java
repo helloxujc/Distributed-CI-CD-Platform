@@ -40,6 +40,7 @@ import picocli.CommandLine.Command;
     name = "cicd",
     description = "Custom CI/CD command line tool",
     mixinStandardHelpOptions = true,
+    version = "cicd 0.1.0-beta",
     subcommands = {
         VerifyCommand.class,
         DryrunCommand.class,
