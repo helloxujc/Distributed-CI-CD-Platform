@@ -20,8 +20,6 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
-    networks:
-      - cicd-network
 
   # RabbitMQ Message Broker
   rabbitmq:
@@ -41,8 +39,6 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
-    networks:
-      - cicd-network
 
   # Redis Cache
   redis:
@@ -59,19 +55,46 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
-    networks:
-      - cicd-network
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - SERVICES_EXECUTION_URL=http://execution-service:8081
+      - SERVICES_REPORT_URL=http://report-service:8082
+    depends_on:
+      - execution-service
+#      - report-service
+
+
+  # Execution Service
+  execution-service:
+    build:
+      context: .
+      dockerfile: execution-service/Dockerfile
+    ports:
+      - "8081:8081"
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=cicd
+      - DB_USER=postgres
+      - DB_PASSWORD=cicd
+      - RABBITMQ_HOST=rabbitmq
+      - REDIS_HOST=redis
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 # Named volumes for data persistence
 volumes:
-  postgres_data:
-    driver: local
   rabbitmq_data:
     driver: local
   redis_data:
     driver: local
-
-# Network for service communication
-networks:
-  cicd-network:
-    driver: bridge
