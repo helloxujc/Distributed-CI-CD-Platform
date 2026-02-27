@@ -1,7 +1,11 @@
-rootProject.name = 'cicd'
+def dockerBuild = System.getenv('DOCKER_BUILD')
 
-include 'cli'
-include 'pipeline-lib'
-include 'api-gateway'
-include 'execution-service'
-include 'report-service'
+if (dockerBuild == null) {
+    include 'cli'
+    include 'api-gateway'
+    include 'execution-service'
+    include 'report-service'
+} else {
+    include dockerBuild
+    include 'pipeline-lib'
+}
