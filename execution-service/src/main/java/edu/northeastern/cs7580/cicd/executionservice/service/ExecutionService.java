@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.logging.log4j.internal.annotation.SuppressFBWarnings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -61,6 +62,10 @@ import reactor.core.scheduler.Schedulers;
  * Stateless. Each invocation of {@link #executeSequential} is safe to call
  * concurrently.
  */
+@SuppressFBWarnings(
+    value = "EI_EXPOSE_REP2",
+    justification = "ExecutionPersistenceService is a Spring-managed singleton bean; storing the reference is intentional and safe."
+)
 @Service
 public class ExecutionService {
 

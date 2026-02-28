@@ -54,6 +54,8 @@ dependencies {
     developmentOnly 'org.springframework.boot:spring-boot-devtools'
     runtimeOnly 'org.postgresql:postgresql'
 
+    compileOnly 'com.github.spotbugs:spotbugs-annotations:4.9.8'
+
     testImplementation 'io.github.northeastern-cs7580-team-c:pipeline-lib:1.0.0'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux-test'
