@@ -1,31 +1,27 @@
 package edu.northeastern.cs7580.cicd.executionservice.repository;
 
 import edu.northeastern.cs7580.cicd.executionservice.entity.PipelineRunEntity;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.repository.reactive.ReactiveCrudRepository;
+import org.springframework.stereotype.Repository;
 
 /**
- * Spring Data JPA repository for {@link PipelineRunEntity}.
+ * Reactive repository for managing {@link PipelineRunEntity} persistence operations.
  *
- * <p>Provides standard CRUD operations for the {@code pipeline_runs} table.
- * Spring automatically generates the implementation at startup — no manual
- * SQL or {@code EntityManager} code is required.
+ * <p>Extends {@link ReactiveCrudRepository} to provide non-blocking, reactive CRUD operations
+ * for pipeline run records using Project Reactor's {@code Mono} and {@code Flux} return types.</p>
  *
- * <p>Inherited operations include:
+ * <p>Spring Data automatically provides implementations for standard operations including:</p>
  * <ul>
- *   <li>{@code save(entity)} — INSERT a new run row or UPDATE an existing one</li>
- *   <li>{@code findById(id)} — look up a run by its surrogate key</li>
- *   <li>{@code deleteById(id)} — delete a run row</li>
+ *   <li>{@code save(entity)} – insert or update a pipeline run record</li>
+ *   <li>{@code findById(id)} – retrieve a pipeline run by its primary key</li>
+ *   <li>{@code findAll()} – retrieve all pipeline run records</li>
+ *   <li>{@code deleteById(id)} – delete a pipeline run by its primary key</li>
+ *   <li>{@code count()} – return the total number of pipeline run records</li>
  * </ul>
  *
- * <p>The {@code run_no} column is assigned automatically by a PostgreSQL trigger
- * ({@code trg_pipeline_runs_set_run_no}) scoped per {@code pipeline_id}.
- * JPA sets {@code insertable=false} and {@code updatable=false} on that column
- * so the trigger takes ownership. The {@code @Generated(event = EventType.INSERT)}
- * annotation causes Hibernate to issue a SELECT after INSERT, so the entity
- * returned from {@code save()} already has the trigger-assigned value populated —
- * no extra query is needed.
- *
  * @see PipelineRunEntity
+ * @see ReactiveCrudRepository
  */
-public interface PipelineRunRepository extends JpaRepository<PipelineRunEntity, Long> {
+@Repository
+public interface PipelineRunRepository extends ReactiveCrudRepository<PipelineRunEntity, Long> {
 }
