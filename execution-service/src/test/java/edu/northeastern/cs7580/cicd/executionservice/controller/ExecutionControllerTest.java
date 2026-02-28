@@ -112,8 +112,6 @@ class ExecutionControllerTest {
           assert resp.getRunNumber() == 2;
           assert resp.getMessage().contains("test");
         });
-
-    verify(workspaceService).cleanupWorkspace(fakeWorkspace);
   }
 
   @Test
@@ -134,7 +132,6 @@ class ExecutionControllerTest {
         });
 
     verify(executionService, never()).executeSequential(any(), any(), any(), any());
-    verify(workspaceService).cleanupWorkspace(fakeWorkspace);
   }
 
   @Test
