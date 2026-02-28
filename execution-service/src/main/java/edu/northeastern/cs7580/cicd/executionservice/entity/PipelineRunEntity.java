@@ -1,5 +1,6 @@
 package edu.northeastern.cs7580.cicd.executionservice.entity;
 
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,8 +17,9 @@ import org.springframework.data.relational.core.mapping.Table;
  * of a pipeline execution, including its trigger context (branch, commit hash),
  * current status, and timing metadata.</p>
  *
- * <p>Instances are typically created via the {@link PipelineRunEntity#builder()} and
- * persisted through {@link edu.northeastern.cs7580.cicd.executionservice.repository.PipelineRunRepository}.</p>
+ * <p>Instances are typically created via the {@link PipelineRunEntity} and
+ * persisted through
+ * {@link edu.northeastern.cs7580.cicd.executionservice.repository.PipelineRunRepository}.</p>
  *
  * @see edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus
  * @see edu.northeastern.cs7580.cicd.executionservice.repository.PipelineRunRepository

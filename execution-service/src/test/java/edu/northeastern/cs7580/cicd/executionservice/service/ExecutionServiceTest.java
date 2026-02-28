@@ -67,12 +67,11 @@ class ExecutionServiceTest {
 
   @Test
   void executeSequential_singleJobSuccess_returnsSuccessResult() {
-    JobResult jobResult = jobResult(JobStatus.COMPLETED);
-
     setupPersistence();
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
+    JobResult jobResult = jobResult(JobStatus.COMPLETED);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult);
 
     StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
@@ -88,12 +87,11 @@ class ExecutionServiceTest {
 
   @Test
   void executeSequential_jobFails_returnsFailedResult() {
-    JobResult failed = jobResult(JobStatus.FAILED);
-
     setupPersistence();
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("test");
     when(job.getNeeds()).thenReturn(null);
+    JobResult failed = jobResult(JobStatus.FAILED);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(failed);
 
     StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
@@ -116,7 +114,8 @@ class ExecutionServiceTest {
     when(job1.getNeeds()).thenReturn(null);
     when(job2.getName()).thenReturn("test");
     when(job2.getNeeds()).thenReturn(null);
-    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
+    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
 
     StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
         .assertNext(result -> {
@@ -141,9 +140,12 @@ class ExecutionServiceTest {
     when(stage2.getStageName()).thenReturn("deploy");
     when(stage2.getJobs()).thenReturn(List.of(job2));
 
-    when(persistenceService.upsertPipeline(anyString(), any())).thenReturn(Mono.just(1L));
-    when(persistenceService.createPipelineRun(anyLong(), any())).thenReturn(Mono.just(PIPELINE_RUN));
-    when(persistenceService.preCreateStagesAndJobs(anyLong(), any())).thenReturn(Mono.just(
+    when(persistenceService.upsertPipeline(anyString(), any()))
+        .thenReturn(Mono.just(1L));
+    when(persistenceService.createPipelineRun(anyLong(), any()))
+        .thenReturn(Mono.just(PIPELINE_RUN));
+    when(persistenceService.preCreateStagesAndJobs(anyLong(), any()))
+        .thenReturn(Mono.just(
         Map.of(
             "build", Map.of("__stageRunId__", 20L, "compile", 30L),
             "deploy", Map.of("__stageRunId__", 21L, "release", 31L)
@@ -184,7 +186,8 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
-    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.COMPLETED));
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
 
     StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
         .assertNext(result -> {
@@ -228,11 +231,13 @@ class ExecutionServiceTest {
     when(job1.getNeeds()).thenReturn(null);
     when(job2.getName()).thenReturn("test");
     when(job2.getNeeds()).thenReturn(List.of("compile"));
-    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
+    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
 
     StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
         .assertNext(result -> {
-          assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.SKIPPED);
+          assertThat(result.getJobResults().get(1).getStatus())
+              .isEqualTo(JobStatus.SKIPPED);
         })
         .verifyComplete();
 
@@ -245,7 +250,8 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
-    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.COMPLETED));
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
 
     service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
 
@@ -271,7 +277,8 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
-    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.COMPLETED));
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
 
     service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
 
@@ -280,8 +287,10 @@ class ExecutionServiceTest {
 
   @Test
   void executeSequential_emptyPlan_returnsSuccessWithNoJobs() {
-    when(persistenceService.upsertPipeline(anyString(), any())).thenReturn(Mono.just(1L));
-    when(persistenceService.createPipelineRun(anyLong(), any())).thenReturn(Mono.just(PIPELINE_RUN));
+    when(persistenceService.upsertPipeline(anyString(), any()))
+        .thenReturn(Mono.just(1L));
+    when(persistenceService.createPipelineRun(anyLong(), any()))
+        .thenReturn(Mono.just(PIPELINE_RUN));
     when(persistenceService.preCreateStagesAndJobs(anyLong(), any()))
         .thenReturn(Mono.just(Map.of()));
     when(persistenceService.updatePipelineRun(anyLong(), any())).thenReturn(Mono.empty());
@@ -297,9 +306,12 @@ class ExecutionServiceTest {
   }
 
   private void setupPersistence() {
-    when(persistenceService.upsertPipeline(anyString(), any())).thenReturn(Mono.just(1L));
-    when(persistenceService.createPipelineRun(anyLong(), any())).thenReturn(Mono.just(PIPELINE_RUN));
-    when(persistenceService.preCreateStagesAndJobs(anyLong(), any())).thenReturn(Mono.just(
+    when(persistenceService.upsertPipeline(anyString(), any()))
+        .thenReturn(Mono.just(1L));
+    when(persistenceService.createPipelineRun(anyLong(), any()))
+        .thenReturn(Mono.just(PIPELINE_RUN));
+    when(persistenceService.preCreateStagesAndJobs(anyLong(), any()))
+        .thenReturn(Mono.just(
         Map.of("build", Map.of("__stageRunId__", 20L, "compile", 30L, "test", 31L))
     ));
     when(persistenceService.markStageRunning(anyLong())).thenReturn(Mono.empty());

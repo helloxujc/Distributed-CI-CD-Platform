@@ -13,11 +13,13 @@ import org.springframework.data.r2dbc.config.AbstractR2dbcConfiguration;
  * R2DBC configuration for connecting to a PostgreSQL database using the reactive
  * {@link PostgresqlConnectionFactory}.
  *
- * <p>Extends {@link AbstractR2dbcConfiguration} to integrate with Spring Data R2DBC,
+ * <p>
+ * Extends {@link AbstractR2dbcConfiguration} to integrate with Spring Data R2DBC,
  * providing a fully reactive, non-blocking database connection for the execution service.</p>
  *
  * <h2>Codec Registration</h2>
- * <p>Registers an {@link EnumCodec} that maps the PostgreSQL {@code execution_status}
+ * <p>
+ * Registers an {@link EnumCodec} that maps the PostgreSQL {@code execution_status}
  * ENUM type to the Java {@link ExecutionStatus} enum, allowing Spring Data R2DBC to
  * read and write status columns without manual conversion.</p>
  *

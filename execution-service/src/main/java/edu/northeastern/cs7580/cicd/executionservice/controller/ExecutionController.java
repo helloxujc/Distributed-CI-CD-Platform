@@ -99,9 +99,9 @@ public class ExecutionController {
    *
    * <p>The method performs the following steps reactively:</p>
    * <ol>
-   *   <li>Clones the repository specified in {@link PipelineExecutionRequest#getGitMetadata()}
+   *   <li>Clones the repository specified in {@link PipelineExecutionRequest} Git metadata
    *       on a bounded-elastic thread (blocking I/O).</li>
-   *   <li>Parses the pipeline file at {@link PipelineExecutionRequest#getPipelineFilePath()}
+   *   <li>Parses the pipeline file at {@link PipelineExecutionRequest} pipeline file path
    *       into an {@link ExecutionPlan}.</li>
    *   <li>Executes all stages and jobs sequentially via
    *       {@link ExecutionService#executeSequential}.</li>

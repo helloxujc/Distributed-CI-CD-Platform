@@ -33,13 +33,20 @@ import reactor.test.StepVerifier;
 @ExtendWith(MockitoExtension.class)
 class ExecutionPersistenceServiceTest {
 
-  @Mock private PipelineRepository pipelineRepo;
-  @Mock private PipelineRunRepository pipelineRunRepo;
-  @Mock private StageRunRepository stageRunRepo;
-  @Mock private JobRunRepository jobRunRepo;
-  @Mock private ExecutionPlan plan;
-  @Mock private StageExecution stage;
-  @Mock private Job job;
+  @Mock
+  private PipelineRepository pipelineRepo;
+  @Mock
+  private PipelineRunRepository pipelineRunRepo;
+  @Mock
+  private StageRunRepository stageRunRepo;
+  @Mock
+  private JobRunRepository jobRunRepo;
+  @Mock
+  private ExecutionPlan plan;
+  @Mock
+  private StageExecution stage;
+  @Mock
+  private Job job;
 
   private ExecutionPersistenceService service;
 
@@ -52,7 +59,12 @@ class ExecutionPersistenceServiceTest {
 
   @BeforeEach
   void setUp() {
-    service = new ExecutionPersistenceService(pipelineRepo, pipelineRunRepo, stageRunRepo, jobRunRepo);
+    service = new ExecutionPersistenceService(
+        pipelineRepo,
+        pipelineRunRepo,
+        stageRunRepo,
+        jobRunRepo
+    );
   }
 
   @Test
@@ -277,14 +289,31 @@ class ExecutionPersistenceServiceTest {
     when(job2.getName()).thenReturn("test");
 
     StageRunEntity savedStage = StageRunEntity.builder()
-        .id(20L).pipelineRunId(10L).stageName("build")
-        .status(ExecutionStatus.PENDING.name()).startTime(NOW).createdAt(NOW).updatedAt(NOW).build();
+        .id(20L)
+        .pipelineRunId(10L)
+        .stageName("build")
+        .status(ExecutionStatus.PENDING.name())
+        .startTime(NOW)
+        .createdAt(NOW)
+        .updatedAt(NOW)
+        .build();
     JobRunEntity savedJob1 = JobRunEntity.builder()
-        .id(30L).stageRunId(20L).jobName("compile")
-        .status(ExecutionStatus.PENDING.name()).startTime(NOW).createdAt(NOW).updatedAt(NOW).build();
+        .id(30L)
+        .stageRunId(20L)
+        .jobName("compile")
+        .status(ExecutionStatus.PENDING.name()).startTime(NOW)
+        .createdAt(NOW)
+        .updatedAt(NOW)
+        .build();
     JobRunEntity savedJob2 = JobRunEntity.builder()
-        .id(31L).stageRunId(20L).jobName("test")
-        .status(ExecutionStatus.PENDING.name()).startTime(NOW).createdAt(NOW).updatedAt(NOW).build();
+        .id(31L)
+        .stageRunId(20L)
+        .jobName("test")
+        .status(ExecutionStatus.PENDING.name())
+        .startTime(NOW)
+        .createdAt(NOW)
+        .updatedAt(NOW)
+        .build();
 
     when(plan.getStages()).thenReturn(List.of(stage));
     when(stage.getStageName()).thenReturn("build");
