@@ -1,24 +1,17 @@
 package edu.northeastern.cs7580.cicd.executionservice.entity;
 
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.JdbcType;
-import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * JPA entity representing a single job execution record in the {@code job_runs} table.
+ * R2DBC entity representing a single job execution record in the {@code job_runs} table.
  *
  * <p>Each row corresponds to one job within a stage run. Records are created as
  * {@code PENDING} before execution begins, transitioned to {@code RUNNING} when the
@@ -38,13 +31,17 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
  * {@code PENDING} to {@code FAILED}, bypassing the {@code RUNNING} state, so the
  * Report Service always has a complete picture of every job in the run.
  *
+ * <p>{@code status} is stored as a plain {@code VARCHAR} string matching the
+ * {@link ExecutionStatus} enum name (e.g. {@code "RUNNING"}, {@code "SUCCESS"}).
+ * Use {@link ExecutionStatus#name()} when writing and {@link ExecutionStatus#valueOf}
+ * when reading to avoid R2DBC type-binding issues with custom PostgreSQL ENUM types.
+ *
  * @see StageRunEntity
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Entity
 @Table(name = "job_runs")
 public class JobRunEntity {
 
@@ -52,7 +49,6 @@ public class JobRunEntity {
    * Auto-generated surrogate primary key.
    */
   @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
   /**
@@ -61,7 +57,7 @@ public class JobRunEntity {
    * <p>Every job run belongs to exactly one stage run. Deleting the parent
    * stage run cascades to this row (enforced at the DB level).
    */
-  @Column(name = "stage_run_id", nullable = false)
+  @Column("stage_run_id")
   private Long stageRunId;
 
   /**
@@ -69,25 +65,23 @@ public class JobRunEntity {
    *
    * <p>Example: {@code "build"}, {@code "test"}, {@code "deploy"}
    */
-  @Column(name = "job_name", nullable = false)
+  @Column("job_name")
   private String jobName;
 
   /**
-   * Current execution status of this job.
+   * Current execution status of this job, stored as a plain {@code VARCHAR}.
    *
-   * <p>Valid values mirror the {@code execution_status} PostgreSQL ENUM:
+   * <p>Valid values correspond to {@link ExecutionStatus} enum names:
    * <ul>
-   *   <li>{@link ExecutionStatus#PENDING}  — row created, execution has not started yet</li>
-   *   <li>{@link ExecutionStatus#RUNNING}  — job is currently executing</li>
-   *   <li>{@link ExecutionStatus#SUCCESS}  — job completed with exit code 0</li>
-   *   <li>{@link ExecutionStatus#FAILED}   — job exited with a non-zero code, threw an
+   *   <li>{@code "PENDING"}  — row created, execution has not started yet</li>
+   *   <li>{@code "RUNNING"}  — job is currently executing</li>
+   *   <li>{@code "SUCCESS"}  — job completed with exit code 0</li>
+   *   <li>{@code "FAILED"}   — job exited with a non-zero code, threw an
    *       exception, or was skipped due to a prior failure</li>
    * </ul>
    */
-  @Enumerated(EnumType.STRING)
-  @JdbcType(PostgreSQLEnumJdbcType.class)
-  @Column(name = "status", nullable = false, columnDefinition = "execution_status")
-  private ExecutionStatus status;
+  @Column("status")
+  private String status;
 
   /**
    * Timestamp when this job started executing.
@@ -95,7 +89,7 @@ public class JobRunEntity {
    * <p>Set at INSERT time and does not change thereafter.
    * Uses {@code TIMESTAMP WITH TIME ZONE} in PostgreSQL.
    */
-  @Column(name = "start_time", nullable = false)
+  @Column("start_time")
   private OffsetDateTime startTime;
 
   /**
@@ -105,7 +99,7 @@ public class JobRunEntity {
    * {@code end_time} and {@code start_time} represents the wall-clock execution
    * duration of this job.
    */
-  @Column(name = "end_time")
+  @Column("end_time")
   private OffsetDateTime endTime;
 
   /**
@@ -113,7 +107,7 @@ public class JobRunEntity {
    *
    * <p>Set once at INSERT time and never modified thereafter.
    */
-  @Column(name = "created_at", nullable = false)
+  @Column("created_at")
   private OffsetDateTime createdAt;
 
   /**
@@ -121,6 +115,6 @@ public class JobRunEntity {
    *
    * <p>Updated automatically by a database trigger on every {@code UPDATE}.
    */
-  @Column(name = "updated_at", nullable = false)
+  @Column("updated_at")
   private OffsetDateTime updatedAt;
 }

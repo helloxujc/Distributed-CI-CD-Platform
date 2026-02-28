@@ -1,159 +1,99 @@
 package edu.northeastern.cs7580.cicd.executionservice.entity;
 
-import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.Generated;
-import org.hibernate.annotations.JdbcType;
-import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
-import org.hibernate.generator.EventType;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * JPA entity representing a single pipeline execution record in the {@code pipeline_runs} table.
+ * Entity representing a single execution run of a CI/CD pipeline.
  *
- * <p>Each row corresponds to one execution of a pipeline. Records are created with
- * {@code status=RUNNING} before execution begins and updated with the final status
- * and {@code end_time} once the pipeline completes.
+ * <p>Maps to the {@code pipeline_runs} database table and captures the full lifecycle
+ * of a pipeline execution, including its trigger context (branch, commit hash),
+ * current status, and timing metadata.</p>
  *
- * <p>The lifecycle of a {@code PipelineRunEntity} follows this pattern:
- * <ol>
- *   <li>INSERT with {@code status=RUNNING}, {@code start_time=now}, {@code end_time=null}</li>
- *   <li>Stages and jobs execute sequentially</li>
- *   <li>UPDATE with {@code status=SUCCESS|FAILED}, {@code end_time=now}</li>
- * </ol>
+ * <p>Instances are typically created via the {@link PipelineRunEntity#builder()} and
+ * persisted through {@link edu.northeastern.cs7580.cicd.executionservice.repository.PipelineRunRepository}.</p>
  *
- * <p>Unlike {@link StageRunEntity} and {@link JobRunEntity}, pipeline runs are not
- * pre-created as {@code PENDING} — they are inserted directly as {@code RUNNING}
- * because the pipeline has already started by the time the row is written.
- *
- * <p>{@code run_no} is automatically assigned by a PostgreSQL trigger on INSERT,
- * incrementing per {@code pipeline_id}. JPA is configured with
- * {@code insertable=false} on this column so the trigger can take ownership.
- * The {@code @Generated} annotation causes Hibernate to issue a SELECT after INSERT
- * so the returned entity already has {@code runNo} populated — no extra query needed.
- *
- * @see PipelineEntity
- * @see StageRunEntity
+ * @see edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus
+ * @see edu.northeastern.cs7580.cicd.executionservice.repository.PipelineRunRepository
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Entity
 @Table(name = "pipeline_runs")
 public class PipelineRunEntity {
 
   /**
-   * Auto-generated surrogate primary key.
-   *
-   * <p>Used as the foreign key in {@code stage_runs} to link stage records
-   * back to their parent pipeline run.
+   * Auto-generated primary key for this pipeline run record.
    */
   @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
   /**
-   * Foreign key referencing the parent {@code pipelines} row.
-   *
-   * <p>Identifies which pipeline definition this run belongs to.
-   * Deleting the parent pipeline cascades to this row (enforced at the DB level).
+   * Foreign key referencing the pipeline definition that this run belongs to.
    */
-  @Column(name = "pipeline_id", nullable = false)
+  @Column("pipeline_id")
   private Long pipelineId;
 
   /**
-   * Monotonically increasing run counter scoped to the parent pipeline.
-   *
-   * <p>This value is automatically assigned by a PostgreSQL trigger on INSERT
-   * ({@code trg_pipeline_runs_set_run_no}). JPA does not write this column
-   * ({@code insertable=false}); it is populated by the DB and read back via
-   * {@code @Generated(event = EventType.INSERT)} — no extra query needed.
-   *
-   * <p>Example: the third execution of a given pipeline will have {@code run_no=3},
-   * regardless of how many other pipelines exist in the table.
+   * Sequential run number for the pipeline, incremented with each new execution.
+   * For example, the third execution of a pipeline has a {@code runNo} of {@code 3}.
    */
-  @Generated(event = EventType.INSERT)
-  @Column(name = "run_no", nullable = false, insertable = false)
+  @Column("run_no")
   private Integer runNo;
 
   /**
-   * Current execution status of this pipeline run.
-   *
-   * <p>Valid values mirror the {@code execution_status} PostgreSQL ENUM:
-   * <ul>
-   *   <li>{@link ExecutionStatus#RUNNING} — pipeline is currently executing</li>
-   *   <li>{@link ExecutionStatus#SUCCESS} — all jobs completed successfully</li>
-   *   <li>{@link ExecutionStatus#FAILED}  — one or more jobs failed or were skipped</li>
-   * </ul>
-   *
-   * <p>Pipeline runs are never in {@link ExecutionStatus#PENDING} state — they are
-   * inserted directly as {@code RUNNING}.
+   * Current execution status of the pipeline run.
+   * Expected values align with {@link ExecutionStatus} (e.g., {@code PENDING},
+   * {@code RUNNING}, {@code SUCCESS}, {@code FAILED}).
    */
-  @Enumerated(EnumType.STRING)
-  @JdbcType(PostgreSQLEnumJdbcType.class)
-  @Column(name = "status", nullable = false, columnDefinition = "execution_status")
-  private ExecutionStatus status;
+  @Column("status")
+  private String status;
 
   /**
-   * Git branch that triggered this pipeline run.
-   *
-   * <p>Example: {@code "main"}, {@code "feature/new-ui"}
+   * Name of the Git branch that triggered this pipeline run.
    */
-  @Column(name = "git_branch", nullable = false)
+  @Column("git_branch")
   private String gitBranch;
 
   /**
-   * Full 40-character Git commit SHA that was checked out for this run.
-   *
-   * <p>Example: {@code "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"}
+   * Full or abbreviated Git commit hash associated with this pipeline run,
+   * identifying the exact source code revision being built.
    */
-  @Column(name = "git_hash", length = 40, nullable = false)
+  @Column("git_hash")
   private String gitHash;
 
   /**
-   * Timestamp when this pipeline run started.
-   *
-   * <p>Set at INSERT time and does not change thereafter.
-   * Uses {@code TIMESTAMP WITH TIME ZONE} in PostgreSQL.
+   * Timestamp indicating when the pipeline run began execution.
+   * Stored with timezone offset to support multi-region deployments.
    */
-  @Column(name = "start_time", nullable = false)
+  @Column("start_time")
   private OffsetDateTime startTime;
 
   /**
-   * Timestamp when this pipeline run finished, or {@code null} while still running.
-   *
-   * <p>Set during the UPDATE that follows pipeline completion. The difference
-   * between {@code end_time} and {@code start_time} represents the total
-   * wall-clock duration of the pipeline run.
+   * Timestamp indicating when the pipeline run completed, either successfully or with failure.
+   * {@code null} if the run is still in progress.
    */
-  @Column(name = "end_time")
+  @Column("end_time")
   private OffsetDateTime endTime;
 
   /**
-   * Timestamp when this row was first inserted into the database.
-   *
-   * <p>Set once at INSERT time and never modified thereafter.
+   * Timestamp of when this record was first persisted to the database.
+   * Typically set once on insert and never modified.
    */
-  @Column(name = "created_at", nullable = false)
+  @Column("created_at")
   private OffsetDateTime createdAt;
 
   /**
-   * Timestamp of the most recent update to this row.
-   *
-   * <p>Updated automatically by a database trigger on every {@code UPDATE}.
+   * Timestamp of the most recent update to this record.
+   * Updated whenever the run's status or timing information changes.
    */
-  @Column(name = "updated_at", nullable = false)
+  @Column("updated_at")
   private OffsetDateTime updatedAt;
 }

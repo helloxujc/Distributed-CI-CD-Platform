@@ -1,24 +1,17 @@
 package edu.northeastern.cs7580.cicd.executionservice.entity;
 
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.JdbcType;
-import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * JPA entity representing a single stage execution record in the {@code stage_runs} table.
+ * R2DBC entity representing a single stage execution record in the {@code stage_runs} table.
  *
  * <p>Each row corresponds to one stage within a pipeline run. Records are created as
  * {@code PENDING} before execution begins, transitioned to {@code RUNNING} when the
@@ -39,6 +32,11 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
  * failed) transition directly from {@code PENDING} to {@code FAILED}, bypassing the
  * {@code RUNNING} state.
  *
+ * <p>{@code status} is stored as a plain {@code VARCHAR} string matching the
+ * {@link ExecutionStatus} enum name (e.g. {@code "RUNNING"}, {@code "SUCCESS"}).
+ * Use {@link ExecutionStatus#name()} when writing and {@link ExecutionStatus#valueOf}
+ * when reading to avoid R2DBC type-binding issues with custom PostgreSQL ENUM types.
+ *
  * @see PipelineRunEntity
  * @see JobRunEntity
  */
@@ -46,7 +44,6 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Entity
 @Table(name = "stage_runs")
 public class StageRunEntity {
 
@@ -57,7 +54,6 @@ public class StageRunEntity {
    * back to their parent stage run.
    */
   @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
   /**
@@ -66,7 +62,7 @@ public class StageRunEntity {
    * <p>Every stage run belongs to exactly one pipeline run. Deleting the parent
    * pipeline run cascades to this row (enforced at the DB level).
    */
-  @Column(name = "pipeline_run_id", nullable = false)
+  @Column("pipeline_run_id")
   private Long pipelineRunId;
 
   /**
@@ -74,25 +70,23 @@ public class StageRunEntity {
    *
    * <p>Example: {@code "build"}, {@code "test"}, {@code "deploy"}
    */
-  @Column(name = "stage_name", nullable = false)
+  @Column("stage_name")
   private String stageName;
 
   /**
-   * Current execution status of this stage.
+   * Current execution status of this stage, stored as a plain {@code VARCHAR}.
    *
-   * <p>Valid values mirror the {@code execution_status} PostgreSQL ENUM:
+   * <p>Valid values correspond to {@link ExecutionStatus} enum names:
    * <ul>
-   *   <li>{@link ExecutionStatus#PENDING}  — row created, execution has not started yet</li>
-   *   <li>{@link ExecutionStatus#RUNNING}  — stage is currently executing</li>
-   *   <li>{@link ExecutionStatus#SUCCESS}  — all jobs in the stage completed successfully</li>
-   *   <li>{@link ExecutionStatus#FAILED}   — one or more jobs failed, were skipped, or
-   *       the entire stage was skipped due to a prior stage failure</li>
+   *   <li>{@code "PENDING"}  — row created, execution has not started yet</li>
+   *   <li>{@code "RUNNING"}  — stage is currently executing</li>
+   *   <li>{@code "SUCCESS"}  — all jobs in the stage completed successfully</li>
+   *   <li>{@code "FAILED"}   — one or more jobs failed, were skipped, or the
+   *       entire stage was skipped due to a prior stage failure</li>
    * </ul>
    */
-  @Enumerated(EnumType.STRING)
-  @JdbcType(PostgreSQLEnumJdbcType.class)
-  @Column(name = "status", nullable = false, columnDefinition = "execution_status")
-  private ExecutionStatus status;
+  @Column("status")
+  private String status;
 
   /**
    * Timestamp when this stage started executing.
@@ -100,7 +94,7 @@ public class StageRunEntity {
    * <p>Set at INSERT time and does not change thereafter.
    * Uses {@code TIMESTAMP WITH TIME ZONE} in PostgreSQL.
    */
-  @Column(name = "start_time", nullable = false)
+  @Column("start_time")
   private OffsetDateTime startTime;
 
   /**
@@ -108,7 +102,7 @@ public class StageRunEntity {
    *
    * <p>Set during the UPDATE that follows stage completion.
    */
-  @Column(name = "end_time")
+  @Column("end_time")
   private OffsetDateTime endTime;
 
   /**
@@ -116,7 +110,7 @@ public class StageRunEntity {
    *
    * <p>Set once at INSERT time and never modified thereafter.
    */
-  @Column(name = "created_at", nullable = false)
+  @Column("created_at")
   private OffsetDateTime createdAt;
 
   /**
@@ -124,6 +118,6 @@ public class StageRunEntity {
    *
    * <p>Updated automatically by a database trigger on every {@code UPDATE}.
    */
-  @Column(name = "updated_at", nullable = false)
+  @Column("updated_at")
   private OffsetDateTime updatedAt;
 }
