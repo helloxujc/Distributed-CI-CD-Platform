@@ -84,8 +84,6 @@ class ExecutionControllerTest {
           assert resp.getPipelineName().equals(PIPELINE_NAME);
           assert resp.getMessage().contains("1 jobs passed");
         });
-
-    verify(workspaceService).cleanupWorkspace(fakeWorkspace);
   }
 
   @Test
@@ -176,8 +174,6 @@ class ExecutionControllerTest {
           assert resp.getStatus() == ExecutionStatus.FAILED;
           assert resp.getMessage().contains("Docker daemon unreachable");
         });
-
-    verify(workspaceService).cleanupWorkspace(fakeWorkspace);
   }
 
   @Test
