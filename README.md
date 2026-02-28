@@ -370,7 +370,7 @@ The execution system implements sequential job processing with fail-fast behavio
 
 **Components:**
 - `ExecutionService`: Orchestrates pipeline execution with topological job ordering
-- `ExecutionPersistenceService`: Writes execution records to PostgreSQL (fail-open)
+- `ExecutionPersistenceService`: Writes execution records to PostgreSQL via R2DBC (fail-open)
 - `WorkspaceService`: Prepares Git workspaces (clone, checkout) for execution
 - `DockerExecutor`: Executes jobs in isolated Docker containers
 - `ExecutionResult`: Aggregates job results with success/failure status
@@ -609,9 +609,9 @@ The project maintains high code quality standards:
 ### Microservices Stack
 
 - **Spring Boot**: Application framework for services
-- **Spring WebFlux**: Reactive web framework (API Gateway)
-- **Spring Web**: REST API support (Execution Service, Report Service)
-- **Spring Data JPA**: Repository layer for PostgreSQL persistence
+- **Spring Web**: REST API support (API Gateway)
+- **Spring WebFlux**: Reactive web framework (Execution Service, Report Service)
+- **Spring Data R2DBC**: Reactive repository layer for PostgreSQL persistence
 - **Jackson**: JSON serialization for HTTP communication
 - **Docker Java**: Docker API client library
 - **JGit**: Git repository operations
