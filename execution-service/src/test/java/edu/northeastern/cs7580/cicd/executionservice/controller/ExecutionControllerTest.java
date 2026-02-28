@@ -2,393 +2,280 @@ package edu.northeastern.cs7580.cicd.executionservice.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionRequest;
+import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionResponse;
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.executionservice.service.ExecutionService;
 import edu.northeastern.cs7580.cicd.executionservice.service.WorkspaceService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
+import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
 import java.nio.file.Path;
-import java.time.Duration;
-import java.util.Arrays;
-import java.util.Collections;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import reactor.core.publisher.Mono;
 
 @ExtendWith(MockitoExtension.class)
 class ExecutionControllerTest {
 
-  private WebTestClient webTestClient;
+  @Mock private ExecutionService executionService;
+  @Mock private WorkspaceService workspaceService;
+  @Mock private PipelineService pipelineService;
+  @Mock private ExecutionPlan mockPlan;
+  @Mock private StageExecution mockStage;
 
-  @Mock
-  private ExecutionService executionService;
+  private WebTestClient client;
+  private Path fakeWorkspace;
 
-  @Mock
-  private WorkspaceService workspaceService;
-
-  @Mock
-  private PipelineService pipelineService;
-
-  private static final Path FAKE_WORKSPACE = Path.of("/tmp/test-workspace");
-
-  private ExecutionController executionController;
+  private static final String PIPELINE_NAME = "test-pipeline";
+  private static final String PIPELINE_FILE = ".pipelines/default.yaml";
+  private static final GitMetadata GIT = GitMetadata.builder()
+      .repositoryUrl("https://github.com/org/repo.git")
+      .branch("main")
+      .commitHash("abc123")
+      .build();
 
   @BeforeEach
   void setUp() {
-    executionController = new ExecutionController(
-        executionService, workspaceService, pipelineService);
-    webTestClient = WebTestClient.bindToController(executionController).build();
+    fakeWorkspace = Path.of("/tmp/fake-workspace");
+    ExecutionController controller =
+        new ExecutionController(executionService, workspaceService, pipelineService);
+    client = WebTestClient.bindToController(controller).build();
   }
 
   @Test
-  void testExecutePipeline_success() throws Exception {
-    PipelineExecutionRequest request = createValidRequest();
-    ExecutionResult executionResult = createSuccessExecutionResult();
+  void executePipeline_allJobsPass_returns201WithSuccessStatus() {
+    JobResult job = JobResult.builder()
+        .jobName("build").status(JobStatus.COMPLETED).output("ok").exitCode(0).build();
+    ExecutionResult result = ExecutionResult.builder()
+        .jobResults(List.of(job)).success(true).failedJobName(null).runNumber(1).build();
 
-    ExecutionPlan mockPlan = mockExecutionPlan();
-    when(workspaceService.prepareWorkspace(any())).thenReturn(FAKE_WORKSPACE);
-    when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
-    when(executionService.executeSequential(
-        any(ExecutionPlan.class), any(GitMetadata.class), anyString(), any(Path.class)))
-        .thenReturn(executionResult);
+    when(workspaceService.prepareWorkspace(any())).thenReturn(fakeWorkspace);
+    when(pipelineService.createExecutionPlan(any())).thenReturn(mockPlan);
+    when(mockPlan.getStages()).thenReturn(List.of(mockStage));
+    when(mockStage.getJobs()).thenReturn(List.of());
+    when(executionService.executeSequential(any(), any(), anyString(), any()))
+        .thenReturn(Mono.just(result));
 
-    webTestClient.post()
-        .uri("/api/v1/execution/execute")
-        .contentType(MediaType.APPLICATION_JSON)
-        .bodyValue(request)
+    client.post().uri("/api/v1/execution/execute")
+        .bodyValue(request())
         .exchange()
         .expectStatus().isCreated()
-        .expectBody()
-        .jsonPath("$.executionId").exists()
-        .jsonPath("$.pipelineName").isEqualTo("test-pipeline")
-        .jsonPath("$.runNumber").isEqualTo(1)
-        .jsonPath("$.status").isEqualTo("SUCCESS")
-        .jsonPath("$.message").value(msg -> {
-          assert ((String) msg).contains("Pipeline completed successfully");
+        .expectBody(PipelineExecutionResponse.class)
+        .value(resp -> {
+          assert resp.getStatus() == ExecutionStatus.SUCCESS;
+          assert resp.getRunNumber() == 1;
+          assert resp.getPipelineName().equals(PIPELINE_NAME);
+          assert resp.getMessage().contains("1 jobs passed");
         });
 
-    verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
-    verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
-            anyString(), any(Path.class));
+    verify(workspaceService).cleanupWorkspace(fakeWorkspace);
   }
 
   @Test
-  void testExecutePipeline_failure() throws Exception {
-    PipelineExecutionRequest request = createValidRequest();
-    ExecutionResult executionResult = createFailedExecutionResult();
-
-    ExecutionPlan mockPlan = mockExecutionPlan();
-    when(workspaceService.prepareWorkspace(any())).thenReturn(FAKE_WORKSPACE);
-    when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
-    when(executionService.executeSequential(
-        any(ExecutionPlan.class), any(GitMetadata.class), anyString(), any(Path.class)))
-        .thenReturn(executionResult);
-
-    webTestClient.post()
-        .uri("/api/v1/execution/execute")
-        .contentType(MediaType.APPLICATION_JSON)
-        .bodyValue(request)
-        .exchange()
-        .expectStatus().isCreated()
-        .expectBody()
-        .jsonPath("$.status").isEqualTo("FAILED")
-        .jsonPath("$.message").value(msg -> {
-          assert ((String) msg).contains("Pipeline failed at job 'test'");
-        });
-
-    verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
-    verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
-            anyString(), any(Path.class));
-  }
-
-  @Test
-  void testExecutePipeline_missingPipelineName() {
-    PipelineExecutionRequest request = PipelineExecutionRequest.builder()
-        .pipelineName(null)
-        .pipelineFilePath(".pipelines/default.yaml")
-        .gitMetadata(createValidGitMetadata())
+  void executePipeline_jobFails_returns201WithFailedStatus() {
+    ExecutionResult result = ExecutionResult.builder()
+        .jobResults(List.of())
+        .success(false)
+        .failedJobName("test")
+        .runNumber(2)
         .build();
 
-    webTestClient.post()
-        .uri("/api/v1/execution/execute")
-        .contentType(MediaType.APPLICATION_JSON)
-        .bodyValue(request)
+    when(workspaceService.prepareWorkspace(any())).thenReturn(fakeWorkspace);
+    when(pipelineService.createExecutionPlan(any())).thenReturn(mockPlan);
+    when(mockPlan.getStages()).thenReturn(List.of(mockStage));
+    when(mockStage.getJobs()).thenReturn(List.of());
+    when(executionService.executeSequential(any(), any(), anyString(), any()))
+        .thenReturn(Mono.just(result));
+
+    client.post().uri("/api/v1/execution/execute")
+        .bodyValue(request())
+        .exchange()
+        .expectStatus().isCreated()
+        .expectBody(PipelineExecutionResponse.class)
+        .value(resp -> {
+          assert resp.getStatus() == ExecutionStatus.FAILED;
+          assert resp.getRunNumber() == 2;
+          assert resp.getMessage().contains("test");
+        });
+
+    verify(workspaceService).cleanupWorkspace(fakeWorkspace);
+  }
+
+  @Test
+  void executePipeline_yamlInvalid_returns400() {
+    when(workspaceService.prepareWorkspace(any())).thenReturn(fakeWorkspace);
+    when(pipelineService.createExecutionPlan(any()))
+        .thenThrow(new ValidationException("Circular dependency detected"));
+
+    client.post().uri("/api/v1/execution/execute")
+        .bodyValue(request())
+        .exchange()
+        .expectStatus().isBadRequest()
+        .expectBody(PipelineExecutionResponse.class)
+        .value(resp -> {
+          assert resp.getStatus() == ExecutionStatus.VALIDATION_FAILED;
+          assert resp.getRunNumber() == 0;
+          assert resp.getMessage().contains("Circular dependency detected");
+        });
+
+    verify(executionService, never()).executeSequential(any(), any(), any(), any());
+    verify(workspaceService).cleanupWorkspace(fakeWorkspace);
+  }
+
+  @Test
+  void executePipeline_workspaceFails_returns500() {
+    when(workspaceService.prepareWorkspace(any()))
+        .thenThrow(new RuntimeException("Git clone failed"));
+
+    client.post().uri("/api/v1/execution/execute")
+        .bodyValue(request())
+        .exchange()
+        .expectStatus().isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR)
+        .expectBody(PipelineExecutionResponse.class)
+        .value(resp -> {
+          assert resp.getStatus() == ExecutionStatus.FAILED;
+          assert resp.getRunNumber() == 0;
+          assert resp.getMessage().contains("Git clone failed");
+        });
+
+    verify(executionService, never()).executeSequential(any(), any(), any(), any());
+  }
+
+  @Test
+  void executePipeline_executionServiceThrows_returns500() {
+    when(workspaceService.prepareWorkspace(any())).thenReturn(fakeWorkspace);
+    when(pipelineService.createExecutionPlan(any())).thenReturn(mockPlan);
+    when(mockPlan.getStages()).thenReturn(List.of(mockStage));
+    when(mockStage.getJobs()).thenReturn(List.of());
+    when(executionService.executeSequential(any(), any(), anyString(), any()))
+        .thenReturn(Mono.error(new RuntimeException("Docker daemon unreachable")));
+
+    client.post().uri("/api/v1/execution/execute")
+        .bodyValue(request())
+        .exchange()
+        .expectStatus().isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR)
+        .expectBody(PipelineExecutionResponse.class)
+        .value(resp -> {
+          assert resp.getStatus() == ExecutionStatus.FAILED;
+          assert resp.getMessage().contains("Docker daemon unreachable");
+        });
+
+    verify(workspaceService).cleanupWorkspace(fakeWorkspace);
+  }
+
+  @Test
+  void executePipeline_missingPipelineName_returns400() {
+    PipelineExecutionRequest bad = PipelineExecutionRequest.builder()
+        .pipelineName("")
+        .pipelineFilePath(PIPELINE_FILE)
+        .gitMetadata(GIT)
+        .build();
+
+    client.post().uri("/api/v1/execution/execute")
+        .bodyValue(bad)
         .exchange()
         .expectStatus().isBadRequest();
 
-    verify(pipelineService, never()).createExecutionPlan(any(Path.class));
-    verify(executionService, never())
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
-            anyString(), any(Path.class));
+    verify(workspaceService, never()).prepareWorkspace(any());
   }
 
   @Test
-  void testExecutePipeline_missingGitMetadata() {
-    PipelineExecutionRequest request = PipelineExecutionRequest.builder()
-        .pipelineName("test-pipeline")
-        .pipelineFilePath(".pipelines/default.yaml")
+  void executePipeline_missingGitMetadata_returns400() {
+    PipelineExecutionRequest bad = PipelineExecutionRequest.builder()
+        .pipelineName(PIPELINE_NAME)
+        .pipelineFilePath(PIPELINE_FILE)
         .gitMetadata(null)
         .build();
 
-    webTestClient.post()
-        .uri("/api/v1/execution/execute")
-        .contentType(MediaType.APPLICATION_JSON)
-        .bodyValue(request)
+    client.post().uri("/api/v1/execution/execute")
+        .bodyValue(bad)
         .exchange()
         .expectStatus().isBadRequest();
 
-    verify(pipelineService, never()).createExecutionPlan(any(Path.class));
-    verify(executionService, never())
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
-            anyString(), any(Path.class));
+    verify(workspaceService, never()).prepareWorkspace(any());
   }
 
   @Test
-  void testExecutePipeline_runNumberFromDb() throws Exception {
-    PipelineExecutionRequest request = createValidRequest();
-
-    ExecutionResult firstResult = createSuccessExecutionResultWithRunNumber(1);
-    ExecutionResult secondResult = createSuccessExecutionResultWithRunNumber(2);
-
-    ExecutionPlan mockPlan = mockExecutionPlan();
-    when(workspaceService.prepareWorkspace(any())).thenReturn(FAKE_WORKSPACE);
-    when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
-    when(executionService.executeSequential(
-        any(ExecutionPlan.class), any(GitMetadata.class), anyString(), any(Path.class)))
-        .thenReturn(firstResult)
-        .thenReturn(secondResult);
-
-    webTestClient.post()
-        .uri("/api/v1/execution/execute")
-        .contentType(MediaType.APPLICATION_JSON)
-        .bodyValue(request)
-        .exchange()
-        .expectStatus().isCreated()
-        .expectBody()
-        .jsonPath("$.runNumber").isEqualTo(1);
-
-    webTestClient.post()
-        .uri("/api/v1/execution/execute")
-        .contentType(MediaType.APPLICATION_JSON)
-        .bodyValue(request)
-        .exchange()
-        .expectStatus().isCreated()
-        .expectBody()
-        .jsonPath("$.runNumber").isEqualTo(2);
-
-    verify(pipelineService, times(2)).createExecutionPlan(any(Path.class));
-    verify(executionService, times(2))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
-            anyString(), any(Path.class));
-  }
-
-  @Test
-  void testExecutePipeline_singleJobSuccess() throws Exception {
-    PipelineExecutionRequest request = createValidRequest();
-
-    JobResult job = JobResult.builder()
-        .jobName("build")
-        .status(JobStatus.COMPLETED)
-        .output("Success")
-        .exitCode(0)
-        .executionTime(Duration.ofSeconds(10))
-        .build();
-
-    ExecutionResult result = ExecutionResult.builder()
-        .jobResults(Arrays.asList(job))
-        .success(true)
-        .failedJobName(null)
-        .build();
-
-    ExecutionPlan mockPlan = mockExecutionPlan();
-    when(workspaceService.prepareWorkspace(any())).thenReturn(FAKE_WORKSPACE);
-    when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
-    when(executionService.executeSequential(
-        any(ExecutionPlan.class), any(GitMetadata.class), anyString(), any(Path.class)))
-        .thenReturn(result);
-
-    webTestClient.post()
-        .uri("/api/v1/execution/execute")
-        .contentType(MediaType.APPLICATION_JSON)
-        .bodyValue(request)
-        .exchange()
-        .expectStatus().isCreated()
-        .expectBody()
-        .jsonPath("$.status").isEqualTo("SUCCESS")
-        .jsonPath("$.message").value(msg -> {
-          assert ((String) msg).contains("All 1 jobs passed");
-        });
-
-    verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
-    verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
-            anyString(), any(Path.class));
-  }
-
-  @Test
-  void testExecutePipeline_multipleJobsSuccess() throws Exception {
-    PipelineExecutionRequest request = createValidRequest();
-
-    ExecutionResult result = ExecutionResult.builder()
-        .jobResults(Arrays.asList(
-            createJobResult("build"),
-            createJobResult("test"),
-            createJobResult("lint"),
-            createJobResult("deploy"),
-            createJobResult("notify")
-        ))
-        .success(true)
-        .failedJobName(null)
-        .build();
-
-    ExecutionPlan mockPlan = mockExecutionPlan();
-    when(workspaceService.prepareWorkspace(any())).thenReturn(FAKE_WORKSPACE);
-    when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
-    when(executionService.executeSequential(
-        any(ExecutionPlan.class), any(GitMetadata.class), anyString(), any(Path.class)))
-        .thenReturn(result);
-
-    webTestClient.post()
-        .uri("/api/v1/execution/execute")
-        .contentType(MediaType.APPLICATION_JSON)
-        .bodyValue(request)
-        .exchange()
-        .expectStatus().isCreated()
-        .expectBody()
-        .jsonPath("$.status").isEqualTo("SUCCESS")
-        .jsonPath("$.message").value(msg -> {
-          assert ((String) msg).contains("All 5 jobs passed");
-        });
-
-    verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
-    verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
-            anyString(), any(Path.class));
-  }
-
-  @Test
-  void testExecutePipeline_failureWithSkippedJobs() throws Exception {
-    PipelineExecutionRequest request = createValidRequest();
-
-    ExecutionResult result = ExecutionResult.builder()
-        .jobResults(Arrays.asList(
-            JobResult.builder().jobName("build").status(JobStatus.COMPLETED).exitCode(0).build(),
-            JobResult.builder().jobName("test").status(JobStatus.FAILED).exitCode(1).build(),
-            JobResult.builder().jobName("deploy").status(JobStatus.SKIPPED).exitCode(0).build()
-        ))
-        .success(false)
-        .failedJobName("test")
-        .build();
-
-    ExecutionPlan mockPlan = mockExecutionPlan();
-    when(workspaceService.prepareWorkspace(any())).thenReturn(FAKE_WORKSPACE);
-    when(pipelineService.createExecutionPlan(any(Path.class))).thenReturn(mockPlan);
-    when(executionService.executeSequential(
-        any(ExecutionPlan.class), any(GitMetadata.class), anyString(), any(Path.class)))
-        .thenReturn(result);
-
-    webTestClient.post()
-        .uri("/api/v1/execution/execute")
-        .contentType(MediaType.APPLICATION_JSON)
-        .bodyValue(request)
-        .exchange()
-        .expectStatus().isCreated()
-        .expectBody()
-        .jsonPath("$.status").isEqualTo("FAILED")
-        .jsonPath("$.message").isEqualTo("Pipeline failed at job 'test'");
-
-    verify(pipelineService, times(1)).createExecutionPlan(any(Path.class));
-    verify(executionService, times(1))
-        .executeSequential(any(ExecutionPlan.class), any(GitMetadata.class),
-            anyString(), any(Path.class));
-  }
-
-  // ── helpers ────────────────────────────────────────────────────────────────
-
-  private ExecutionPlan mockExecutionPlan() {
-    ExecutionPlan mockPlan = org.mockito.Mockito.mock(ExecutionPlan.class);
-    StageExecution mockStage = org.mockito.Mockito.mock(StageExecution.class);
-    when(mockStage.getJobs()).thenReturn(Collections.emptyList());
-    when(mockPlan.getStages()).thenReturn(Collections.singletonList(mockStage));
-    return mockPlan;
-  }
-
-  private PipelineExecutionRequest createValidRequest() {
-    return PipelineExecutionRequest.builder()
-        .pipelineName("test-pipeline")
-        .pipelineFilePath(".pipelines/test-pipeline.yaml")
-        .gitMetadata(createValidGitMetadata())
-        .build();
-  }
-
-  private GitMetadata createValidGitMetadata() {
-    return GitMetadata.builder()
-        .repositoryUrl("https://github.com/user/repo.git")
+  void executePipeline_missingRepositoryUrl_returns400() {
+    GitMetadata badGit = GitMetadata.builder()
+        .repositoryUrl("")
         .branch("main")
-        .commitHash("abc123def456")
+        .commitHash("abc123")
         .build();
+
+    client.post().uri("/api/v1/execution/execute")
+        .bodyValue(PipelineExecutionRequest.builder()
+            .pipelineName(PIPELINE_NAME)
+            .pipelineFilePath(PIPELINE_FILE)
+            .gitMetadata(badGit)
+            .build())
+        .exchange()
+        .expectStatus().isBadRequest();
   }
 
-  private ExecutionResult createSuccessExecutionResult() {
-    return createSuccessExecutionResultWithRunNumber(1);
+  @Test
+  void executePipeline_yamlResolvedRelativeToWorkspace() {
+    ExecutionResult result = ExecutionResult.builder()
+        .jobResults(List.of()).success(true).failedJobName(null).runNumber(1).build();
+
+    when(workspaceService.prepareWorkspace(any())).thenReturn(fakeWorkspace);
+    when(pipelineService.createExecutionPlan(fakeWorkspace.resolve(PIPELINE_FILE)))
+        .thenReturn(mockPlan);
+    when(mockPlan.getStages()).thenReturn(List.of(mockStage));
+    when(mockStage.getJobs()).thenReturn(List.of());
+    when(executionService.executeSequential(any(), any(), anyString(), any()))
+        .thenReturn(Mono.just(result));
+
+    client.post().uri("/api/v1/execution/execute")
+        .bodyValue(request())
+        .exchange()
+        .expectStatus().isCreated();
+
+    verify(pipelineService).createExecutionPlan(fakeWorkspace.resolve(PIPELINE_FILE));
   }
 
-  private ExecutionResult createSuccessExecutionResultWithRunNumber(int runNumber) {
-    return ExecutionResult.builder()
-        .jobResults(Arrays.asList(
-            createJobResult("build"),
-            createJobResult("test"),
-            createJobResult("deploy")
-        ))
-        .success(true)
-        .failedJobName(null)
-        .runNumber(runNumber)
-        .build();
+  @Test
+  void executePipeline_passesCorrectPipelineNameToService() {
+    ExecutionResult result = ExecutionResult.builder()
+        .jobResults(List.of()).success(true).failedJobName(null).runNumber(1).build();
+
+    when(workspaceService.prepareWorkspace(any())).thenReturn(fakeWorkspace);
+    when(pipelineService.createExecutionPlan(any())).thenReturn(mockPlan);
+    when(mockPlan.getStages()).thenReturn(List.of(mockStage));
+    when(mockStage.getJobs()).thenReturn(List.of());
+    when(executionService.executeSequential(any(), any(), eq(PIPELINE_NAME), any()))
+        .thenReturn(Mono.just(result));
+
+    client.post().uri("/api/v1/execution/execute")
+        .bodyValue(request())
+        .exchange()
+        .expectStatus().isCreated();
+
+    verify(executionService).executeSequential(any(), any(), eq(PIPELINE_NAME), any());
   }
 
-  private ExecutionResult createFailedExecutionResult() {
-    return ExecutionResult.builder()
-        .jobResults(Arrays.asList(
-            JobResult.builder()
-                .jobName("build").status(JobStatus.COMPLETED)
-                .output("Success").exitCode(0).executionTime(Duration.ofSeconds(10)).build(),
-            JobResult.builder()
-                .jobName("test").status(JobStatus.FAILED)
-                .output("Failed").exitCode(1).executionTime(Duration.ofSeconds(5)).build(),
-            JobResult.builder()
-                .jobName("deploy").status(JobStatus.SKIPPED)
-                .output("Job skipped due to previous job failure")
-                .exitCode(0).executionTime(null).build()
-        ))
-        .success(false)
-        .failedJobName("test")
-        .runNumber(1)
-        .build();
-  }
-
-  private JobResult createJobResult(String name) {
-    return JobResult.builder()
-        .jobName(name)
-        .status(JobStatus.COMPLETED)
-        .output("Output for " + name)
-        .exitCode(0)
-        .executionTime(Duration.ofSeconds(10))
+  private PipelineExecutionRequest request() {
+    return PipelineExecutionRequest.builder()
+        .pipelineName(PIPELINE_NAME)
+        .pipelineFilePath(PIPELINE_FILE)
+        .gitMetadata(GIT)
         .build();
   }
 }
