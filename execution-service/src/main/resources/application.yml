@@ -9,29 +9,13 @@ spring:
     password: ${DB_PASSWORD:cicd}
     driver-class-name: org.postgresql.Driver
 
-    # HikariCP connection pool settings
-    hikari:
-      connection-timeout: 20000
-      maximum-pool-size: 10
-      minimum-idle: 5
-      idle-timeout: 300000
-      max-lifetime: 1200000
-      auto-commit: true
-
-  # JPA/Hibernate Configuration
-  jpa:
-    database: POSTGRESQL
-    database-platform: org.hibernate.dialect.PostgreSQLDialect
-    hibernate:
-      ddl-auto: validate  # Options: create, create-drop, update, validate, none
-    show-sql: true
-    properties:
-      hibernate:
-        format_sql: true
-        use_sql_comments: true
-        jdbc:
-          lob:
-            non_contextual_creation: true
+  # R2DBC
+  r2dbc:
+    host: ${DB_HOST:localhost}
+    port: ${DB_PORT:5432}
+    database: ${DB_NAME:cicd}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:cicd}
 
   # Flyway
   flyway:
@@ -127,11 +111,8 @@ logging:
   level:
     root: INFO
     org.springframework.web: INFO
-    org.springframework.security: INFO
-    org.hibernate.SQL: DEBUG
-    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
-    edu.northeastern.cs7580.cicd: DEBUG
     org.flywaydb: DEBUG
+    edu.northeastern.cs7580.cicd: DEBUG
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
     file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"

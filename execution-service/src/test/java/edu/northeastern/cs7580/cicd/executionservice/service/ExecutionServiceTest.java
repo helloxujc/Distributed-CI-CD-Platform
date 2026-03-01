@@ -2,18 +2,16 @@ package edu.northeastern.cs7580.cicd.executionservice.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
 import edu.northeastern.cs7580.cicd.executionservice.entity.PipelineRunEntity;
 import edu.northeastern.cs7580.cicd.executionservice.executor.DockerExecutor;
-import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
@@ -22,7 +20,7 @@ import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.LinkedHashMap;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,432 +28,312 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
-/**
- * Unit tests for {@link ExecutionService}.
- *
- * <p>These tests validate that the service:
- * <ul>
- *   <li>Executes jobs in topological order via {@link DockerExecutor}.</li>
- *   <li>Stops on first failure and marks remaining jobs as SKIPPED.</li>
- *   <li>Persists execution records via {@link ExecutionPersistenceService}.</li>
- *   <li>Returns the {@code run_no} from the DB via {@link ExecutionResult#getRunNumber()}.</li>
- * </ul>
- * Workspace preparation and cleanup is handled by {@link ExecutionController}.
- */
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class ExecutionServiceTest {
 
-  private static final Path WORKSPACE = Path.of("tmp-workspace");
-  private static final String PIPELINE_NAME = "test-pipeline";
-  private static final String STAGE_NAME = "stage";
-  private static final Long PIPELINE_ID = 1L;
-  private static final Long PIPELINE_RUN_ID = 10L;
-  private static final Long STAGE_RUN_ID = 100L;
-  private static final Long JOB_RUN_ID = 1000L;
+  @Mock private DockerExecutor dockerExecutor;
+  @Mock private ExecutionPersistenceService persistenceService;
+  @Mock private ExecutionPlan plan;
+  @Mock private StageExecution stage;
+  @Mock private Job job;
 
-  @Mock
-  private DockerExecutor dockerExecutor;
-  @Mock
-  private ExecutionPersistenceService persistenceService;
+  private ExecutionService service;
 
-  private ExecutionService executionService;
+  private static final Path WORKSPACE = Path.of("/tmp/workspace");
+  private static final OffsetDateTime NOW = OffsetDateTime.now();
+  private static final GitMetadata GIT = GitMetadata.builder()
+      .repositoryUrl("https://github.com/org/repo.git")
+      .branch("main")
+      .commitHash("abc123")
+      .build();
+
+  private static final PipelineRunEntity PIPELINE_RUN = PipelineRunEntity.builder()
+      .id(10L).pipelineId(1L).runNo(3)
+      .status(ExecutionStatus.RUNNING.name())
+      .gitBranch("main").gitHash("abc123")
+      .startTime(NOW).createdAt(NOW).updatedAt(NOW)
+      .build();
 
   @BeforeEach
   void setUp() {
-    executionService = new ExecutionService(dockerExecutor, persistenceService);
-
-    when(persistenceService.upsertPipeline(anyString(), any())).thenReturn(PIPELINE_ID);
-    when(persistenceService.createPipelineRun(any(), any())).thenReturn(
-        PipelineRunEntity.builder().id(PIPELINE_RUN_ID).runNo(1).build());
-  }
-
-  // ── success scenarios ──────────────────────────────────────────────────────
-
-  @Test
-  void executeSequential_allJobsSucceed() {
-    final GitMetadata meta = defaultMeta();
-
-    Job job1 = job("build");
-    Job job2 = job("test");
-    Job job3 = job("deploy");
-    ExecutionPlan plan = planWithJobs(job1, job2, job3);
-    stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
-
-    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
-    when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(completed("test"));
-    when(dockerExecutor.executeJob(job3, WORKSPACE)).thenReturn(completed("deploy"));
-
-    ExecutionResult result =
-        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
-
-    assertThat(result.isSuccess()).isTrue();
-    assertThat(result.getFailedJobName()).isNull();
-    assertThat(result.getJobResults()).hasSize(3);
-    assertThat(result.getJobResults()).allMatch(r -> r.getStatus() == JobStatus.COMPLETED);
-    verify(dockerExecutor, times(3)).executeJob(any(Job.class), eq(WORKSPACE));
+    service = new ExecutionService(dockerExecutor, persistenceService);
   }
 
   @Test
-  void executeSequential_shouldReturnRunNumberFromDb() {
-    final GitMetadata meta = defaultMeta();
-    when(persistenceService.createPipelineRun(any(), any())).thenReturn(
-        PipelineRunEntity.builder().id(PIPELINE_RUN_ID).runNo(5).build());
+  void executeSequential_singleJobSuccess_returnsSuccessResult() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    JobResult jobResult = jobResult(JobStatus.COMPLETED);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult);
 
-    ExecutionPlan plan = planWithJobs(job("build"));
-    stubIdMap(plan, STAGE_NAME, "build");
-    when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("build"));
-
-    ExecutionResult result =
-        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
-
-    assertThat(result.getRunNumber()).isEqualTo(5);
+    StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
+        .assertNext(result -> {
+          assertThat(result.isSuccess()).isTrue();
+          assertThat(result.getFailedJobName()).isNull();
+          assertThat(result.getRunNumber()).isEqualTo(3);
+          assertThat(result.getJobResults()).hasSize(1);
+          assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.COMPLETED);
+        })
+        .verifyComplete();
   }
 
   @Test
-  void executeSequential_shouldReturnZeroRunNumber_whenPipelineRunIsNull() {
-    final GitMetadata meta = defaultMeta();
-    when(persistenceService.createPipelineRun(any(), any())).thenReturn(null);
+  void executeSequential_jobFails_returnsFailedResult() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("test");
+    when(job.getNeeds()).thenReturn(null);
+    JobResult failed = jobResult(JobStatus.FAILED);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(failed);
 
-    ExecutionPlan plan = planWithJobs(job("build"));
-    when(persistenceService.preCreateStagesAndJobs(eq(null), any())).thenReturn(Map.of());
-    when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("build"));
-
-    ExecutionResult result =
-        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
-
-    assertThat(result.getRunNumber()).isEqualTo(0);
+    StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
+        .assertNext(result -> {
+          assertThat(result.isSuccess()).isFalse();
+          assertThat(result.getFailedJobName()).isEqualTo("test");
+          assertThat(result.getRunNumber()).isEqualTo(3);
+        })
+        .verifyComplete();
   }
 
   @Test
-  void executeSequential_singleJobSuccess() {
-    final GitMetadata meta = defaultMeta();
+  void executeSequential_firstJobFails_secondJobSkipped() {
+    Job job1 = org.mockito.Mockito.mock(Job.class);
+    Job job2 = org.mockito.Mockito.mock(Job.class);
 
-    Job job1 = job("build");
-    ExecutionPlan plan = planWithJobs(job1);
-    stubIdMap(plan, STAGE_NAME, "build");
-    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job1, job2));
+    when(job1.getName()).thenReturn("compile");
+    when(job1.getNeeds()).thenReturn(null);
+    when(job2.getName()).thenReturn("test");
+    when(job2.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
 
-    ExecutionResult result =
-        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
+    StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
+        .assertNext(result -> {
+          assertThat(result.isSuccess()).isFalse();
+          assertThat(result.getFailedJobName()).isEqualTo("compile");
+          assertThat(result.getJobResults()).hasSize(2);
+          assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.SKIPPED);
+        })
+        .verifyComplete();
 
-    assertThat(result.isSuccess()).isTrue();
-    assertThat(result.getJobResults()).hasSize(1);
-  }
-
-  // ── failure scenarios ──────────────────────────────────────────────────────
-
-  @Test
-  void executeSequential_firstJobFails_remainingSkipped() {
-    final GitMetadata meta = defaultMeta();
-
-    Job job1 = job("build");
-    Job job2 = job("test");
-    Job job3 = job("deploy");
-    ExecutionPlan plan = planWithJobs(job1, job2, job3);
-    stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
-    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(failed("build"));
-
-    ExecutionResult result =
-        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
-
-    assertThat(result.isSuccess()).isFalse();
-    assertThat(result.getFailedJobName()).isEqualTo("build");
-    assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.FAILED);
-    assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.SKIPPED);
-    assertThat(result.getJobResults().get(2).getStatus()).isEqualTo(JobStatus.SKIPPED);
-    verify(dockerExecutor, times(1)).executeJob(any(), any());
-    verify(dockerExecutor, never()).executeJob(job2, WORKSPACE);
-    verify(dockerExecutor, never()).executeJob(job3, WORKSPACE);
+    verify(dockerExecutor, never()).executeJob(eq(job2), any());
   }
 
   @Test
-  void executeSequential_middleJobFails() {
-    final GitMetadata meta = defaultMeta();
+  void executeSequential_firstStageFails_secondStageSkipped() {
+    StageExecution stage2 = org.mockito.Mockito.mock(StageExecution.class);
+    Job job2 = org.mockito.Mockito.mock(Job.class);
 
-    Job job1 = job("build");
-    Job job2 = job("test");
-    Job job3 = job("deploy");
-    ExecutionPlan plan = planWithJobs(job1, job2, job3);
-    stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
-    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
-    when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(failed("test"));
+    when(plan.getStages()).thenReturn(List.of(stage, stage2));
+    when(stage.getStageName()).thenReturn("build");
+    when(stage.getJobs()).thenReturn(List.of(job));
+    when(stage2.getStageName()).thenReturn("deploy");
+    when(stage2.getJobs()).thenReturn(List.of(job2));
 
-    ExecutionResult result =
-        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
+    when(persistenceService.upsertPipeline(anyString(), any()))
+        .thenReturn(Mono.just(1L));
+    when(persistenceService.createPipelineRun(anyLong(), any()))
+        .thenReturn(Mono.just(PIPELINE_RUN));
+    when(persistenceService.preCreateStagesAndJobs(anyLong(), any()))
+        .thenReturn(Mono.just(
+        Map.of(
+            "build", Map.of("__stageRunId__", 20L, "compile", 30L),
+            "deploy", Map.of("__stageRunId__", 21L, "release", 31L)
+        )
+    ));
+    when(persistenceService.markStageRunning(anyLong())).thenReturn(Mono.empty());
+    when(persistenceService.markJobRunning(anyLong())).thenReturn(Mono.empty());
+    when(persistenceService.updateJobRun(anyLong(), any())).thenReturn(Mono.empty());
+    when(persistenceService.updateStageRun(anyLong(), any())).thenReturn(Mono.empty());
+    when(persistenceService.updatePipelineRun(anyLong(), any())).thenReturn(Mono.empty());
 
-    assertThat(result.isSuccess()).isFalse();
-    assertThat(result.getFailedJobName()).isEqualTo("test");
-    assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.COMPLETED);
-    assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.FAILED);
-    assertThat(result.getJobResults().get(2).getStatus()).isEqualTo(JobStatus.SKIPPED);
-    verify(dockerExecutor, times(2)).executeJob(any(), any());
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(job2.getName()).thenReturn("release");
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
+
+    StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
+        .assertNext(result -> {
+          assertThat(result.isSuccess()).isFalse();
+          assertThat(result.getFailedJobName()).isEqualTo("compile");
+          assertThat(result.getJobResults().stream()
+              .filter(r -> r.getStatus() == JobStatus.SKIPPED)
+              .count()).isEqualTo(1);
+        })
+        .verifyComplete();
+
+    verify(dockerExecutor, never()).executeJob(eq(job2), any());
   }
 
   @Test
-  void executeSequential_lastJobFails() {
-    final GitMetadata meta = defaultMeta();
+  void executeSequential_dbUnavailable_stillExecutesAndReturnsRunNumber0() {
+    when(persistenceService.upsertPipeline(anyString(), any())).thenReturn(Mono.empty());
+    when(persistenceService.markStageRunning(any())).thenReturn(Mono.empty());
+    when(persistenceService.markJobRunning(any())).thenReturn(Mono.empty());
+    when(persistenceService.updateJobRun(any(), any())).thenReturn(Mono.empty());
+    when(persistenceService.updateStageRun(any(), any())).thenReturn(Mono.empty());
 
-    Job job1 = job("build");
-    Job job2 = job("test");
-    Job job3 = job("deploy");
-    ExecutionPlan plan = planWithJobs(job1, job2, job3);
-    stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
-    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(completed("build"));
-    when(dockerExecutor.executeJob(job2, WORKSPACE)).thenReturn(completed("test"));
-    when(dockerExecutor.executeJob(job3, WORKSPACE)).thenReturn(failed("deploy"));
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
 
-    ExecutionResult result =
-        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
+    StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
+        .assertNext(result -> {
+          assertThat(result.isSuccess()).isTrue();
+          assertThat(result.getRunNumber()).isEqualTo(0);
+        })
+        .verifyComplete();
+  }
 
-    assertThat(result.isSuccess()).isFalse();
-    assertThat(result.getFailedJobName()).isEqualTo("deploy");
-    assertThat(result.getJobResults()).allSatisfy(r ->
-        assertThat(r.getStatus()).isNotEqualTo(JobStatus.SKIPPED));
-    verify(dockerExecutor, times(3)).executeJob(any(), any());
+  // -------------------------------------------------------------------------
+  // Docker throws — job marked as failed
+  // -------------------------------------------------------------------------
+
+  @Test
+  void executeSequential_dockerThrows_jobMarkedFailed() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenThrow(new RuntimeException("Docker daemon unreachable"));
+
+    StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
+        .assertNext(result -> {
+          assertThat(result.isSuccess()).isFalse();
+          assertThat(result.getFailedJobName()).isEqualTo("compile");
+          assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.FAILED);
+          assertThat(result.getJobResults().get(0).getOutput()).contains("Docker execution error");
+        })
+        .verifyComplete();
   }
 
   @Test
-  void executeSequential_skippedJob_shouldHaveCorrectOutputAndExitCode() {
-    final GitMetadata meta = defaultMeta();
+  void executeSequential_jobNeedsFailed_jobSkipped() {
+    Job job1 = org.mockito.Mockito.mock(Job.class);
+    Job job2 = org.mockito.Mockito.mock(Job.class);
 
-    Job job1 = job("build");
-    Job job2 = job("test");
-    ExecutionPlan plan = planWithJobs(job1, job2);
-    stubIdMap(plan, STAGE_NAME, "build", "test");
-    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(failed("build"));
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job1, job2));
+    when(job1.getName()).thenReturn("compile");
+    when(job1.getNeeds()).thenReturn(null);
+    when(job2.getName()).thenReturn("test");
+    when(job2.getNeeds()).thenReturn(List.of("compile"));
+    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
 
-    ExecutionResult result =
-        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
+    StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
+        .assertNext(result -> {
+          assertThat(result.getJobResults().get(1).getStatus())
+              .isEqualTo(JobStatus.SKIPPED);
+        })
+        .verifyComplete();
 
-    JobResult skipped = result.getJobResults().get(1);
-    assertThat(skipped.getStatus()).isEqualTo(JobStatus.SKIPPED);
-    assertThat(skipped.getOutput()).isEqualTo("Job skipped due to previous job failure");
-    assertThat(skipped.getExitCode()).isEqualTo(0);
-    assertThat(skipped.getExecutionTime()).isNull();
-  }
-
-  // ── docker exception ───────────────────────────────────────────────────────
-
-  @Test
-  void executeSequential_dockerException_treatedAsFailure() {
-    final GitMetadata meta = defaultMeta();
-
-    Job job1 = job("build");
-    ExecutionPlan plan = planWithJobs(job1);
-    stubIdMap(plan, STAGE_NAME, "build");
-    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenThrow(new RuntimeException("boom"));
-
-    ExecutionResult result =
-        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
-
-    assertThat(result.isSuccess()).isFalse();
-    assertThat(result.getFailedJobName()).isEqualTo("build");
-    JobResult first = result.getJobResults().get(0);
-    assertThat(first.getStatus()).isEqualTo(JobStatus.FAILED);
-    assertThat(first.getExitCode()).isEqualTo(1);
-    assertThat(first.getOutput()).contains("Docker execution error");
+    verify(dockerExecutor, never()).executeJob(eq(job2), any());
   }
 
   @Test
-  void executeSequential_dockerException_skipsRemainingJobs() {
-    final GitMetadata meta = defaultMeta();
+  void executeSequential_success_updatesPipelineRunWithSuccess() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
 
-    Job job1 = job("build");
-    Job job2 = job("test");
-    Job job3 = job("deploy");
-    ExecutionPlan plan = planWithJobs(job1, job2, job3);
-    stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
-    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenThrow(new RuntimeException("boom"));
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
 
-    ExecutionResult result =
-        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
-
-    assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.FAILED);
-    assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.SKIPPED);
-    assertThat(result.getJobResults().get(2).getStatus()).isEqualTo(JobStatus.SKIPPED);
-    verify(dockerExecutor, times(1)).executeJob(any(), any());
-  }
-
-  // ── multiple stages ────────────────────────────────────────────────────────
-
-  @Test
-  void executeSequential_multipleStages_allSucceed() {
-    final GitMetadata meta = defaultMeta();
-
-    Job job1 = job("build");
-    Job job2 = job("test");
-    Job job3 = job("deploy");
-    Job job4 = job("notify");
-    ExecutionPlan plan = planWithTwoStages(List.of(job1, job2), List.of(job3, job4));
-    stubIdMapTwoStages(plan, "stage1", List.of("build", "test"),
-        "stage2", List.of("deploy", "notify"));
-
-    when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("job"));
-
-    ExecutionResult result =
-        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
-
-    assertThat(result.isSuccess()).isTrue();
-    assertThat(result.getJobResults()).hasSize(4);
-    verify(dockerExecutor, times(4)).executeJob(any(), any());
+    verify(persistenceService).updatePipelineRun(eq(10L), eq(ExecutionStatus.SUCCESS));
   }
 
   @Test
-  void executeSequential_secondStageSkipped_whenFirstStageFails() {
-    final GitMetadata meta = defaultMeta();
+  void executeSequential_failure_updatesPipelineRunWithFailed() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
 
-    Job job1 = job("build");
-    Job job2 = job("deploy");
-    ExecutionPlan plan = planWithTwoStages(List.of(job1), List.of(job2));
-    stubIdMapTwoStages(plan, "stage1", List.of("build"), "stage2", List.of("deploy"));
-    when(dockerExecutor.executeJob(job1, WORKSPACE)).thenReturn(failed("build"));
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
 
-    ExecutionResult result =
-        executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
-
-    assertThat(result.isSuccess()).isFalse();
-    assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.FAILED);
-    assertThat(result.getJobResults().get(1).getStatus()).isEqualTo(JobStatus.SKIPPED);
-    // second stage was skipped — markStageRunning must NOT be called for it
-    verify(persistenceService, times(1)).markStageRunning(any());
+    verify(persistenceService).updatePipelineRun(eq(10L), eq(ExecutionStatus.FAILED));
   }
-
-  // ── execution order ────────────────────────────────────────────────────────
 
   @Test
-  void executeSequential_jobsExecutedInOrder() {
-    final GitMetadata meta = defaultMeta();
+  void executeSequential_jobCompleted_updatesJobRunWithSuccess() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
 
-    Job job1 = job("build");
-    Job job2 = job("test");
-    Job job3 = job("deploy");
-    ExecutionPlan plan = planWithJobs(job1, job2, job3);
-    stubIdMap(plan, STAGE_NAME, "build", "test", "deploy");
-    when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("job"));
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
 
-    executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
-
-    var order = inOrder(dockerExecutor);
-    order.verify(dockerExecutor).executeJob(job1, WORKSPACE);
-    order.verify(dockerExecutor).executeJob(job2, WORKSPACE);
-    order.verify(dockerExecutor).executeJob(job3, WORKSPACE);
+    verify(persistenceService).updateJobRun(eq(30L), eq(ExecutionStatus.SUCCESS));
   }
-
-  // ── persistence integration ────────────────────────────────────────────────
 
   @Test
-  void executeSequential_shouldCallPersistenceInCorrectOrder() {
-    final GitMetadata meta = defaultMeta();
+  void executeSequential_emptyPlan_returnsSuccessWithNoJobs() {
+    when(persistenceService.upsertPipeline(anyString(), any()))
+        .thenReturn(Mono.just(1L));
+    when(persistenceService.createPipelineRun(anyLong(), any()))
+        .thenReturn(Mono.just(PIPELINE_RUN));
+    when(persistenceService.preCreateStagesAndJobs(anyLong(), any()))
+        .thenReturn(Mono.just(Map.of()));
+    when(persistenceService.updatePipelineRun(anyLong(), any())).thenReturn(Mono.empty());
+    when(plan.getStages()).thenReturn(List.of());
 
-    Job job1 = job("build");
-    ExecutionPlan plan = planWithJobs(job1);
-    stubIdMap(plan, STAGE_NAME, "build");
-    when(dockerExecutor.executeJob(any(), eq(WORKSPACE))).thenReturn(completed("build"));
-
-    executionService.executeSequential(plan, meta, PIPELINE_NAME, WORKSPACE);
-
-    var order = inOrder(persistenceService);
-    order.verify(persistenceService).upsertPipeline(eq(PIPELINE_NAME), eq(meta));
-    order.verify(persistenceService).createPipelineRun(eq(PIPELINE_ID), eq(meta));
-    order.verify(persistenceService).preCreateStagesAndJobs(eq(PIPELINE_RUN_ID), eq(plan));
-    order.verify(persistenceService).markStageRunning(eq(STAGE_RUN_ID));
-    order.verify(persistenceService).markJobRunning(eq(JOB_RUN_ID));
-    order.verify(persistenceService).updateJobRun(eq(JOB_RUN_ID), any(ExecutionStatus.class));
-    order.verify(persistenceService).updateStageRun(eq(STAGE_RUN_ID), any(ExecutionStatus.class));
-    order.verify(persistenceService)
-        .updatePipelineRun(eq(PIPELINE_RUN_ID), any(ExecutionStatus.class));
+    StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
+        .assertNext(result -> {
+          assertThat(result.isSuccess()).isTrue();
+          assertThat(result.getJobResults()).isEmpty();
+          assertThat(result.getRunNumber()).isEqualTo(3);
+        })
+        .verifyComplete();
   }
 
-  // ── helpers ────────────────────────────────────────────────────────────────
-
-  private GitMetadata defaultMeta() {
-    return GitMetadata.builder()
-        .repositoryUrl("https://github.com/org/repo.git")
-        .branch("main")
-        .commitHash("a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2")
-        .build();
+  private void setupPersistence() {
+    when(persistenceService.upsertPipeline(anyString(), any()))
+        .thenReturn(Mono.just(1L));
+    when(persistenceService.createPipelineRun(anyLong(), any()))
+        .thenReturn(Mono.just(PIPELINE_RUN));
+    when(persistenceService.preCreateStagesAndJobs(anyLong(), any()))
+        .thenReturn(Mono.just(
+        Map.of("build", Map.of("__stageRunId__", 20L, "compile", 30L, "test", 31L))
+    ));
+    when(persistenceService.markStageRunning(anyLong())).thenReturn(Mono.empty());
+    when(persistenceService.markJobRunning(anyLong())).thenReturn(Mono.empty());
+    when(persistenceService.updateJobRun(anyLong(), any())).thenReturn(Mono.empty());
+    when(persistenceService.updateStageRun(anyLong(), any())).thenReturn(Mono.empty());
+    when(persistenceService.updatePipelineRun(anyLong(), any())).thenReturn(Mono.empty());
   }
 
-  /**
-   * Stubs {@code preCreateStagesAndJobs} for a single-stage plan.
-   * Stage id = {@value #STAGE_RUN_ID}, job ids start at {@value #JOB_RUN_ID} and increment.
-   */
-  private void stubIdMap(ExecutionPlan plan, String stageName, String... jobNames) {
-    Map<String, Long> stageEntry = new LinkedHashMap<>();
-    stageEntry.put("__stageRunId__", STAGE_RUN_ID);
-    long jobId = JOB_RUN_ID;
-    for (String name : jobNames) {
-      stageEntry.put(name, jobId++);
-    }
-    when(persistenceService.preCreateStagesAndJobs(eq(PIPELINE_RUN_ID), eq(plan)))
-        .thenReturn(Map.of(stageName, stageEntry));
+  private void setupStageWithJobs(String stageName, List<Job> jobs) {
+    when(plan.getStages()).thenReturn(List.of(stage));
+    when(stage.getStageName()).thenReturn(stageName);
+    when(stage.getJobs()).thenReturn(jobs);
   }
 
-  /**
-   * Stubs {@code preCreateStagesAndJobs} for a two-stage plan.
-   */
-  private void stubIdMapTwoStages(ExecutionPlan plan,
-                                  String stage1, List<String> jobs1,
-                                  String stage2, List<String> jobs2) {
-    Map<String, Long> entry1 = new LinkedHashMap<>();
-    entry1.put("__stageRunId__", STAGE_RUN_ID);
-    long id = JOB_RUN_ID;
-    for (String j : jobs1) {
-      entry1.put(j, id++);
-    }
-
-    Map<String, Long> entry2 = new LinkedHashMap<>();
-    entry2.put("__stageRunId__", STAGE_RUN_ID + 1);
-    for (String j : jobs2) {
-      entry2.put(j, id++);
-    }
-
-    when(persistenceService.preCreateStagesAndJobs(eq(PIPELINE_RUN_ID), eq(plan)))
-        .thenReturn(Map.of(stage1, entry1, stage2, entry2));
-  }
-
-  private ExecutionPlan planWithJobs(Job... jobs) {
-    StageExecution stage = StageExecution.builder()
-        .stageName(STAGE_NAME)
-        .jobs(List.of(jobs))
-        .build();
-    return ExecutionPlan.builder()
-        .stages(List.of(stage))
-        .jobDependencies(Map.of())
-        .build();
-  }
-
-  private ExecutionPlan planWithTwoStages(List<Job> stage1Jobs, List<Job> stage2Jobs) {
-    return ExecutionPlan.builder()
-        .stages(List.of(
-            StageExecution.builder().stageName("stage1").jobs(stage1Jobs).build(),
-            StageExecution.builder().stageName("stage2").jobs(stage2Jobs).build()
-        ))
-        .jobDependencies(Map.of())
-        .build();
-  }
-
-  private Job job(String name) {
-    return Job.builder()
-        .name(name)
-        .image("alpine:latest")
-        .script(List.of("echo hi"))
-        .needs(List.of())
-        .build();
-  }
-
-  private JobResult completed(String jobName) {
+  private JobResult jobResult(JobStatus status) {
     return JobResult.builder()
-        .jobName(jobName).status(JobStatus.COMPLETED)
-        .output("Success").exitCode(0).executionTime(Duration.ofSeconds(10))
-        .build();
-  }
-
-  private JobResult failed(String jobName) {
-    return JobResult.builder()
-        .jobName(jobName).status(JobStatus.FAILED)
-        .output("Failed").exitCode(1).executionTime(Duration.ofSeconds(5))
+        .jobName("compile")
+        .status(status)
+        .output(status == JobStatus.FAILED ? "error" : "ok")
+        .exitCode(status == JobStatus.COMPLETED ? 0 : 1)
+        .executionTime(Duration.ofSeconds(5))
         .build();
   }
 }

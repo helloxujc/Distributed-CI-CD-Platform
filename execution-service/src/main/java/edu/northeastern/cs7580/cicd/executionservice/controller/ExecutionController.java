@@ -12,7 +12,6 @@ import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
 import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import jakarta.validation.Valid;
-import java.nio.file.Path;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,29 +22,35 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 /**
- * REST controller for pipeline execution operations.
+ * REST controller responsible for triggering and managing CI/CD pipeline executions.
  *
- * <p>This controller receives pipeline execution requests from the API Gateway,
- * clones the repository, reads and validates the pipeline configuration from
- * the cloned workspace, creates an execution plan, and delegates job execution
- * to {@link ExecutionService}.
+ * <p>Exposes endpoints under {@code /api/v1/execution} and is built on Spring WebFlux,
+ * returning reactive {@link Mono} types to avoid blocking the event loop.</p>
  *
- * <p><b>Request Flow:</b>
+ * <h2>Execution Flow</h2>
  * <ol>
- *   <li>Receive {@link PipelineExecutionRequest} from API Gateway</li>
- *   <li>Clone the repository via {@link WorkspaceService}</li>
- *   <li>Read the pipeline YAML from the cloned workspace</li>
- *   <li>Validate configuration and create {@link ExecutionPlan}</li>
- *   <li>Execute pipeline sequentially via {@link ExecutionService}</li>
- *   <li>Clean up the workspace</li>
- *   <li>Return {@link PipelineExecutionResponse} with execution results</li>
+ *   <li>Receives a {@link PipelineExecutionRequest} containing Git metadata and pipeline config.</li>
+ *   <li>Offloads the blocking {@link WorkspaceService} (JGit clone) to
+ *       {@link Schedulers#boundedElastic()}.</li>
+ *   <li>Parses the pipeline file into an {@link ExecutionPlan} via {@link PipelineService}.</li>
+ *   <li>Delegates sequential stage/job execution to {@link ExecutionService}.</li>
+ *   <li>Cleans up the cloned workspace regardless of execution outcome.</li>
  * </ol>
  *
- * <p>Run numbers are assigned by a PostgreSQL trigger scoped per pipeline and
- * are persisted by {@link ExecutionService}. The response includes the run number
- * returned from the database after the execution record is created.
+ * <h2>Response Codes</h2>
+ * <ul>
+ *   <li>{@code 201 Created} — pipeline run completed (both success and job-level failures)</li>
+ *   <li>{@code 400 Bad Request} — pipeline YAML failed validation</li>
+ *   <li>{@code 500 Internal Server Error} — unexpected runtime error</li>
+ * </ul>
+ *
+ * @see ExecutionService
+ * @see WorkspaceService
+ * @see PipelineService
  */
 @RestController
 @RequestMapping("/api/v1/execution")
@@ -58,11 +63,11 @@ public class ExecutionController {
   private final PipelineService pipelineService;
 
   /**
-   * Constructs an {@code ExecutionController} with the required collaborators.
+   * Primary Spring-managed constructor. Creates a {@link PipelineService} instance
+   * via {@link PipelineServiceFactory#create()}.
    *
-   * @param executionService the service responsible for running pipelines and
-   *                         persisting execution records
-   * @param workspaceService the service responsible for cloning the repository
+   * @param executionService service responsible for sequential pipeline execution
+   * @param workspaceService service responsible for cloning and cleaning up Git workspaces
    */
   @Autowired
   public ExecutionController(ExecutionService executionService,
@@ -73,14 +78,13 @@ public class ExecutionController {
   }
 
   /**
-   * Constructor for testing — allows injection of custom collaborators.
+   * Package-protected constructor intended for unit testing, allowing a mock
+   * {@link PipelineService} to be injected without going through
+   * {@link PipelineServiceFactory}.
    *
-   * <p>This constructor is intentionally {@code protected} to limit its use to
-   * test subclasses and avoid accidental use in production code.
-   *
-   * @param executionService the execution service
-   * @param workspaceService the workspace service (typically a mock in tests)
-   * @param pipelineService  the pipeline service (typically a mock in tests)
+   * @param executionService service responsible for sequential pipeline execution
+   * @param workspaceService service responsible for cloning and cleaning up Git workspaces
+   * @param pipelineService  pipeline parsing and validation service (typically a test double)
    */
   protected ExecutionController(ExecutionService executionService,
                                 WorkspaceService workspaceService,
@@ -91,114 +95,157 @@ public class ExecutionController {
   }
 
   /**
-   * Executes a pipeline by cloning the repository and running the specified pipeline file.
+   * Triggers a full pipeline execution for the given Git repository and pipeline definition.
    *
-   * <p><b>Execution Process:</b>
+   * <p>The method performs the following steps reactively:</p>
    * <ol>
-   *   <li>Generate unique execution ID (UUID)</li>
-   *   <li>Clone the repository at the specified branch/commit via {@link WorkspaceService}</li>
-   *   <li>Resolve the pipeline YAML file within the cloned workspace</li>
-   *   <li>Validate configuration and build an {@link ExecutionPlan}</li>
-   *   <li>Execute jobs sequentially via {@link ExecutionService}</li>
-   *   <li>Clean up the cloned workspace</li>
+   *   <li>Clones the repository specified in {@link PipelineExecutionRequest} Git metadata
+   *       on a bounded-elastic thread (blocking I/O).</li>
+   *   <li>Parses the pipeline file at {@link PipelineExecutionRequest} pipeline file path
+   *       into an {@link ExecutionPlan}.</li>
+   *   <li>Executes all stages and jobs sequentially via
+   *       {@link ExecutionService#executeSequential}.</li>
+   *   <li>Cleans up the workspace via {@link WorkspaceService#cleanupWorkspace} in a
+   *       {@code doFinally} hook, ensuring cleanup on success, failure, and cancellation.</li>
    * </ol>
    *
-   * <p><b>Response Status Values:</b>
-   * <ul>
-   *   <li>{@code SUCCESS} — all jobs completed with exit code 0</li>
-   *   <li>{@code FAILED} — at least one job returned a non-zero exit code</li>
-   *   <li>{@code VALIDATION_FAILED} — the YAML configuration is invalid</li>
-   * </ul>
+   * <p>A unique {@code executionId} (UUID) is generated per request and included in all
+   * log statements and the response body for traceability.</p>
    *
-   * @param request pipeline execution request containing file path and Git metadata
-   * @return HTTP 201 with a {@link PipelineExecutionResponse} on success or failure,
-   *         HTTP 400 on validation errors, HTTP 500 on unexpected errors
+   * @param request the pipeline execution request containing Git metadata, pipeline name,
+   *                and the path to the pipeline definition file; must be a valid
+   *                {@link PipelineExecutionRequest}
+   * @return a {@link Mono} emitting a {@link ResponseEntity} containing a
+   * {@link PipelineExecutionResponse} with one of the following statuses:
+   * <ul>
+   *   <li>{@code 201 Created} with {@link ExecutionStatus#SUCCESS} if all jobs passed</li>
+   *   <li>{@code 201 Created} with {@link ExecutionStatus#FAILED} if a job failed</li>
+   *   <li>{@code 400 Bad Request} with {@link ExecutionStatus#VALIDATION_FAILED}
+   *       if the pipeline YAML is invalid</li>
+   *   <li>{@code 500 Internal Server Error} with {@link ExecutionStatus#FAILED}
+   *       on unexpected errors</li>
+   * </ul>
    */
   @PostMapping("/execute")
-  public ResponseEntity<PipelineExecutionResponse> executePipeline(
+  public Mono<ResponseEntity<PipelineExecutionResponse>> executePipeline(
       @Valid @RequestBody PipelineExecutionRequest request) {
 
     String executionId = UUID.randomUUID().toString();
     GitMetadata gitMetadata = request.getGitMetadata();
 
     logger.info("Received execution request (ID: {}): pipeline={}, branch={}, commit={}",
-        executionId,
-        request.getPipelineName(),
-        gitMetadata.getBranch(),
-        gitMetadata.getCommitHash());
+        executionId, request.getPipelineName(),
+        gitMetadata.getBranch(), gitMetadata.getCommitHash());
 
-    Path workspacePath = null;
+    // WorkspaceService (JGit) is blocking — run on boundedElastic
+    return Mono.fromCallable(() -> workspaceService.prepareWorkspace(gitMetadata))
+        .subscribeOn(Schedulers.boundedElastic())
+        .flatMap(workspacePath -> {
+          logger.debug("Cloned workspace (ID: {}): {}", executionId, workspacePath);
 
-    try {
-      workspacePath = workspaceService.prepareWorkspace(gitMetadata);
-      logger.debug("Cloned workspace (ID: {}): {}", executionId, workspacePath);
+          ExecutionPlan plan;
+          try {
+            plan = pipelineService.createExecutionPlan(
+                workspacePath.resolve(request.getPipelineFilePath()));
+          } catch (ValidationException e) {
+            workspaceService.cleanupWorkspace(workspacePath);
+            return Mono.just(validationFailedResponse(executionId, request, e.getMessage()));
+          }
 
-      Path yamlPath = workspacePath.resolve(request.getPipelineFilePath());
-      ExecutionPlan plan = pipelineService.createExecutionPlan(yamlPath);
-      logger.info("Created execution plan (ID: {}): {} stages, {} total jobs",
-          executionId,
-          plan.getStages().size(),
-          plan.getStages().stream().mapToInt(s -> s.getJobs().size()).sum());
+          logger.info("Created execution plan (ID: {}): {} stages, {} total jobs",
+              executionId,
+              plan.getStages().size(),
+              plan.getStages().stream().mapToInt(s -> s.getJobs().size()).sum());
 
-      ExecutionResult result = executionService.executeSequential(
-          plan,
-          gitMetadata,
-          request.getPipelineName(),
-          workspacePath
-      );
+          return executionService.executeSequential(plan, gitMetadata,
+                  request.getPipelineName(), workspacePath)
+              .map(result -> buildResponse(executionId, request, result))
+              .doFinally(signal -> workspaceService.cleanupWorkspace(workspacePath));
+        })
 
-      if (result.isSuccess()) {
-        logger.info("Pipeline execution completed successfully (ID: {})", executionId);
-        return ResponseEntity
-            .status(HttpStatus.CREATED)
-            .body(PipelineExecutionResponse.builder()
-                .executionId(executionId)
-                .pipelineName(request.getPipelineName())
-                .runNumber(result.getRunNumber())
-                .status(ExecutionStatus.SUCCESS)
-                .message(String.format("Pipeline completed successfully. All %d jobs passed.",
-                    result.getJobResults().size()))
-                .build());
-      }
+        .onErrorResume(ValidationException.class, e -> {
+          logger.error("Pipeline validation failed (ID: {}): {}", executionId, e.getMessage());
+          return Mono.just(validationFailedResponse(executionId, request, e.getMessage()));
+        })
 
-      logger.error("Pipeline execution failed (ID: {}): failed at job '{}'",
-          executionId, result.getFailedJobName());
-      return ResponseEntity
-          .status(HttpStatus.CREATED)
+        .onErrorResume(e -> {
+          logger.error("Unexpected error during pipeline execution (ID: {})", executionId, e);
+          return Mono.just(ResponseEntity
+              .status(HttpStatus.INTERNAL_SERVER_ERROR)
+              .body(PipelineExecutionResponse.builder()
+                  .executionId(executionId)
+                  .pipelineName(request.getPipelineName())
+                  .runNumber(0)
+                  .status(ExecutionStatus.FAILED)
+                  .message("Internal error: " + e.getMessage())
+                  .build()));
+        });
+  }
+
+  /**
+   * Builds an HTTP {@code 201 Created} response from a completed {@link ExecutionResult}.
+   *
+   * <p>Returns {@link ExecutionStatus#SUCCESS} if all jobs passed, or
+   * {@link ExecutionStatus#FAILED} (with the name of the failing job) otherwise.
+   * Note that both outcomes use {@code 201} because the pipeline run record was created
+   * regardless of job-level success.</p>
+   *
+   * @param executionId unique identifier for the current execution request
+   * @param request     the original pipeline execution request
+   * @param result      the aggregated result returned by {@link ExecutionService}
+   * @return a {@code 201 Created} {@link ResponseEntity} wrapping a
+   * {@link PipelineExecutionResponse}
+   */
+  private ResponseEntity<PipelineExecutionResponse> buildResponse(
+      String executionId, PipelineExecutionRequest request, ExecutionResult result) {
+
+    if (result.isSuccess()) {
+      logger.info("Pipeline execution completed successfully (ID: {})", executionId);
+      return ResponseEntity.status(HttpStatus.CREATED)
           .body(PipelineExecutionResponse.builder()
               .executionId(executionId)
               .pipelineName(request.getPipelineName())
               .runNumber(result.getRunNumber())
-              .status(ExecutionStatus.FAILED)
-              .message(String.format("Pipeline failed at job '%s'", result.getFailedJobName()))
+              .status(ExecutionStatus.SUCCESS)
+              .message(String.format("Pipeline completed successfully. All %d jobs passed.",
+                  result.getJobResults().size()))
               .build());
-
-    } catch (ValidationException e) {
-      logger.error("Pipeline validation failed (ID: {}): {}", executionId, e.getMessage());
-      return ResponseEntity
-          .badRequest()
-          .body(PipelineExecutionResponse.builder()
-              .executionId(executionId)
-              .pipelineName(request.getPipelineName())
-              .runNumber(0)
-              .status(ExecutionStatus.VALIDATION_FAILED)
-              .message("Pipeline validation failed: " + e.getMessage())
-              .build());
-
-    } catch (Exception e) {
-      logger.error("Unexpected error during pipeline execution (ID: {})", executionId, e);
-      return ResponseEntity
-          .status(HttpStatus.INTERNAL_SERVER_ERROR)
-          .body(PipelineExecutionResponse.builder()
-              .executionId(executionId)
-              .pipelineName(request.getPipelineName())
-              .runNumber(0)
-              .status(ExecutionStatus.FAILED)
-              .message("Internal error: " + e.getMessage())
-              .build());
-
-    } finally {
-      workspaceService.cleanupWorkspace(workspacePath);
     }
+
+    logger.error("Pipeline execution failed (ID: {}): failed at job '{}'",
+        executionId, result.getFailedJobName());
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(PipelineExecutionResponse.builder()
+            .executionId(executionId)
+            .pipelineName(request.getPipelineName())
+            .runNumber(result.getRunNumber())
+            .status(ExecutionStatus.FAILED)
+            .message(String.format("Pipeline failed at job '%s'", result.getFailedJobName()))
+            .build());
+  }
+
+  /**
+   * Builds an HTTP {@code 400 Bad Request} response for pipeline validation failures.
+   *
+   * <p>Used when {@link PipelineService#createExecutionPlan} throws a
+   * {@link ValidationException}, indicating the pipeline YAML is structurally
+   * or semantically invalid.</p>
+   *
+   * @param executionId unique identifier for the current execution request
+   * @param request     the original pipeline execution request
+   * @param message     the validation error message from the thrown {@link ValidationException}
+   * @return a {@code 400 Bad Request} {@link ResponseEntity} wrapping a
+   * {@link PipelineExecutionResponse} with status {@link ExecutionStatus#VALIDATION_FAILED}
+   */
+  private ResponseEntity<PipelineExecutionResponse> validationFailedResponse(
+      String executionId, PipelineExecutionRequest request, String message) {
+    return ResponseEntity.badRequest()
+        .body(PipelineExecutionResponse.builder()
+            .executionId(executionId)
+            .pipelineName(request.getPipelineName())
+            .runNumber(0)
+            .status(ExecutionStatus.VALIDATION_FAILED)
+            .message("Pipeline validation failed: " + message)
+            .build());
   }
 }

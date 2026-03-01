@@ -7,34 +7,110 @@ import org.junit.jupiter.api.Test;
 
 class PipelineEntityTest {
 
-  private static final String REPO_ID =
-      "a3f1c2d4e5b6a3f1c2d4e5b6a3f1c2d4e5b6a3f1c2d4e5b6a3f1c2d4e5b6a3f1";
-  private static final String GIT_REPO = "https://github.com/org/repo.git";
-  private static final String PIPELINE_NAME = "deploy-prod";
+  private static final OffsetDateTime NOW = OffsetDateTime.now();
 
   @Test
-  void builder_shouldSetAllFields() {
-    OffsetDateTime now = OffsetDateTime.now();
-
+  void builder_allFields_populatedCorrectly() {
     PipelineEntity entity = PipelineEntity.builder()
         .id(1L)
-        .repoId(REPO_ID)
-        .pipelineName(PIPELINE_NAME)
-        .gitRepo(GIT_REPO)
-        .createdAt(now)
-        .updatedAt(now)
+        .repoId("abc123")
+        .pipelineName("deploy-prod")
+        .gitRepo("https://github.com/org/repo.git")
+        .createdAt(NOW)
+        .updatedAt(NOW)
         .build();
 
     assertThat(entity.getId()).isEqualTo(1L);
-    assertThat(entity.getRepoId()).isEqualTo(REPO_ID);
-    assertThat(entity.getPipelineName()).isEqualTo(PIPELINE_NAME);
-    assertThat(entity.getGitRepo()).isEqualTo(GIT_REPO);
-    assertThat(entity.getCreatedAt()).isEqualTo(now);
-    assertThat(entity.getUpdatedAt()).isEqualTo(now);
+    assertThat(entity.getRepoId()).isEqualTo("abc123");
+    assertThat(entity.getPipelineName()).isEqualTo("deploy-prod");
+    assertThat(entity.getGitRepo()).isEqualTo("https://github.com/org/repo.git");
+    assertThat(entity.getCreatedAt()).isEqualTo(NOW);
+    assertThat(entity.getUpdatedAt()).isEqualTo(NOW);
   }
 
   @Test
-  void noArgsConstructor_shouldCreateEmptyEntity() {
+  void builder_optionalId_defaultsToNull() {
+    PipelineEntity entity = PipelineEntity.builder()
+        .repoId("abc123")
+        .pipelineName("deploy-prod")
+        .gitRepo("https://github.com/org/repo.git")
+        .createdAt(NOW)
+        .updatedAt(NOW)
+        .build();
+
+    assertThat(entity.getId()).isNull();
+  }
+
+  @Test
+  void setters_updateFieldsCorrectly() {
+    PipelineEntity entity = new PipelineEntity();
+
+    entity.setId(5L);
+    entity.setRepoId("def456");
+    entity.setPipelineName("run-tests");
+    entity.setGitRepo("https://github.com/org/other.git");
+    entity.setCreatedAt(NOW);
+    entity.setUpdatedAt(NOW.plusMinutes(1));
+
+    assertThat(entity.getId()).isEqualTo(5L);
+    assertThat(entity.getRepoId()).isEqualTo("def456");
+    assertThat(entity.getPipelineName()).isEqualTo("run-tests");
+    assertThat(entity.getGitRepo()).isEqualTo("https://github.com/org/other.git");
+    assertThat(entity.getUpdatedAt()).isEqualTo(NOW.plusMinutes(1));
+  }
+
+  @Test
+  void equals_sameFieldValues_areEqual() {
+    PipelineEntity a = buildEntity(1L, "abc123", "deploy-prod");
+    PipelineEntity b = buildEntity(1L, "abc123", "deploy-prod");
+
+    assertThat(a).isEqualTo(b);
+    assertThat(a).hasSameHashCodeAs(b);
+  }
+
+  @Test
+  void equals_differentId_areNotEqual() {
+    PipelineEntity a = buildEntity(1L, "abc123", "deploy-prod");
+    PipelineEntity b = buildEntity(2L, "abc123", "deploy-prod");
+
+    assertThat(a).isNotEqualTo(b);
+  }
+
+  @Test
+  void equals_differentRepoId_areNotEqual() {
+    PipelineEntity a = buildEntity(1L, "abc123", "deploy-prod");
+    PipelineEntity b = buildEntity(1L, "xyz789", "deploy-prod");
+
+    assertThat(a).isNotEqualTo(b);
+  }
+
+  @Test
+  void equals_differentPipelineName_areNotEqual() {
+    PipelineEntity a = buildEntity(1L, "abc123", "deploy-prod");
+    PipelineEntity b = buildEntity(1L, "abc123", "run-tests");
+
+    assertThat(a).isNotEqualTo(b);
+  }
+
+  @Test
+  void equals_nullOther_notEqual() {
+    PipelineEntity a = buildEntity(1L, "abc123", "deploy-prod");
+
+    assertThat(a).isNotEqualTo(null);
+  }
+
+  @Test
+  void toString_doesNotThrow() {
+    assertThat(buildEntity(1L, "abc123", "deploy-prod").toString()).isNotBlank();
+  }
+
+  @Test
+  void toString_emptyEntity_doesNotThrow() {
+    assertThat(new PipelineEntity().toString()).isNotBlank();
+  }
+
+  @Test
+  void noArgsConstructor_allFieldsNull() {
     PipelineEntity entity = new PipelineEntity();
 
     assertThat(entity.getId()).isNull();
@@ -46,97 +122,26 @@ class PipelineEntityTest {
   }
 
   @Test
-  void setter_shouldUpdatePipelineName() {
-    PipelineEntity entity = buildValidEntity();
+  void allArgsConstructor_populatesAllFields() {
+    PipelineEntity entity = new PipelineEntity(1L, "abc123", "deploy-prod",
+        "https://github.com/org/repo.git", NOW, NOW);
 
-    entity.setPipelineName("run-tests");
-
-    assertThat(entity.getPipelineName()).isEqualTo("run-tests");
+    assertThat(entity.getId()).isEqualTo(1L);
+    assertThat(entity.getRepoId()).isEqualTo("abc123");
+    assertThat(entity.getPipelineName()).isEqualTo("deploy-prod");
+    assertThat(entity.getGitRepo()).isEqualTo("https://github.com/org/repo.git");
+    assertThat(entity.getCreatedAt()).isEqualTo(NOW);
+    assertThat(entity.getUpdatedAt()).isEqualTo(NOW);
   }
 
-  @Test
-  void setter_shouldUpdateUpdatedAt() {
-    PipelineEntity entity = buildValidEntity();
-    OffsetDateTime later = OffsetDateTime.now().plusSeconds(10);
-
-    entity.setUpdatedAt(later);
-
-    assertThat(entity.getUpdatedAt()).isEqualTo(later);
-  }
-
-  @Test
-  void equals_shouldBeEqualForSameFields() {
-    OffsetDateTime now = OffsetDateTime.now();
-
-    PipelineEntity entity1 = PipelineEntity.builder()
-        .id(1L).repoId(REPO_ID).pipelineName(PIPELINE_NAME)
-        .gitRepo(GIT_REPO).createdAt(now).updatedAt(now)
-        .build();
-
-    PipelineEntity entity2 = PipelineEntity.builder()
-        .id(1L).repoId(REPO_ID).pipelineName(PIPELINE_NAME)
-        .gitRepo(GIT_REPO).createdAt(now).updatedAt(now)
-        .build();
-
-    assertThat(entity1).isEqualTo(entity2);
-    assertThat(entity1.hashCode()).isEqualTo(entity2.hashCode());
-  }
-
-  @Test
-  void equals_shouldNotBeEqualForDifferentRepoId() {
-    OffsetDateTime now = OffsetDateTime.now();
-
-    PipelineEntity entity1 = PipelineEntity.builder()
-        .id(1L).repoId(REPO_ID).pipelineName(PIPELINE_NAME)
-        .gitRepo(GIT_REPO).createdAt(now).updatedAt(now)
-        .build();
-
-    PipelineEntity entity2 = PipelineEntity.builder()
-        .id(1L).repoId("different-repo-id").pipelineName(PIPELINE_NAME)
-        .gitRepo(GIT_REPO).createdAt(now).updatedAt(now)
-        .build();
-
-    assertThat(entity1).isNotEqualTo(entity2);
-  }
-
-  @Test
-  void equals_shouldNotBeEqualForDifferentPipelineName() {
-    OffsetDateTime now = OffsetDateTime.now();
-
-    PipelineEntity entity1 = PipelineEntity.builder()
-        .id(1L).repoId(REPO_ID).pipelineName("deploy-prod")
-        .gitRepo(GIT_REPO).createdAt(now).updatedAt(now)
-        .build();
-
-    PipelineEntity entity2 = PipelineEntity.builder()
-        .id(1L).repoId(REPO_ID).pipelineName("run-tests")
-        .gitRepo(GIT_REPO).createdAt(now).updatedAt(now)
-        .build();
-
-    assertThat(entity1).isNotEqualTo(entity2);
-  }
-
-  @Test
-  void toString_shouldContainKeyFields() {
-    PipelineEntity entity = buildValidEntity();
-
-    String result = entity.toString();
-
-    assertThat(result).contains(PIPELINE_NAME);
-    assertThat(result).contains(GIT_REPO);
-  }
-
-  // ── helpers ────────────────────────────────────────────────────────────────
-
-  private PipelineEntity buildValidEntity() {
-    OffsetDateTime now = OffsetDateTime.now();
+  private PipelineEntity buildEntity(Long id, String repoId, String pipelineName) {
     return PipelineEntity.builder()
-        .id(1L)
-        .repoId(REPO_ID)
-        .pipelineName(PIPELINE_NAME)
-        .gitRepo(GIT_REPO)
-        .createdAt(now)
-        .updatedAt(now)
+        .id(id)
+        .repoId(repoId)
+        .pipelineName(pipelineName)
+        .gitRepo("https://github.com/org/repo.git")
+        .createdAt(NOW)
+        .updatedAt(NOW)
         .build();
   }
 }

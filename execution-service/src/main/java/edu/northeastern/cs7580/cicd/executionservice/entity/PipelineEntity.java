@@ -1,27 +1,24 @@
 package edu.northeastern.cs7580.cicd.executionservice.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * JPA entity representing a unique pipeline definition in the {@code pipelines} table.
+ * R2DBC entity representing a unique pipeline definition in the {@code pipelines} table.
  *
- * <p>A pipeline is uniquely identified by the combination of its repository ({@code repo_id})
- * and its logical name ({@code pipeline_name}). This design ensures that pipelines with the
- * same name in different repositories do not conflict with each other.
+ * <p>A pipeline is uniquely identified by the combination of its repository
+ * ({@code repo_id}) and its logical name ({@code pipeline_name}). This design ensures
+ * that pipelines with the same name in different repositories do not conflict.
  *
- * <p>{@code repo_id} is a SHA-256 hash of the full Git repository URL, computed by the
- * application before inserting. Using a hash keeps the primary lookup key fixed-width
- * (64 hex characters) regardless of how long the original URL is.
+ * <p>{@code repo_id} is a SHA-256 hash of the full Git repository URL, computed by
+ * the application before inserting. Using a hash keeps the primary lookup key
+ * fixed-width (64 hex characters) regardless of how long the original URL is.
  *
  * <p>This table acts as the definition layer. Each pipeline can have many associated
  * execution records in the {@code pipeline_runs} table, linked via the surrogate
@@ -37,7 +34,6 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Entity
 @Table(name = "pipelines")
 public class PipelineEntity {
 
@@ -48,7 +44,6 @@ public class PipelineEntity {
    * the composite natural key ({@code repo_id + pipeline_name}) into child tables.
    */
   @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
   /**
@@ -60,20 +55,20 @@ public class PipelineEntity {
    *
    * <p>Example: {@code "a3f1c2d4e5b6..."}
    */
-  @Column(name = "repo_id", length = 64, nullable = false)
+  @Column("repo_id")
   private String repoId;
 
   /**
    * Logical name of the pipeline as declared in the YAML configuration.
    *
-   * <p>Together with {@code repo_id}, this uniquely identifies a pipeline
-   * across all repositories. Two repositories may each define a pipeline
-   * named {@code "deploy-prod"} without conflict because their {@code repo_id}
-   * values will differ.
+   * <p>Together with {@code repo_id}, this uniquely identifies a pipeline across
+   * all repositories. Two repositories may each define a pipeline named
+   * {@code "deploy-prod"} without conflict because their {@code repo_id} values
+   * will differ.
    *
    * <p>Example: {@code "deploy-prod"}, {@code "run-tests"}
    */
-  @Column(name = "pipeline_name", nullable = false)
+  @Column("pipeline_name")
   private String pipelineName;
 
   /**
@@ -84,7 +79,7 @@ public class PipelineEntity {
    *
    * <p>Example: {@code "https://github.com/org/repo.git"}
    */
-  @Column(name = "git_repo", nullable = false)
+  @Column("git_repo")
   private String gitRepo;
 
   /**
@@ -92,7 +87,7 @@ public class PipelineEntity {
    *
    * <p>Set once at INSERT time and never modified thereafter.
    */
-  @Column(name = "created_at", nullable = false)
+  @Column("created_at")
   private OffsetDateTime createdAt;
 
   /**
@@ -100,6 +95,6 @@ public class PipelineEntity {
    *
    * <p>Updated automatically by a database trigger on every {@code UPDATE}.
    */
-  @Column(name = "updated_at", nullable = false)
+  @Column("updated_at")
   private OffsetDateTime updatedAt;
 }

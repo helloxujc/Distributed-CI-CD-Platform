@@ -16,7 +16,7 @@ class JobRunEntityTest {
         .id(1L)
         .stageRunId(10L)
         .jobName("build")
-        .status(ExecutionStatus.RUNNING)
+        .status(ExecutionStatus.RUNNING.name())
         .startTime(now)
         .endTime(null)
         .createdAt(now)
@@ -26,7 +26,7 @@ class JobRunEntityTest {
     assertThat(entity.getId()).isEqualTo(1L);
     assertThat(entity.getStageRunId()).isEqualTo(10L);
     assertThat(entity.getJobName()).isEqualTo("build");
-    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.RUNNING.name());
     assertThat(entity.getStartTime()).isEqualTo(now);
     assertThat(entity.getEndTime()).isNull();
     assertThat(entity.getCreatedAt()).isEqualTo(now);
@@ -50,17 +50,17 @@ class JobRunEntityTest {
     JobRunEntity entity = JobRunEntity.builder()
         .stageRunId(1L)
         .jobName("test")
-        .status(ExecutionStatus.RUNNING)
+        .status(ExecutionStatus.RUNNING.name())
         .startTime(OffsetDateTime.now())
         .createdAt(OffsetDateTime.now())
         .updatedAt(OffsetDateTime.now())
         .build();
 
     OffsetDateTime endTime = OffsetDateTime.now();
-    entity.setStatus(ExecutionStatus.SUCCESS);
+    entity.setStatus(ExecutionStatus.SUCCESS.name());
     entity.setEndTime(endTime);
 
-    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.SUCCESS);
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.SUCCESS.name());
     assertThat(entity.getEndTime()).isEqualTo(endTime);
   }
 
@@ -69,16 +69,16 @@ class JobRunEntityTest {
     JobRunEntity entity = JobRunEntity.builder()
         .stageRunId(1L)
         .jobName("test")
-        .status(ExecutionStatus.RUNNING)
+        .status(ExecutionStatus.RUNNING.name())
         .startTime(OffsetDateTime.now())
         .createdAt(OffsetDateTime.now())
         .updatedAt(OffsetDateTime.now())
         .build();
 
-    entity.setStatus(ExecutionStatus.FAILED);
+    entity.setStatus(ExecutionStatus.FAILED.name());
     entity.setEndTime(OffsetDateTime.now());
 
-    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.FAILED);
+    assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.FAILED.name());
     assertThat(entity.getEndTime()).isNotNull();
   }
 
@@ -90,7 +90,7 @@ class JobRunEntityTest {
         .id(1L)
         .stageRunId(10L)
         .jobName("build")
-        .status(ExecutionStatus.SUCCESS)
+        .status(ExecutionStatus.SUCCESS.name())
         .startTime(now)
         .createdAt(now)
         .updatedAt(now)
@@ -100,7 +100,7 @@ class JobRunEntityTest {
         .id(1L)
         .stageRunId(10L)
         .jobName("build")
-        .status(ExecutionStatus.SUCCESS)
+        .status(ExecutionStatus.SUCCESS.name())
         .startTime(now)
         .createdAt(now)
         .updatedAt(now)
@@ -116,12 +116,12 @@ class JobRunEntityTest {
 
     JobRunEntity entity1 = JobRunEntity.builder()
         .id(1L).stageRunId(10L).jobName("build")
-        .status(ExecutionStatus.SUCCESS).startTime(now).createdAt(now).updatedAt(now)
+        .status(ExecutionStatus.SUCCESS.name()).startTime(now).createdAt(now).updatedAt(now)
         .build();
 
     JobRunEntity entity2 = JobRunEntity.builder()
         .id(1L).stageRunId(10L).jobName("test")
-        .status(ExecutionStatus.SUCCESS).startTime(now).createdAt(now).updatedAt(now)
+        .status(ExecutionStatus.SUCCESS.name()).startTime(now).createdAt(now).updatedAt(now)
         .build();
 
     assertThat(entity1).isNotEqualTo(entity2);
@@ -133,7 +133,7 @@ class JobRunEntityTest {
         .id(1L)
         .stageRunId(10L)
         .jobName("deploy")
-        .status(ExecutionStatus.FAILED)
+        .status(ExecutionStatus.FAILED.name())
         .startTime(OffsetDateTime.now())
         .createdAt(OffsetDateTime.now())
         .updatedAt(OffsetDateTime.now())
