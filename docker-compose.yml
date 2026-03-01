@@ -58,9 +58,7 @@ services:
 
   # API Gateway
   api-gateway:
-    build:
-      context: .
-      dockerfile: api-gateway/Dockerfile
+    image: ghcr.io/cs7580-sea-sp26/c-team/api-gateway:beta
     ports:
       - "8080:8080"
     environment:
@@ -69,13 +67,11 @@ services:
     depends_on:
       - execution-service
       - report-service
-
+    restart: unless-stopped
 
   # Report Service
   report-service:
-    build:
-      context: .
-      dockerfile: report-service/Dockerfile
+    image: ghcr.io/cs7580-sea-sp26/c-team/report-service:beta
     ports:
       - "8082:8082"
     environment:
@@ -87,12 +83,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    restart: unless-stopped
 
   # Execution Service
   execution-service:
-    build:
-      context: .
-      dockerfile: execution-service/Dockerfile
+    image: ghcr.io/cs7580-sea-sp26/c-team/execution-service:beta
     ports:
       - "8081:8081"
     environment:
@@ -108,6 +103,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    restart: unless-stopped
 
 # Named volumes for data persistence
 volumes:
