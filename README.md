@@ -411,6 +411,163 @@ The CLI uses standardized exit codes to indicate different failure conditions:
 **User Input Errors (10+):**
 - `10` (INVALID_CLI_ARGUMENTS) - Missing arguments, invalid path format, or malformed options
 
+## Evaluator Guide
+
+This section provides step-by-step instructions for evaluators to run example pipelines and observe system behavior.
+
+### Prerequisites
+
+- Docker Desktop installed and running
+- Java 21 or higher
+- Git
+
+### Step 1: Clone and Set Up the CI/CD System
+
+```bash
+git clone <repository-url>
+cd c-team
+```
+
+### Step 2: Build the Docker Images
+
+Build the three service images locally:
+
+```bash
+./gradlew build -x test
+docker build -t ghcr.io/cs7580-sea-sp26/c-team/api-gateway:beta -f ./api-gateway/Dockerfile .
+docker build -t ghcr.io/cs7580-sea-sp26/c-team/execution-service:beta -f ./execution-service/Dockerfile .
+docker build -t ghcr.io/cs7580-sea-sp26/c-team/report-service:beta -f ./report-service/Dockerfile .
+```
+
+### Step 3: Start All Services
+
+```bash
+docker-compose up -d
+```
+
+Verify all services are running:
+
+```bash
+docker ps
+```
+
+You should see 6 containers running: `api-gateway`, `execution-service`, `report-service`, `postgres`, `rabbitmq`, `redis`.
+
+### Step 4: Build and Install the CLI
+
+```bash
+./gradlew :cli:installCli
+```
+
+The CLI binary is located at `cli/build/install/cicd/cicd`. Add it to your PATH for convenience:
+
+```bash
+export PATH="$PATH:$(pwd)/cli/build/install/cicd"
+```
+
+---
+
+### Example: Pipeline That Fails During a Run
+
+This example uses a real Python project ([click](https://github.com/helloxujc/failed-cicd-run-click)) with an intentionally broken test to demonstrate a pipeline failure.
+
+**Repository:** https://github.com/helloxujc/failed-cicd-run-click
+
+Clone the example repository:
+
+```bash
+cd ..
+git clone https://github.com/helloxujc/failed-cicd-run-click.git
+cd failed-cicd-run-click
+```
+
+**1. Verify the pipeline configuration (passes validation):**
+
+```bash
+cicd verify .pipelines/click-ci.yaml
+```
+
+Expected output:
+```
+OK: /path/to/failed-cicd-run-click/.pipelines/click-ci.yaml
+```
+
+**2. Preview the execution plan:**
+
+```bash
+cicd dryrun .pipelines/click-ci.yaml
+```
+
+Expected output:
+```yaml
+build:
+  install:
+    image: python:3.12-slim
+    script:
+    - pip install pytest
+    - pip install -e .
+test:
+  unit-tests:
+    image: python:3.12-slim
+    script:
+    - pip install pytest
+    - pip install -e .
+    - pytest tests/test_basic.py -v
+```
+
+**3. Run the pipeline (will fail at the test stage):**
+
+```bash
+cicd run --file .pipelines/click-ci.yaml
+```
+
+Expected output:
+```
+Pipeline started. Execution ID: <uuid>
+Status: FAILED
+Pipeline failed at job 'unit-tests'
+```
+
+The `unit-tests` job fails because `tests/test_basic.py` contains an intentionally broken assertion (`assert rv == 99` instead of `assert rv == 42`).
+
+**4. View the pipeline report:**
+
+```bash
+cicd report --pipeline click-ci
+```
+
+Expected output:
+```yaml
+pipeline:
+  name: click-ci.yaml
+  runs:
+  - run-no: 1
+    status: FAILED
+    git-repo: https://github.com/helloxujc/failed-cicd-run-click.git
+    git-branch: main
+    git-hash: <commit-hash>
+    start: '<timestamp>'
+    end: '<timestamp>'
+```
+
+**5. View details for a specific run:**
+
+```bash
+cicd report --pipeline click-ci --run 1
+```
+
+**6. View stage-level details:**
+
+```bash
+cicd report --pipeline click-ci --run 1 --stage test
+```
+
+**7. View job-level details:**
+
+```bash
+cicd report --pipeline click-ci --run 1 --stage test --job unit-tests
+```
+
 ## Getting Started
 
 ### Prerequisites

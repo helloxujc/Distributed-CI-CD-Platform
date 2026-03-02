@@ -170,7 +170,7 @@ public final class RunCommand implements Callable<Integer> {
     String repositoryUrl;
     String resolvedCommit;
     try {
-      repositoryUrl = repoRoot.toAbsolutePath().toString();
+      repositoryUrl = resolveRepositoryUrl(repoRoot);
       resolvedCommit = resolveCommitHash(repoRoot, commit);
     } catch (IOException e) {
       System.err.println("Failed to read Git metadata: " + e.getMessage());
@@ -181,8 +181,12 @@ public final class RunCommand implements Callable<Integer> {
     if (name != null) {
       pipelineName = name;
     } else if (file != null) {
-      Path fileName = file.getFileName();
-      pipelineName = fileName != null ? fileName.toString() : file.toString();
+      try {
+        pipelineName = extractPipelineName(repoRoot.resolve(file));
+      } catch (IOException e) {
+        System.err.println("Failed to read pipeline name from file: " + e.getMessage());
+        return ExitCodes.RUNTIME_EXECUTION_ERROR;
+      }
     } else {
       pipelineName = "unknown";
     }
@@ -298,6 +302,33 @@ public final class RunCommand implements Callable<Integer> {
       }
       return url;
     }
+  }
+
+  /**
+   * Reads the pipeline name from a YAML configuration file.
+   *
+   * @param filePath path to the pipeline YAML file
+   * @return the pipeline name defined under the {@code pipeline.name} key
+   * @throws IOException if the file cannot be read or no pipeline name is found
+   */
+  private String extractPipelineName(Path filePath) throws IOException {
+    String content = Files.readString(filePath);
+    boolean inPipelineSection = false;
+    for (String line : content.split("\n")) {
+      String trimmed = line.trim();
+      if (trimmed.equals("pipeline:")) {
+        inPipelineSection = true;
+        continue;
+      }
+      if (inPipelineSection && trimmed.startsWith("name:")) {
+        return trimmed.substring("name:".length()).trim();
+      }
+      if (inPipelineSection && !line.startsWith(" ") && !line.startsWith("\t")
+          && !trimmed.isEmpty() && !trimmed.startsWith("#")) {
+        inPipelineSection = false;
+      }
+    }
+    throw new IOException("No 'pipeline.name' found in: " + filePath);
   }
 
   /**
