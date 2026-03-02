@@ -13,7 +13,7 @@ setup() {
 setup_file() {
   # Seed the DB with a known run by executing the pipeline
   CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
-  ./build/install/cicd/bin/cicd run --name good-pipeline --branch "$CURRENT_BRANCH" >/dev/null 2>&1 || true
+  "$CICD_BIN" run --name good-pipeline --branch "$CURRENT_BRANCH" >/dev/null 2>&1 || true
 }
 
 # ---------------------------------------------------------------------------
