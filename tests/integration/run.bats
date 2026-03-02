@@ -36,7 +36,7 @@ setup() {
   CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
   run "$CICD_BIN" run --file .pipelines/does-not-exist.yaml --branch "$CURRENT_BRANCH"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"Failed to read pipeline configuration"* ]]
+  [[ "$output" == *"No such file or directory"* ]]
 }
 
 # --- Branch/commit validation ---
@@ -55,18 +55,22 @@ setup() {
   [[ "$output" == *"Commit mismatch"* ]]
 }
 
-# --- Execution path (no API Gateway running) ---
+# --- Execution path ---
 
-@test "run: --name with valid pipeline fails at HTTP when no gateway is running" {
+@test "run: --name with valid pipeline succeeds" {
   CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
   run "$CICD_BIN" run --name good-pipeline --branch "$CURRENT_BRANCH"
-  [ "$status" -eq 2 ]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Execution ID"* ]]
+  [[ "$output" == *"SUCCESS"* ]]
 }
 
-@test "run: --file with valid pipeline fails at HTTP when no gateway is running" {
+@test "run: --file with valid pipeline succeeds" {
   CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
   run "$CICD_BIN" run --file .pipelines/valid-pipeline.yaml --branch "$CURRENT_BRANCH"
-  [ "$status" -eq 2 ]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Execution ID"* ]]
+  [[ "$output" == *"SUCCESS"* ]]
 }
 
 # --- Help ---
