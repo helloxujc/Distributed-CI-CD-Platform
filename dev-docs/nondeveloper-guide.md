@@ -23,7 +23,10 @@ You should see a version number printed, for example `git version 2.43.0`.
 
 ## Step 2 — Install Docker
 
+Install Curl and Docker:
 ```bash
+sudo apt update
+sudo apt install -y ca-certificates curl gnupg
 curl -fsSL https://get.docker.com | sh
 sudo usermod -aG docker $USER && newgrp docker
 ```
