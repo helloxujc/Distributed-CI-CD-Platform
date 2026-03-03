@@ -413,7 +413,7 @@ The CLI uses standardized exit codes to indicate different failure conditions:
 
 ## Evaluator Guide
 
-This section provides step-by-step instructions for evaluators to run example pipelines and observe system behavior.
+Step-by-step instructions for evaluators to run all required examples after installing the system.
 
 ### Prerequisites
 
@@ -421,16 +421,18 @@ This section provides step-by-step instructions for evaluators to run example pi
 - Java 21 or higher
 - Git
 
-### Step 1: Clone and Set Up the CI/CD System
+---
+
+### System Setup
+
+#### Step 1: Clone and Set Up the CI/CD System
 
 ```bash
 git clone <repository-url>
 cd c-team
 ```
 
-### Step 2: Build the Docker Images
-
-Build the three service images locally:
+#### Step 2: Build the Docker Images
 
 ```bash
 ./gradlew build -x test
@@ -439,7 +441,7 @@ docker build -t ghcr.io/cs7580-sea-sp26/c-team/execution-service:beta -f ./execu
 docker build -t ghcr.io/cs7580-sea-sp26/c-team/report-service:beta -f ./report-service/Dockerfile .
 ```
 
-### Step 3: Start All Services
+#### Step 3: Start All Services
 
 ```bash
 docker-compose up -d
@@ -453,13 +455,13 @@ docker ps
 
 You should see 6 containers running: `api-gateway`, `execution-service`, `report-service`, `postgres`, `rabbitmq`, `redis`.
 
-### Step 4: Build and Install the CLI
+#### Step 4: Build and Install the CLI
 
 ```bash
 ./gradlew :cli:installCli
 ```
 
-The CLI binary is located at `cli/build/install/cicd/cicd`. Add it to your PATH for convenience:
+The CLI binary is at `cli/build/install/cicd/cicd`. Add it to your PATH:
 
 ```bash
 export PATH="$PATH:$(pwd)/cli/build/install/cicd"
@@ -467,21 +469,216 @@ export PATH="$PATH:$(pwd)/cli/build/install/cicd"
 
 ---
 
-### Example: Pipeline That Fails During a Run
+### Example Repositories
 
-This example uses a real Python project ([click](https://github.com/helloxujc/failed-cicd-run-click)) with an intentionally broken test to demonstrate a pipeline failure.
+Two public repositories are used across all examples below:
 
-**Repository:** https://github.com/helloxujc/failed-cicd-run-click
+| Repository | Language | Demonstrates |
+|------------|----------|--------------|
+| [LelinZheng/Calendar-CLI-App](https://github.com/LelinZheng/Calendar-CLI-App) | Java/Maven | Successful pipeline, validation failures, reports |
+| [helloxujc/failed-cicd-run-click](https://github.com/helloxujc/failed-cicd-run-click) | Python | Failed pipeline run, reports |
 
-Clone the example repository:
+Clone both repositories into the parent directory of `c-team`:
 
 ```bash
 cd ..
+git clone https://github.com/LelinZheng/Calendar-CLI-App.git
 git clone https://github.com/helloxujc/failed-cicd-run-click.git
-cd failed-cicd-run-click
 ```
 
-**1. Verify the pipeline configuration (passes validation):**
+---
+
+### Example 1: Successful Pipeline
+
+**Repository:** `Calendar-CLI-App`
+
+The `PR` pipeline compiles the project, runs static analysis (SpotBugs + Checkstyle), executes unit tests and BATS integration tests, and generates Javadocs. All jobs are expected to pass.
+
+```bash
+cd Calendar-CLI-App
+```
+
+**1a. Preview the execution plan (no services required):**
+
+```bash
+cicd dryrun .pipelines/test.yaml
+```
+
+Expected output:
+```
+OK: dryrun validation succeeded
+build:
+    build:
+        image: maven:3.9-eclipse-temurin-21
+        script:
+            - mvn -B clean package -DskipTests
+test:
+    spotbugs:
+        image: maven:3.9-eclipse-temurin-21
+        script:
+            - mvn -B spotbugs:check
+    checkstyle:
+        image: maven:3.9-eclipse-temurin-21
+        script:
+            - mvn -B checkstyle:check
+    unit-tests:
+        image: maven:3.9-eclipse-temurin-21
+        script:
+            - mvn -B test
+        needs:
+            - spotbugs
+            - checkstyle
+    bats-tests:
+        image: eclipse-temurin:21-alpine
+        script:
+            - apk add --no-cache bash bats python3
+            - bats bats/calctl.bats
+        needs:
+            - unit-tests
+doc:
+    javadoc:
+        image: maven:3.9-eclipse-temurin-21
+        script:
+            - mvn -B javadoc:javadoc
+```
+
+**1b. Run the pipeline:**
+
+```bash
+cicd run --name PR
+```
+
+Expected output:
+```
+Pipeline started. Execution ID: <uuid>
+Status: SUCCESS
+Pipeline completed successfully. All 6 jobs passed.
+```
+
+**1c. View reports (all levels):**
+
+```bash
+# All runs for this pipeline
+cicd report --pipeline PR
+```
+
+Expected output:
+```yaml
+pipeline:
+  name: PR
+  runs:
+  - run-no: 1
+    status: SUCCESS
+    git-repo: /path/to/Calendar-CLI-App
+    git-branch: main
+    git-hash: <commit-hash>
+    start: '<timestamp>'
+    end: '<timestamp>'
+```
+
+```bash
+# Run-level detail
+cicd report --pipeline PR --run 1
+```
+
+Expected output:
+```yaml
+pipeline:
+  name: PR
+  run-no: 1
+  status: SUCCESS
+  start: '<timestamp>'
+  end: '<timestamp>'
+  stages:
+  - name: build
+    status: SUCCESS
+    start: '<timestamp>'
+    end: '<timestamp>'
+  - name: test
+    status: SUCCESS
+    start: '<timestamp>'
+    end: '<timestamp>'
+  - name: doc
+    status: SUCCESS
+    start: '<timestamp>'
+    end: '<timestamp>'
+```
+
+```bash
+# Stage-level detail
+cicd report --pipeline PR --run 1 --stage test
+```
+
+Expected output:
+```yaml
+pipeline:
+  name: PR
+  run-no: 1
+  status: SUCCESS
+  start: '<timestamp>'
+  end: '<timestamp>'
+  stage:
+    name: test
+    status: SUCCESS
+    start: '<timestamp>'
+    end: '<timestamp>'
+    jobs:
+    - name: spotbugs
+      status: SUCCESS
+      start: '<timestamp>'
+      end: '<timestamp>'
+    - name: checkstyle
+      status: SUCCESS
+      start: '<timestamp>'
+      end: '<timestamp>'
+    - name: unit-tests
+      status: SUCCESS
+      start: '<timestamp>'
+      end: '<timestamp>'
+    - name: bats-tests
+      status: SUCCESS
+      start: '<timestamp>'
+      end: '<timestamp>'
+```
+
+```bash
+# Job-level detail
+cicd report --pipeline PR --run 1 --stage test --job unit-tests
+```
+
+Expected output:
+```yaml
+pipeline:
+  name: PR
+  run-no: 1
+  status: SUCCESS
+  start: '<timestamp>'
+  end: '<timestamp>'
+  stage:
+    name: test
+    status: SUCCESS
+    start: '<timestamp>'
+    end: '<timestamp>'
+    job:
+      name: unit-tests
+      status: SUCCESS
+      start: '<timestamp>'
+      end: '<timestamp>'
+```
+
+---
+
+### Example 2: Failed Pipeline Run
+
+**Repository:** `failed-cicd-run-click`
+
+This Python project contains an intentionally broken test assertion to demonstrate pipeline run failure.
+
+```bash
+cd ../failed-cicd-run-click
+```
+
+**2a. Verify the pipeline configuration (passes validation):**
 
 ```bash
 cicd verify .pipelines/click-ci.yaml
@@ -492,7 +689,7 @@ Expected output:
 OK: /path/to/failed-cicd-run-click/.pipelines/click-ci.yaml
 ```
 
-**2. Preview the execution plan:**
+**2b. Preview the execution plan:**
 
 ```bash
 cicd dryrun .pipelines/click-ci.yaml
@@ -515,7 +712,7 @@ test:
     - pytest tests/test_basic.py -v
 ```
 
-**3. Run the pipeline (will fail at the test stage):**
+**2c. Run the pipeline (fails at the test stage):**
 
 ```bash
 cicd run --file .pipelines/click-ci.yaml
@@ -530,9 +727,10 @@ Pipeline failed at job 'unit-tests'
 
 The `unit-tests` job fails because `tests/test_basic.py` contains an intentionally broken assertion (`assert rv == 99` instead of `assert rv == 42`).
 
-**4. View the pipeline report:**
+**2d. View the failure report (all levels):**
 
 ```bash
+# All runs for this pipeline
 cicd report --pipeline click-ci
 ```
 
@@ -550,23 +748,61 @@ pipeline:
     end: '<timestamp>'
 ```
 
-**5. View details for a specific run:**
-
 ```bash
+# Run-level detail
 cicd report --pipeline click-ci --run 1
-```
 
-**6. View stage-level details:**
-
-```bash
+# Stage-level detail
 cicd report --pipeline click-ci --run 1 --stage test
-```
 
-**7. View job-level details:**
-
-```bash
+# Job-level detail
 cicd report --pipeline click-ci --run 1 --stage test --job unit-tests
 ```
+
+---
+
+### Example 3: Pipeline Validation Failures
+
+**Repository:** `Calendar-CLI-App`
+
+These examples use `cicd verify` only — no services required.
+
+```bash
+cd ../Calendar-CLI-App
+```
+
+**3a. Structural validation errors:**
+
+`invalid.yaml` contains three intentional errors: a job missing the required `image` field, a job referencing an undeclared stage, and a `needs` reference to a non-existent job.
+
+```bash
+cicd verify .pipelines/invalid.yaml
+```
+
+Expected output:
+```
+/path/to/Calendar-CLI-App/.pipelines/invalid.yaml:9:1: ERROR, Job 'compile' missing required 'image' field
+/path/to/Calendar-CLI-App/.pipelines/invalid.yaml:15:12: ERROR, Job 'deploy-job' references unknown stage 'deploy'
+/path/to/Calendar-CLI-App/.pipelines/invalid.yaml:9:1: ERROR, Job 'compile' missing required 'image' field
+/path/to/Calendar-CLI-App/.pipelines/invalid.yaml:23:12: ERROR, Job 'package' references non-existent job 'nonexistent-job' in 'needs'
+```
+
+Exit code: `1`
+
+**3b. Circular dependency detection:**
+
+`cycle-detection.yaml` creates a dependency cycle across four Maven jobs (`package → unit-tests → spotbugs → compile → package`).
+
+```bash
+cicd verify .pipelines/cycle-detection.yaml
+```
+
+Expected output:
+```
+/path/to/Calendar-CLI-App/.pipelines/cycle-detection.yaml:18:12: ERROR, Cycle detected in 'needs' requirements: package -> unit-tests -> spotbugs -> compile -> package
+```
+
+Exit code: `1`
 
 ## Getting Started
 

@@ -170,7 +170,7 @@ public final class RunCommand implements Callable<Integer> {
     String repositoryUrl;
     String resolvedCommit;
     try {
-      repositoryUrl = resolveRepositoryUrl(repoRoot);
+      repositoryUrl = repoRoot.toAbsolutePath().toString();
       resolvedCommit = resolveCommitHash(repoRoot, commit);
     } catch (IOException e) {
       System.err.println("Failed to read Git metadata: " + e.getMessage());
@@ -280,28 +280,6 @@ public final class RunCommand implements Callable<Integer> {
       }
     }
     return false;
-  }
-
-  /**
-   * Reads the remote origin URL from the Git repository configuration.
-   *
-   * @param repoRoot repository root directory
-   * @return remote origin URL
-   * @throws IOException if the repository cannot be opened or has no remote
-   */
-  private String resolveRepositoryUrl(Path repoRoot) throws IOException {
-    File gitDir = repoRoot.resolve(".git").toFile();
-    try (Repository repository = new FileRepositoryBuilder()
-        .setGitDir(gitDir)
-        .readEnvironment()
-        .build()) {
-      StoredConfig config = repository.getConfig();
-      String url = config.getString("remote", "origin", "url");
-      if (url == null || url.isBlank()) {
-        throw new IOException("No remote 'origin' URL configured in the repository.");
-      }
-      return url;
-    }
   }
 
   /**
