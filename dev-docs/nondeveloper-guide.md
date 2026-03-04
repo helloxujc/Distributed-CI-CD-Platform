@@ -25,7 +25,6 @@ You should see a version number printed, for example `git version 2.43.0`.
 
 Install Curl and Docker:
 ```bash
-sudo apt update
 sudo apt install -y ca-certificates curl gnupg
 curl -fsSL https://get.docker.com | sh
 sudo usermod -aG docker $USER && newgrp docker
@@ -41,37 +40,77 @@ You should see something like `Docker version 26.1.3`.
 
 ---
 
-## Step 3 — Start the System
+## Step 3 — Download the System Files
 
-Download the `docker-compose.yml` file:
+Download `docker-compose.yml` and the CLI from the latest GitHub release.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/CS7580-SEA-SP26/c-team/main/docker-compose.yml -o docker-compose.yml
-```
+> **Note:** The steps below differ depending on whether the repository is public or private.
+> Our repository is currently **private**, so use the **Private repository** steps.
 
-Start all services:
+---
 
-```bash
-docker compose up -d
-```
-
-Docker will automatically download all required components and start them in the background.
-Wait about 30 seconds, then check that everything is running:
+### Public repository
 
 ```bash
-docker compose ps
+# 1) Download docker-compose.yml
+curl -L \
+  "https://github.com/CS7580-SEA-SP26/c-team/releases/latest/download/docker-compose.yml" \
+  -o docker-compose.yml
+
+# 2) Download CLI
+curl -L \
+  "https://github.com/CS7580-SEA-SP26/c-team/releases/latest/download/cicd-linux-x64.tar.gz" \
+  -o cicd-linux-x64.tar.gz
 ```
 
-Every service listed should show a status of `running` or `healthy`.
+---
+
+### Private repository
+
+You need a GitHub personal access token with `repo` scope.
+Replace `ghp_your_token_here` with your actual token:
+
+```bash
+export GITHUB_TOKEN="ghp_your_token_here"
+OWNER="CS7580-SEA-SP26"
+REPO="c-team"
+CLI_ASSET="cicd-linux-x64.tar.gz"
+COMPOSE_ASSET="docker-compose.yml"
+
+# 1) Download docker-compose.yml
+COMPOSE_ID=$(curl -s \
+  -H "Authorization: Bearer $GITHUB_TOKEN" \
+  -H "Accept: application/vnd.github+json" \
+  "https://api.github.com/repos/$OWNER/$REPO/releases/latest" \
+  | python3 -c "import sys,json; assets=json.load(sys.stdin)['assets']; print(next(a['id'] for a in assets if a['name'] == '$COMPOSE_ASSET'))")
+
+curl -L \
+  -H "Authorization: Bearer $GITHUB_TOKEN" \
+  -H "Accept: application/octet-stream" \
+  "https://api.github.com/repos/$OWNER/$REPO/releases/assets/$COMPOSE_ID" \
+  -o docker-compose.yml
+
+# 2) Download CLI
+CLI_ID=$(curl -s \
+  -H "Authorization: Bearer $GITHUB_TOKEN" \
+  -H "Accept: application/vnd.github+json" \
+  "https://api.github.com/repos/$OWNER/$REPO/releases/latest" \
+  | python3 -c "import sys,json; assets=json.load(sys.stdin)['assets']; print(next(a['id'] for a in assets if a['name'] == '$CLI_ASSET'))")
+
+curl -L \
+  -H "Authorization: Bearer $GITHUB_TOKEN" \
+  -H "Accept: application/octet-stream" \
+  "https://api.github.com/repos/$OWNER/$REPO/releases/assets/$CLI_ID" \
+  -o "$CLI_ASSET"
+```
 
 ---
 
 ## Step 4 — Install the CLI
 
-The CLI (`cicd`) is the tool you use to run pipelines. Download it from the latest release:
+Extract and install the CLI you downloaded in the previous step:
 
 ```bash
-curl -fsSL https://github.com/CS7580-SEA-SP26/c-team/releases/latest/download/cicd-linux-x64.tar.gz -o cicd-linux-x64.tar.gz
 tar -xzf cicd-linux-x64.tar.gz
 sudo mv cicd-linux-x64 /opt/cicd
 echo 'export PATH="/opt/cicd:$PATH"' >> ~/.bashrc
@@ -88,7 +127,27 @@ You should see a list of available commands printed.
 
 ---
 
-## Step 5 — Verify the Installation
+## Step 5 — Start the Services
+
+Start all services using the `docker-compose.yml` you downloaded:
+
+```bash
+docker compose up -d
+```
+
+Docker will automatically pull all required images and start them in the background.
+Wait 30 seconds for everything to initialise, then check that every service is running:
+
+```bash
+sleep 30
+docker compose ps
+```
+
+Every service listed should show a status of `running` or `healthy`.
+
+---
+
+## Step 6 — Verify the Installation
 
 Run these three commands to confirm that all services are reachable and the CLI can communicate with them:
 
@@ -109,7 +168,7 @@ If all of the above succeed, your installation is complete.
 
 ---
 
-## Step 6 — Run Examples
+## Step 7 — Run Examples
 
 The examples below use a public demo repository that contains working code and pre-configured pipelines.
 

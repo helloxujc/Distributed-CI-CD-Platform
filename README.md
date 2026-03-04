@@ -425,47 +425,7 @@ Step-by-step instructions for evaluators to run all required examples after inst
 
 ### System Setup
 
-#### Step 1: Clone and Set Up the CI/CD System
-
-```bash
-git clone <repository-url>
-cd c-team
-```
-
-#### Step 2: Build the Docker Images
-
-```bash
-./gradlew build -x test
-docker build -t ghcr.io/cs7580-sea-sp26/c-team/api-gateway:beta -f ./api-gateway/Dockerfile .
-docker build -t ghcr.io/cs7580-sea-sp26/c-team/execution-service:beta -f ./execution-service/Dockerfile .
-docker build -t ghcr.io/cs7580-sea-sp26/c-team/report-service:beta -f ./report-service/Dockerfile .
-```
-
-#### Step 3: Start All Services
-
-```bash
-docker-compose up -d
-```
-
-Verify all services are running:
-
-```bash
-docker ps
-```
-
-You should see 6 containers running: `api-gateway`, `execution-service`, `report-service`, `postgres`, `rabbitmq`, `redis`.
-
-#### Step 4: Build and Install the CLI
-
-```bash
-./gradlew :cli:installCli
-```
-
-The CLI binary is at `cli/build/install/cicd/cicd`. Add it to your PATH:
-
-```bash
-export PATH="$PATH:$(pwd)/cli/build/install/cicd"
-```
+Follow the **[Non-Developer Guide](dev-docs/nondeveloper-guide.md)** to install Docker, download the release files (`docker-compose.yml` and the CLI), install the CLI, and start the services. Then return here for the evaluation examples.
 
 ---
 
@@ -737,11 +697,11 @@ cicd report --pipeline click-ci
 Expected output:
 ```yaml
 pipeline:
-  name: click-ci.yaml
+  name: click-ci
   runs:
   - run-no: 1
     status: FAILED
-    git-repo: https://github.com/helloxujc/failed-cicd-run-click.git
+    git-repo: /path/to/failed-cicd-run-click
     git-branch: main
     git-hash: <commit-hash>
     start: '<timestamp>'
@@ -806,107 +766,8 @@ Exit code: `1`
 
 ## Getting Started
 
-### Prerequisites
-
-- **Java**: 21 or higher
-- **Gradle**: 8.x
-- **Git**: Repository must be initialized
-- **Docker**: Required for pipeline execution (daemon must be running)
-- **PostgreSQL**: Required for execution history and reporting
-
-### Installation
-```bash
-# Clone the repository
-git clone <repository-url>
-cd <project-directory>
-
-# Build the entire project
-./gradlew build
-
-# Run tests
-./gradlew test
-
-# Create distributions
-./gradlew assembleDist
-```
-
-### Starting Services
-
-**For Remote Execution and Reporting:**
-
-```bash
-# Terminal 1 - Start Execution Service
-./gradlew :execution-service:bootRun
-# Runs on http://localhost:8081
-
-# Terminal 2 - Start Report Service
-./gradlew :report-service:bootRun
-# Runs on http://localhost:8082
-
-# Terminal 3 - Start API Gateway
-./gradlew :api-gateway:bootRun
-# Runs on http://localhost:8080
-
-# Terminal 4 - Use CLI
-./gradlew :cli:installDist
-./cli/build/install/cli/bin/cicd run --name default
-```
-
-**For Local Operations Only:**
-```bash
-# Build CLI
-./gradlew :cli:installDist
-
-# Use verify and dryrun (no services needed)
-./cli/build/install/cli/bin/cicd verify .pipelines/
-./cli/build/install/cli/bin/cicd dryrun .pipelines/default.yaml
-```
-
-### Quick Start
-
-1. **Initialize your repository:**
-```bash
-git init
-mkdir .pipelines
-```
-
-2. **Create a pipeline configuration:**
-```yaml
-# .pipelines/default.yaml
-pipeline:
-  name: default
-  description: My first pipeline
-
-stages:
-  - build
-  - test
-
-jobs:
-  compile:
-    - stage: build
-    - image: gradle:jdk21
-    - script: gradle build
-```
-
-3. **Validate the configuration:**
-```bash
-cicd verify .pipelines/default.yaml
-```
-
-4. **Preview execution order:**
-```bash
-cicd dryrun .pipelines/default.yaml
-```
-
-5. **Execute remotely (requires services running):**
-```bash
-cicd run --name default
-```
-
-6. **View execution history:**
-```bash
-cicd report --pipeline default
-```
+- **Non-developers** (no Java required): follow the **[Non-Developer Guide](dev-docs/nondeveloper-guide.md)** — install Docker, download the release, and run.
+- **Developers** (building from source): follow the **[Developer Guide](dev-docs/developer-guide.md)** — prerequisites, build commands, service startup, and testing.
 
 ### Project Requirements
 
@@ -918,47 +779,7 @@ cicd report --pipeline default
 
 ## Development
 
-### Running Tests
-```bash
-# Run all tests
-./gradlew test
-
-# Run tests for specific module
-./gradlew :cli:test
-./gradlew :pipeline-lib:test
-./gradlew :api-gateway:test
-./gradlew :execution-service:test
-./gradlew :report-service:test
-
-# Generate coverage report
-./gradlew test jacocoTestReport
-
-# Build and run integration tests
-./gradlew installDist
-bats tests/integration/verify.bats
-bats tests/integration/dryrun.bats
-bats tests/integration/run.bats
-
-# Run all checks (unit tests, integration tests, code quality)
-./gradlew check
-```
-
-### Code Quality
-
-The project maintains high code quality standards:
-
-- **Checkstyle**: Enforces coding standards
-- **SpotBugs**: Static analysis for bug detection
-- **JaCoCo**: Test coverage reporting (>70% target)
-- **Javadoc**: Comprehensive documentation
-- **BATS**: Integration testing for CLI behavior
-```bash
-# Run code quality checks
-./gradlew check
-
-# Generate all reports
-./gradlew checkstyleMain checkstyleTest spotbugsMain javadoc
-```
+See the **[Developer Guide](dev-docs/developer-guide.md)** for build commands, running tests, coverage reports, BATS integration tests, and code quality checks.
 
 ### Adding New Features
 
