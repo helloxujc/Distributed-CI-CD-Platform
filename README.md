@@ -691,13 +691,13 @@ The `unit-tests` job fails because `tests/test_basic.py` contains an intentional
 
 ```bash
 # All runs for this pipeline
-cicd report --pipeline click-ci.yaml
+cicd report --pipeline click-ci
 ```
 
 Expected output:
 ```yaml
 pipeline:
-  name: click-ci.yaml
+  name: click-ci
   runs:
   - run-no: 1
     status: FAILED
@@ -710,13 +710,13 @@ pipeline:
 
 ```bash
 # Run-level detail
-cicd report --pipeline click-ci.yaml --run 1
+cicd report --pipeline click-ci --run 1
 
 # Stage-level detail
-cicd report --pipeline click-ci.yaml --run 1 --stage test
+cicd report --pipeline click-ci --run 1 --stage test
 
 # Job-level detail
-cicd report --pipeline click-ci.yaml --run 1 --stage test --job unit-tests
+cicd report --pipeline click-ci --run 1 --stage test --job unit-tests
 ```
 
 ---
