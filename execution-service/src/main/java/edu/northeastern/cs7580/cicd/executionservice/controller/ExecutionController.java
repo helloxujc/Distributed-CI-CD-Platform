@@ -33,7 +33,8 @@ import reactor.core.scheduler.Schedulers;
  *
  * <h2>Execution Flow</h2>
  * <ol>
- *   <li>Receives a {@link PipelineExecutionRequest} containing Git metadata and pipeline config.</li>
+ *   <li>Receives a {@link PipelineExecutionRequest} containing Git metadata and
+ *       pipeline config.</li>
  *   <li>Offloads the blocking {@link WorkspaceService} (JGit clone) to
  *       {@link Schedulers#boundedElastic()}.</li>
  *   <li>Parses the pipeline file into an {@link ExecutionPlan} via {@link PipelineService}.</li>
@@ -115,16 +116,7 @@ public class ExecutionController {
    * @param request the pipeline execution request containing Git metadata, pipeline name,
    *                and the path to the pipeline definition file; must be a valid
    *                {@link PipelineExecutionRequest}
-   * @return a {@link Mono} emitting a {@link ResponseEntity} containing a
-   * {@link PipelineExecutionResponse} with one of the following statuses:
-   * <ul>
-   *   <li>{@code 201 Created} with {@link ExecutionStatus#SUCCESS} if all jobs passed</li>
-   *   <li>{@code 201 Created} with {@link ExecutionStatus#FAILED} if a job failed</li>
-   *   <li>{@code 400 Bad Request} with {@link ExecutionStatus#VALIDATION_FAILED}
-   *       if the pipeline YAML is invalid</li>
-   *   <li>{@code 500 Internal Server Error} with {@link ExecutionStatus#FAILED}
-   *       on unexpected errors</li>
-   * </ul>
+   * @return reactive HTTP response containing the pipeline execution status payload
    */
   @PostMapping("/execute")
   public Mono<ResponseEntity<PipelineExecutionResponse>> executePipeline(
@@ -193,8 +185,7 @@ public class ExecutionController {
    * @param executionId unique identifier for the current execution request
    * @param request     the original pipeline execution request
    * @param result      the aggregated result returned by {@link ExecutionService}
-   * @return a {@code 201 Created} {@link ResponseEntity} wrapping a
-   * {@link PipelineExecutionResponse}
+   * @return created response containing the aggregated execution result
    */
   private ResponseEntity<PipelineExecutionResponse> buildResponse(
       String executionId, PipelineExecutionRequest request, ExecutionResult result) {
@@ -234,8 +225,7 @@ public class ExecutionController {
    * @param executionId unique identifier for the current execution request
    * @param request     the original pipeline execution request
    * @param message     the validation error message from the thrown {@link ValidationException}
-   * @return a {@code 400 Bad Request} {@link ResponseEntity} wrapping a
-   * {@link PipelineExecutionResponse} with status {@link ExecutionStatus#VALIDATION_FAILED}
+   * @return bad request response containing validation failure details
    */
   private ResponseEntity<PipelineExecutionResponse> validationFailedResponse(
       String executionId, PipelineExecutionRequest request, String message) {

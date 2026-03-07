@@ -64,7 +64,8 @@ import reactor.core.scheduler.Schedulers;
  */
 @SuppressFBWarnings(
     value = "EI_EXPOSE_REP2",
-    justification = "ExecutionPersistenceService is a Spring-managed singleton bean; storing the reference is intentional and safe."
+    justification = "ExecutionPersistenceService is a Spring-managed singleton bean; "
+        + "storing the reference is intentional and safe."
 )
 @Service
 public class ExecutionService {
