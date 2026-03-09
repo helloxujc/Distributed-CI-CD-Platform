@@ -448,7 +448,7 @@ git clone https://github.com/helloxujc/failed-cicd-run-click.git
 
 ---
 
-### Example 1: Successful Pipeline
+### Example 1: Successful Pipeline & Generate Report
 
 **Repository:** `Calendar-CLI-App`
 
@@ -628,7 +628,7 @@ pipeline:
 
 ---
 
-### Example 2: Failed Pipeline Run
+### Example 2: Failed Pipeline Run & Generate Report
 
 **Repository:** `failed-cicd-run-click`
 
