@@ -170,7 +170,8 @@ If all of the above succeed, your installation is complete.
 
 ## Step 7 — Run Examples
 
-Follow the **[Evaluator Guide](../../README.md)** to run examples after installing the system.
+Follow the **[Evaluator Guide](../README.md#evaluator-guide)** to run examples after installing 
+the system.
 
 ---
 
