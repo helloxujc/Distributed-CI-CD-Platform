@@ -55,33 +55,34 @@ This system uses a **microservices architecture** where:
 
 ### Port Allocation
 
-| Service | Port | Purpose |
-|---------|------|---------|
-| API Gateway | 8080 | Main entry point for CLI |
+
+| Service           | Port | Purpose                                     |
+| ----------------- | ---- | ------------------------------------------- |
+| API Gateway       | 8080 | Main entry point for CLI                    |
 | Execution Service | 8081 | Pipeline execution and Docker orchestration |
-| Report Service | 8082 | Query and report generation |
-| PostgreSQL | 5432 | Persistent data storage |
+| Report Service    | 8082 | Query and report generation                 |
+| PostgreSQL        | 5432 | Persistent data storage                     |
 
 ### Phase 1: Local Microservices
 
 ```mermaid
 graph TB
     subgraph UserMachine ["User Machine - localhost"]
-        subgraph CLI[CLI<br/>cicd command]
+        subgraph CLI["CLI<br/>(cicd command)"]
             PipelineLibInCLI["pipeline-lib<br/>(Verify / Dryrun)"]
         end
-        Gateway[API Gateway<br/>:8080]
+       APIGateway["API Gateway<br/>:8080<br/>(Load balancing / Routing)"]
 
         subgraph FileSystem ["File System"]
-            FS[Local Files<br/>.pipelines/*.yaml]
-            Git[Git Repository<br/>Committed versions]
+            LocalFile["Local Files<br/>(.pipelines/*.yaml)"]
+            LocalGit["Local Git Repository<br/>(Committed versions)"]
         end
 
-        subgraph Exec ["Execution Service :8081"]
+        subgraph ExecutionService ["Execution Service<br/>:8081<br/>(Execute jobs)"]
             PipelineLibInExec["pipeline-lib"]
         end
 
-        subgraph Report ["Report Service :8082"]
+        subgraph ReportService ["Report Service<br/>:8082<br/>(Generate reports)"]
         end
 
         subgraph Infrastructure ["Infrastructure"]
@@ -89,27 +90,27 @@ graph TB
             DB[(PostgreSQL<br/>:5432)]
         end
 
-        CLI -->|run/report<br/>HTTP API| Gateway
-        PipelineLibInCLI -->|Validate branch/commit<br/>for run command| Git
-        PipelineLibInCLI -->|verify/dryrun<br/>Read local files| FS
+        CLI -->|run/report<br/>HTTP API| APIGateway
+        PipelineLibInCLI -->|Validate branch / commit<br/>for run command| LocalGit
+        PipelineLibInCLI -->|verify / dryrun<br/>Read local files| LocalFile
 
-        Gateway -->|Route /run| Exec
-        Gateway -->|Route /report| Report
+        APIGateway -->|Route /run| ExecutionService
+        APIGateway -->|Route /report| ReportService
 
-        PipelineLibInExec -->|Read committed configs| Git
-        Exec -->|Pull & run containers| Docker
-        Exec -->|INSERT/UPDATE<br/>Database operations| DB
+        PipelineLibInExec -->|Read committed configs| LocalGit
+        ExecutionService -->|Pull & run containers| Docker
+        ExecutionService -->|INSERT / UPDATE<br/>Database operations| DB
 
-        Report -->|Read report data| DB
+        ReportService -->|Read report data| DB
     end
 
     style CLI fill:#E1F5FF, color: #666
-    style Gateway fill:#e1f5ff
-    style Exec fill:#ffe1f5, color: #666
-    style Report fill:#e1ffe1
-    style DB fill:#d4f1f4
-    style FS fill:#fff9e1
-    style Git fill:#e1ffe8
+    style LocalGit fill:#e1ffe8, color: #666
+    style LocalFile fill:#fff9e1, color: #666
+    style APIGateway fill:#e1f5ff, color: #666
+    style ExecutionService fill:#ffe1f5, color: #666
+    style ReportService fill:#e1ffe1, color: #666
+    style DB fill:#d4f1f4, color: #666
 ```
 
 **Key Characteristics:**
@@ -134,24 +135,25 @@ graph TB
         subgraph CLI[CLI<br/>cicd command]
             PipelineLibInCLI["pipeline-lib<br/>(Verify / Dryrun)"]
         end
-        LocalGit[Local Files<br/>.pipelines/*.yaml]
+        LocalGit["Local Git Repository<br/>(Committed versions)"]
+        LocalFile["Local Files<br/>(.pipelines/*.yaml)"]
     end
 
-    subgraph GitHost ["Git Hosting GitHub/GitLab"]
-        RemoteGit[Git Repository<br/>Source of truth]
+    subgraph GitHost ["Git Hosting GitHub / GitLab"]
+        RemoteGit[Remote Git Repository<br/>]
     end
 
     subgraph Cloud ["Remote Server / Cloud"]
-        Gateway[API Gateway]
+       APIGateway["API Gateway<br/>(Load balancing / Routing)"]
 
-        subgraph Exec [Execution Service]
+        subgraph ExecutionService [Execution Service]
             subgraph Worker ["Execution Components"]
-                ExecWorker[Pipeline Executor<br/>boundedElastic Thread]
+                ExecWorker["Pipeline Executor<br/>(Execute jobs)"]
             end
-            PipelineLibInExec["pipeline-lib<br/>(Validate / Plan)"]
+            PipelineLibInExec["pipeline-lib<br/>(Verify / Dryrun)"]
         end
 
-        subgraph Report ["Report Service<br/>(Generate reports)"]
+        subgraph ReportService ["Report Service<br/>(Generate reports)"]
         end
 
         subgraph Infrastructure ["Infrastructure"]
@@ -159,27 +161,29 @@ graph TB
             Docker[Docker Engine]
         end
 
-        Gateway -->|Route /run| Exec
-        Gateway -->|Route /report| Report
+        APIGateway -->|Route /run| ExecutionService
+        APIGateway -->|Route /report| ReportService
 
-        Exec -->|INSERT/UPDATE<br/>execution result| DB
-        Exec -->|Execute containers| Docker
+        ExecutionService -->|INSERT / UPDATE<br/>execution result| DB
+        ExecutionService -->|Execute containers| Docker
         PipelineLibInExec -->|Read committed configs| RemoteGit
 
-        Report -->|Read report data| DB
+       ReportService -->|Read report data| DB
     end
 
-    CLI -->|HTTPS run/report| Gateway
-    PipelineLibInCLI -->|verify/dryrun<br/>Read local files| LocalGit
+    CLI -->|HTTPS run/report| APIGateway
+    PipelineLibInCLI -->|Validate branch / commit<br/>for run command| LocalGit
+    PipelineLibInCLI -->|verify / dryrun<br/>Read local files| LocalFile
 
-    style CLI fill:#E1F5FF
-    style LocalGit fill:#e1ffe8
-    style RemoteGit fill:#c8f7c5
-    style Gateway fill:#e1f5ff
-    style Exec fill:#ffe1f5,color:#666
-    style Report fill:#e1ffe1,color:#666
-    style ExecWorker fill:#ffd4e1
-    style DB fill:#d4f1f4
+    style CLI fill:#E1F5FF, color: #666
+    style LocalGit fill:#e1ffe8, color: #666
+    style LocalFile fill:#fff9e1, color: #666
+    style RemoteGit fill:#c8f7c5, color: #666
+    style APIGateway fill:#e1f5ff, color: #666
+    style ExecutionService fill:#ffe1f5,color:#666, color: #666
+    style ReportService fill:#e1ffe1,color:#666, color: #666
+    style ExecWorker fill:#ffd4e1, color: #666
+    style DB fill:#d4f1f4, color: #666
 ```
 
 **Key Characteristics:**
@@ -216,6 +220,7 @@ graph TB
 **Local Operations:**
 
 The CLI performs `verify` and `dryrun` operations locally:
+
 - Reads files directly from the local filesystem
 - Uses the **pipeline-lib shared library** for parsing and validation — no network calls
 - Provides immediate feedback without network calls
@@ -225,12 +230,14 @@ The CLI performs `verify` and `dryrun` operations locally:
 **Git Validation for Run Command:**
 
 Before executing `run`, the CLI validates Git state:
+
 - If `--branch` is specified: Check current branch matches
 - If `--commit` is specified: Check current commit matches
 - If mismatch detected: Exit with error (no automatic switching)
 - Ensures only committed files are used (uncommitted changes ignored)
 
 **Example validation:**
+
 ```bash
 # Current state: branch=main, commit=abc123
 
@@ -250,13 +257,14 @@ cicd run --name default --commit xyz789    # ERROR: commit mismatch
 The system has two different file access patterns:
 
 1. **CLI Local Operations** (`verify`, `dryrun`):
+
    - Direct filesystem access
    - Reads `.pipelines/*.yaml` files as regular files
    - Fast, works offline
    - Used for validation and planning only
    - Calls pipeline-lib directly — no network call
-
 2. **Execution Service** (`run`):
+
    - Git repository access via JGit
    - Reads committed versions: `git show HEAD:.pipelines/default.yaml`
    - Only considers committed files
@@ -285,10 +293,11 @@ This separation ensures developers can validate configurations quickly while gua
 
 **Routing Table:**
 
-| Endpoint | Routes To | Target URL | Purpose |
-|----------|-----------|------------|---------|
+
+| Endpoint                         | Routes To         | Target URL                                       | Purpose                  |
+| -------------------------------- | ----------------- | ------------------------------------------------ | ------------------------ |
 | `POST /api/v1/pipelines/execute` | Execution Service | `http://localhost:8081/api/v1/execution/execute` | Start pipeline execution |
-| `GET /api/v1/pipelines/report` | Report Service | `http://localhost:8082/api/v1/report` | Query execution history |
+| `GET /api/v1/pipelines/report`   | Report Service    | `http://localhost:8082/api/v1/report`            | Query execution history  |
 
 **Configuration (application.yml):**
 
@@ -322,6 +331,7 @@ services:
 #### Critical Architecture Principle
 
 Execution Service **directly accesses the database** via R2DBC to write execution data. This provides:
+
 - **Better performance**: No HTTP overhead for status updates
 - **Non-blocking I/O**: R2DBC keeps the event loop free during all DB operations
 - **Immediate updates**: Real-time status visibility in reports
@@ -338,6 +348,7 @@ Report Service (Read-only)
 ```
 
 **Data Access Pattern:**
+
 - **Execution Service**: INSERT and UPDATE operations (writes)
 - **Report Service**: SELECT operations only (reads)
 - **No conflicts**: Clear ownership of write operations
@@ -469,15 +480,16 @@ No task queue. No background worker. No separate worker thread pool. The HTTP re
 
 #### Thread Model
 
-| Operation | Thread |
-|-----------|--------|
-| HTTP request handling | Netty event-loop (non-blocking) |
-| JGit clone (`prepareWorkspace`) | `boundedElastic` |
-| YAML parsing (`createExecutionPlan`) | `boundedElastic` (inherits from `subscribeOn`) |
-| R2DBC queries (`upsertPipeline`, etc.) | R2DBC connection pool thread |
-| Docker execution loop (`executeWithWorkspace`) | `boundedElastic` |
-| `.block()` calls inside Docker loop | `boundedElastic` (safe) |
-| Workspace cleanup (`doFinally`) | whichever thread signals termination |
+
+| Operation                                      | Thread                                         |
+| ---------------------------------------------- | ---------------------------------------------- |
+| HTTP request handling                          | Netty event-loop (non-blocking)                |
+| JGit clone (`prepareWorkspace`)                | `boundedElastic`                               |
+| YAML parsing (`createExecutionPlan`)           | `boundedElastic` (inherits from `subscribeOn`) |
+| R2DBC queries (`upsertPipeline`, etc.)         | R2DBC connection pool thread                   |
+| Docker execution loop (`executeWithWorkspace`) | `boundedElastic`                               |
+| `.block()` calls inside Docker loop            | `boundedElastic` (safe)                        |
+| Workspace cleanup (`doFinally`)                | whichever thread signals termination           |
 
 ---
 
@@ -486,6 +498,7 @@ No task queue. No background worker. No separate worker thread pool. The HTTP re
 **Endpoint:** `POST /api/v1/execution/execute`
 
 **Request body:** `PipelineExecutionRequest`
+
 ```json
 {
   "pipelineName": "default",
@@ -500,12 +513,13 @@ No task queue. No background worker. No separate worker thread pool. The HTTP re
 
 **Response:** `PipelineExecutionResponse`
 
-| HTTP Status | `status` field | Condition |
-|-------------|---------------|-----------|
-| `201 Created` | `SUCCESS` | All jobs passed |
-| `201 Created` | `FAILED` | One or more jobs failed |
-| `400 Bad Request` | `VALIDATION_FAILED` | Pipeline YAML invalid |
-| `500 Internal Server Error` | `FAILED` | Unexpected runtime error |
+
+| HTTP Status                 | `status` field      | Condition                |
+| --------------------------- | ------------------- | ------------------------ |
+| `201 Created`               | `SUCCESS`           | All jobs passed          |
+| `201 Created`               | `FAILED`            | One or more jobs failed  |
+| `400 Bad Request`           | `VALIDATION_FAILED` | Pipeline YAML invalid    |
+| `500 Internal Server Error` | `FAILED`            | Unexpected runtime error |
 
 > Both `SUCCESS` and `FAILED` outcomes return `201` because a `pipeline_runs` record was created in either case.
 
@@ -557,6 +571,7 @@ Report Service has **read-only access** to the database. It only performs SELECT
 ```
 
 **Data Access Pattern:**
+
 - **Report Service**: SELECT operations only
 - **Execution Service**: INSERT and UPDATE operations
 - **Clear separation**: Report Service never modifies data
@@ -596,13 +611,14 @@ Report Service
 
 **API Endpoints:**
 
-| Method | Endpoint | Response DTO | Purpose |
-|--------|----------|--------------|---------|
-| GET | `/api/v1/report/pipelines/{pipeline}` | `PipelineReportResponse` | All runs for a pipeline |
-| GET | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}` | `RunDetailResponse` | Run details with stages |
-| GET | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}` | `StageDetailResponse` | Stage details with jobs |
-| GET | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}` | `JobDetailResponse` | Job details |
-| GET | `/api/v1/report/health` | `String` | Health check |
+
+| Method | Endpoint                                                                     | Response DTO             | Purpose                 |
+| ------ | ---------------------------------------------------------------------------- | ------------------------ | ----------------------- |
+| GET    | `/api/v1/report/pipelines/{pipeline}`                                        | `PipelineReportResponse` | All runs for a pipeline |
+| GET    | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}`                           | `RunDetailResponse`      | Run details with stages |
+| GET    | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}`            | `StageDetailResponse`    | Stage details with jobs |
+| GET    | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}` | `JobDetailResponse`      | Job details             |
+| GET    | `/api/v1/report/health`                                                      | `String`                 | Health check            |
 
 All endpoints return JSON. The CLI is responsible for formatting responses as YAML for display. HTTP 404 is returned with a descriptive message when any resource in the hierarchy is not found.
 
@@ -645,6 +661,7 @@ JobDetailResponse
 The Report Service uses Spring WebFlux for fully reactive, non-blocking request handling. R2DBC provides a matching non-blocking database driver, ensuring no thread-blocking occurs anywhere in the request path — from HTTP handler to database query.
 
 **Why Read-Only Access:**
+
 - **Data integrity**: Cannot accidentally corrupt execution data
 - **Performance**: Can use read replicas without affecting writes
 - **Simplicity**: No transaction management needed
@@ -652,6 +669,7 @@ The Report Service uses Spring WebFlux for fully reactive, non-blocking request 
 - **Caching**: Can aggressively cache without invalidation concerns
 
 **Scaling Characteristics:**
+
 - Stateless (read-only queries)
 - Fully non-blocking (WebFlux + R2DBC)
 - Read-heavy workload — can use database read replicas
@@ -719,15 +737,17 @@ erDiagram
 
 The `status` column is stored as `VARCHAR(50)` across all three run tables. Validation is enforced at the application layer.
 
-| Value | Used By | Meaning |
-|-------|---------|---------|
-| `PENDING` | stage_runs, job_runs | Row pre-created; execution not started yet |
-| `RUNNING` | pipeline_runs, stage_runs, job_runs | Currently executing |
-| `SUCCESS` | pipeline_runs, stage_runs, job_runs | Completed successfully |
-| `FAILED` | pipeline_runs, stage_runs, job_runs | Failed or skipped due to prior failure |
-| `VALIDATION_FAILED` | API response only | Invalid YAML — never written to DB |
+
+| Value               | Used By                             | Meaning                                    |
+| ------------------- | ----------------------------------- | ------------------------------------------ |
+| `PENDING`           | stage_runs, job_runs                | Row pre-created; execution not started yet |
+| `RUNNING`           | pipeline_runs, stage_runs, job_runs | Currently executing                        |
+| `SUCCESS`           | pipeline_runs, stage_runs, job_runs | Completed successfully                     |
+| `FAILED`            | pipeline_runs, stage_runs, job_runs | Failed or skipped due to prior failure     |
+| `VALIDATION_FAILED` | API response only                   | Invalid YAML — never written to DB        |
 
 **Notes:**
+
 - `pipeline_runs` rows are inserted directly as `RUNNING` (never `PENDING`)
 - `stage_runs` and `job_runs` are pre-created as `PENDING` before execution begins, so the full plan is immediately visible in reports
 - Skipped jobs transition directly `PENDING → FAILED`, bypassing `RUNNING`
@@ -881,15 +901,17 @@ CREATE TRIGGER set_updated_at_job_runs
 
 ### File Access Patterns Summary
 
-| Operation | Component | Access Method | Files Used | Purpose |
-|-----------|-----------|---------------|------------|---------|
-| `verify` | CLI | Direct filesystem + pipeline-lib (local) | Local `.pipelines/*.yaml` | Fast validation, works offline, no network call |
-| `dryrun` | CLI | Direct filesystem + pipeline-lib (local) | Local `.pipelines/*.yaml` | Show execution plan, no execution, no network call |
-| `run` (validation) | CLI | Git commands | Check branch/commit only | Ensure correct Git state |
-| `run` (execution) | Execution Service via API Gateway | JGit API | `git show HEAD:path` | Execute committed versions only |
-| `report` | CLI via API Gateway | HTTP → Report Service | DB records | Query execution history |
+
+| Operation          | Component                         | Access Method                            | Files Used               | Purpose                                            |
+| ------------------ | --------------------------------- | ---------------------------------------- | ------------------------ | -------------------------------------------------- |
+| `verify`           | CLI                               | Direct filesystem + pipeline-lib (local) | Local`.pipelines/*.yaml` | Fast validation, works offline, no network call    |
+| `dryrun`           | CLI                               | Direct filesystem + pipeline-lib (local) | Local`.pipelines/*.yaml` | Show execution plan, no execution, no network call |
+| `run` (validation) | CLI                               | Git commands                             | Check branch/commit only | Ensure correct Git state                           |
+| `run` (execution)  | Execution Service via API Gateway | JGit API                                 | `git show HEAD:path`     | Execute committed versions only                    |
+| `report`           | CLI via API Gateway               | HTTP → Report Service                   | DB records               | Query execution history                            |
 
 **Key Principles:**
+
 1. **CLI validation operations** (`verify`, `dryrun`) call pipeline-lib directly — no network calls
 2. **CLI run/report** go through the API Gateway
 3. **Execution Service** always reads committed versions via Git
@@ -929,6 +951,7 @@ sequenceDiagram
 ```
 
 **Key Points:**
+
 - Completely local operation — calls pipeline-lib directly, no network calls
 - Fast and works offline
 - Direct filesystem access
@@ -963,6 +986,7 @@ sequenceDiagram
 ```
 
 **Key Points:**
+
 - Completely local operation — calls pipeline-lib directly, no network calls
 - Shows execution order
 - No actual execution
@@ -1020,6 +1044,7 @@ sequenceDiagram
 ```
 
 **Key Points:**
+
 - **Remote operation**: Goes through API Gateway
 - **Synchronous**: API holds the connection open; returns the full result when the pipeline completes
 - **No task queue**: The `boundedElastic` thread drives the entire execution from clone to DB finalisation
@@ -1056,6 +1081,7 @@ sequenceDiagram
 ```
 
 **Key Points:**
+
 - **Remote operation**: Goes through API Gateway to Report Service
 - Shows real-time status (PENDING/RUNNING/SUCCESS/FAILED) — useful during long-running pipelines
 - Shows timing information
@@ -1078,16 +1104,19 @@ pipeline-lib (External Shared Library JAR)
 ```
 
 **Library Characteristics:**
+
 - **Independent**: No dependencies on Spring, databases, or other services
 - **Reusable**: Can be imported as a JAR dependency by any component
 - **Portable**: Works in any Java application (CLI, web service, etc.)
 - **Testable**: Can be tested in complete isolation
 
 **Usage:**
+
 - **CLI**: Calls pipeline-lib directly for `verify` and `dryrun` commands (local, no network)
 - **Execution Service**: Uses `PipelineServiceFactory.create()` at construction time for runtime validation before execution
 
 **Packaging:**
+
 - Built as a separate Gradle subproject (`pipeline-lib`)
 - Compiled into a standalone JAR (no Spring Boot, no external dependencies)
 - Versioned independently
@@ -1107,19 +1136,21 @@ pipeline-lib (External Shared Library JAR)
 
 ### Exit Codes
 
-| Code | Meaning |
-|------|---------|
-| 0 | Success |
-| 1 | Configuration validation error |
-| 2 | Runtime execution error |
-| 3 | Git repository error |
-| 4 | Docker error |
-| 5 | Database error |
-| 10 | Invalid CLI arguments |
+
+| Code | Meaning                        |
+| ---- | ------------------------------ |
+| 0    | Success                        |
+| 1    | Configuration validation error |
+| 2    | Runtime execution error        |
+| 3    | Git repository error           |
+| 4    | Docker error                   |
+| 5    | Database error                 |
+| 10   | Invalid CLI arguments          |
 
 ### Error Reporting
 
 Validation errors include:
+
 - Filename
 - Line number
 - Column number
@@ -1149,11 +1180,13 @@ java -jar cli/build/libs/cicd.jar report --pipeline default --run 1
 ```
 
 **Service URLs (Phase 1):**
+
 - API Gateway: `http://localhost:8080`
 - Execution Service: `http://localhost:8081`
 - Report Service: `http://localhost:8082`
 
 **docker-compose.yml:**
+
 ```yaml
 services:
   postgres:
@@ -1217,12 +1250,14 @@ services:
 ### Phase 2: Remote Deployment
 
 Services deployed to cloud infrastructure:
+
 - API Gateway: Load balanced, HTTPS
 - Execution Service: Multiple instances behind a load balancer; each instance handles independent pipeline runs on its own `boundedElastic` thread pool
 - Report Service: Auto-scaling group; can use read replicas for queries
 - PostgreSQL: Managed database (AWS RDS, GCP Cloud SQL)
 
 **Scaling Example:**
+
 ```
 Load Balancer (API Gateway :443)
     ↓
@@ -1234,6 +1269,7 @@ Execution Service Instance 3 :8081  ─┘
 ```
 
 Each Execution Service instance:
+
 - Handles incoming pipeline execution requests independently
 - Writes directly to PostgreSQL via R2DBC
 - Runs Docker jobs on its own `boundedElastic` thread pool
@@ -1262,6 +1298,7 @@ Data Access Pattern:
 ```
 
 **Advantages:**
+
 - **Better performance**: No HTTP overhead for database operations
 - **Simpler code**: Direct R2DBC repositories instead of HTTP clients
 - **ACID guarantees**: Database transactions ensure consistency
@@ -1269,6 +1306,7 @@ Data Access Pattern:
 - **Better debugging**: Database logs show all operations
 
 **Trade-offs:**
+
 - **Coupled schema**: Both services must agree on database structure
 - **Coordinated deployment**: Schema changes need careful migration
 - **Shared connection pool**: Services compete for database connections
@@ -1290,6 +1328,7 @@ Execution Service (Single Spring Boot WebFlux Application)
 ```
 
 **Advantages:**
+
 - **Simple response model**: Caller gets the complete result in one response
 - **No polling required**: CLI receives success/failure immediately
 - **Easier debugging**: One request = one execution = one log trace
@@ -1297,6 +1336,7 @@ Execution Service (Single Spring Boot WebFlux Application)
 - **Natural back-pressure**: `boundedElastic` thread limit bounds concurrent pipelines
 
 **Trade-offs:**
+
 - **Long HTTP connections**: Pipeline runs can take minutes; connections must stay open
 - **No retry on crash**: If the service restarts mid-run, the run is lost (acceptable for Phase 1/2 scale)
 
@@ -1305,6 +1345,7 @@ Execution Service (Single Spring Boot WebFlux Application)
 ### Summary of Design Choices
 
 **What We Keep:**
+
 - Microservices architecture (Execution + Report + API Gateway)
 - REST API communication
 - Synchronous execution with `boundedElastic` offloading for blocking I/O
@@ -1316,6 +1357,7 @@ Execution Service (Single Spring Boot WebFlux Application)
 - pipeline-lib as a shared library (DRY, offline-capable CLI validation)
 
 **What We Avoid:**
+
 - Task queue (Redis / RabbitMQ) — adds infrastructure complexity without benefit at this scale
 - Separate worker service — code duplication, deployment complexity
 - HTTP calls for database writes — unnecessary overhead
@@ -1324,16 +1366,17 @@ Execution Service (Single Spring Boot WebFlux Application)
 **Critical Architecture Rules:**
 
 1. **Database Access**:
+
    - Execution Service: Write access (INSERT/UPDATE) via R2DBC
    - Report Service: Read-only access (SELECT) via R2DBC
    - Both services share the same PostgreSQL instance
-
 2. **Thread Safety**:
+
    - Blocking operations (JGit, Docker) always run on `boundedElastic`
    - `.block()` is only called from `boundedElastic` threads — never from the event loop
    - `ExecutionService` is stateless; concurrent calls are safe
-
 3. **Service Communication**:
+
    - CLI → verify/dryrun: Direct pipeline-lib call (no network)
    - CLI → run/report: HTTP REST via API Gateway
    - All DB access: Direct R2DBC (no inter-service HTTP for data)
