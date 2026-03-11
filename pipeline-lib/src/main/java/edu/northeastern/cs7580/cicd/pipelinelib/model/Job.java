@@ -46,6 +46,7 @@ import lombok.Data;
  *   - image: alpine:latest
  *   - script: echo "Hello"
  *   - needs: [other-job]
+ *   - allow-failures: true
  * </pre></blockquote>
  *
  * <p>Unless otherwise noted, passing a {@code null} value to required
@@ -120,6 +121,28 @@ public class Job {
    * @see #image
    */
   private Object script;
+
+  /**
+   * Whether this job is allowed to fail without failing the entire pipeline.
+   *
+   * <p>When set to {@code true}, a non-zero exit code from this job will be reported
+   * but will not cause the overall pipeline to be marked as failed. This is useful
+   * for optional or experimental jobs whose failures should not block downstream
+   * stages.
+   *
+   * <p>Corresponds to the {@code allow-failures} key in YAML configuration:
+   * <blockquote><pre>
+   *     allow-failures: true   # job failure is tolerated
+   *     allow-failures: false  # default; job failure fails the pipeline
+   * </pre></blockquote>
+   *
+   * <p>When the key is absent the value defaults to {@code false}, preserving
+   * backward-compatibility with existing pipeline definitions.
+   *
+   * @see Pipeline
+   */
+  @Builder.Default
+  private boolean allowFailures = false;
 
   /**
    * List of job names that must complete successfully before this job can start.

@@ -464,6 +464,7 @@ public class PipelineValidationService {
             .image((String) jobData.get("image"))
             .script(jobData.get("script"))
             .needs((List<String>) jobData.get("needs"))
+            .allowFailures(Boolean.TRUE.equals(jobData.get("allow-failures")))
             .build();
 
         jobs.put(key, job);
