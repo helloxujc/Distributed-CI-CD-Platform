@@ -90,7 +90,8 @@ class PipelineServiceIntegrationTest {
 
   @Test
   void shouldRejectAllowFailuresWithNonBooleanValue() {
-    Path file = getResourcePath("test-fixtures/invalid-yamls/invalid-allow-failures-wrong-type.yaml");
+    Path file = getResourcePath(
+        "test-fixtures/invalid-yamls/invalid-allow-failures-wrong-type.yaml");
 
     assertThatThrownBy(() -> service.validatePipeline(file))
         .isInstanceOf(ValidationException.class)
