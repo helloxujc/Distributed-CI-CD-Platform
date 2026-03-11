@@ -1,0 +1,12 @@
+pipeline:
+  name: valid-allow-failures-false
+  description: Pipeline with allow-failures explicitly set to false
+
+stages:
+  - build
+
+build-job:
+  - stage: build
+  - image: alpine:latest
+  - script: echo "building"
+  - allow-failures: false
