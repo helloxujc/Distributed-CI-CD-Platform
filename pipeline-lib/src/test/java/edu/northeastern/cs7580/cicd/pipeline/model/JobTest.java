@@ -549,4 +549,42 @@ class JobTest {
 
     assertThat(job1).isNotEqualTo(job2);
   }
+
+  @Test
+  void shouldDefaultAllowFailuresToFalseWhenKeyAbsent() {
+    Job job = Job.builder()
+        .name("test-job")
+        .stage("build")
+        .image("alpine:latest")
+        .script("echo test")
+        .build();
+
+    assertThat(job.isAllowFailures()).isFalse();
+  }
+
+  @Test
+  void shouldSetAllowFailuresToTrueWhenExplicitlySet() {
+    Job job = Job.builder()
+        .name("test-job")
+        .stage("build")
+        .image("alpine:latest")
+        .script("echo test")
+        .allowFailures(true)
+        .build();
+
+    assertThat(job.isAllowFailures()).isTrue();
+  }
+
+  @Test
+  void shouldSetAllowFailuresToFalseWhenExplicitlySetFalse() {
+    Job job = Job.builder()
+        .name("test-job")
+        .stage("build")
+        .image("alpine:latest")
+        .script("echo test")
+        .allowFailures(false)
+        .build();
+
+    assertThat(job.isAllowFailures()).isFalse();
+  }
 }
