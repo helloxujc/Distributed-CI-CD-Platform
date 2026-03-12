@@ -38,7 +38,7 @@ The library is published on Maven Central. No additional repository configuratio
 ### Gradle
 ```gradle
 dependencies {
-    implementation 'io.github.northeastern-cs7580-team-c:pipeline-lib:1.0.0'
+    implementation 'io.github.northeastern-cs7580-team-c:pipeline-lib:1.1.0'
 }
 ```
 
@@ -47,7 +47,7 @@ dependencies {
 <dependency>
     <groupId>io.github.northeastern-cs7580-team-c</groupId>
     <artifactId>pipeline-lib</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
 </dependency>
 ```
 
@@ -159,8 +159,9 @@ public class Job {
     String getName();
     String getStage();
     String getImage();
-    Object getScript();  // String or List<String>
+    Object getScript();       // String or List<String>
     List<String> getNeeds();
+    boolean isAllowFailures(); // defaults to false
 }
 ```
 
@@ -327,6 +328,13 @@ unit-tests:
       - mvn jacoco:report
   - needs: [compile]
 
+flaky-analysis:
+  - stage: test
+  - image: maven:3.8-jdk21
+  - script: mvn verify -Pflakycheck
+  - needs: [compile]
+  - allow-failures: true   # pipeline continues even if this job fails
+
 deploy-app:
   - stage: deploy
   - image: kubectl:latest
@@ -449,10 +457,17 @@ export ORG_GRADLE_PROJECT_mavenCentralPassword=<sonatype-token-password>
 6. **Dependencies:** Referenced jobs must exist and be in same stage
 7. **Circular Dependencies:** Not allowed (detected via topological sort)
 8. **Pipeline Names:** Must be unique within a directory
+9. **allow-failures:** Optional boolean field on jobs. Must be `true` or `false`; any other type is a validation error. Defaults to `false` when omitted.
 
 ## Version History
 
-### 1.0.0 (Current)
+### 1.1.0 (Current)
+- Add `allow-failures` optional boolean field to `Job`
+- YAML key `allow-failures: true/false` maps to `Job.isAllowFailures()`
+- Defaults to `false` when the key is absent — fully backward compatible
+- Validation rejects non-boolean values with a precise error message
+
+### 1.0.0
 - Initial release
 - Comprehensive validation with position-aware error reporting
 - Execution plan generation with dependency map

@@ -345,6 +345,7 @@ public class YamlValidator {
           errorCollector, true);
       validateJobScriptField(jobName, parser, errorCollector);
       validateJobNeedsField(jobName, parser, errorCollector);
+      validateJobField(jobName, "allow-failures", "boolean", parser, errorCollector, false);
     }
   }
 
