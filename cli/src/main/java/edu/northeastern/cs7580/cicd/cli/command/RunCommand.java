@@ -170,7 +170,7 @@ public final class RunCommand implements Callable<Integer> {
     String repositoryUrl;
     String resolvedCommit;
     try {
-      repositoryUrl = repoRoot.toAbsolutePath().toString();
+      repositoryUrl = resolveRemoteUrl(repoRoot);
       resolvedCommit = resolveCommitHash(repoRoot, commit);
     } catch (IOException e) {
       System.err.println("Failed to read Git metadata: " + e.getMessage());
@@ -320,6 +320,20 @@ public final class RunCommand implements Callable<Integer> {
    * @return full commit SHA
    * @throws IOException if the repository cannot be opened or HEAD is unresolvable
    */
+  private String resolveRemoteUrl(Path repoRoot) throws IOException {
+    File gitDir = repoRoot.resolve(".git").toFile();
+    try (Repository repository = new FileRepositoryBuilder()
+        .setGitDir(gitDir)
+        .readEnvironment()
+        .build()) {
+      String url = repository.getConfig().getString("remote", "origin", "url");
+      if (url != null && !url.isBlank()) {
+        return url;
+      }
+    }
+    return repoRoot.toAbsolutePath().toString();
+  }
+
   private String resolveCommitHash(Path repoRoot, String requestedCommit) throws IOException {
     if (!"latest".equals(requestedCommit)) {
       return requestedCommit;

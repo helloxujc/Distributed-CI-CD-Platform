@@ -107,6 +107,34 @@ class RunCommandHttpTest {
   }
 
   @Test
+  void run_success_sendsRemoteUrlAsRepositoryUrl() throws Exception {
+    FakeExecutionClient fakeClient = new FakeExecutionClient();
+    fakeClient.nextResponse = createResponse("exec-8", "SUCCESS", "ok");
+
+    RunCommand cmd = createCommand(fakeClient);
+    new CommandLine(cmd).execute("--name", "default");
+
+    assertEquals("https://github.com/test/repo.git", fakeClient.lastRequest.getRepositoryUrl());
+  }
+
+  @Test
+  void run_noRemoteOrigin_fallsBackToFilePath() throws Exception {
+    // Remove the origin remote so the fallback path is exercised.
+    Git git = Git.open(tempDir.toFile());
+    git.getRepository().getConfig().unsetSection("remote", "origin");
+    git.getRepository().getConfig().save();
+    git.close();
+
+    FakeExecutionClient fakeClient = new FakeExecutionClient();
+    fakeClient.nextResponse = createResponse("exec-9", "SUCCESS", "ok");
+
+    RunCommand cmd = createCommand(fakeClient);
+    new CommandLine(cmd).execute("--name", "default");
+
+    assertEquals(tempDir.toAbsolutePath().toString(), fakeClient.lastRequest.getRepositoryUrl());
+  }
+
+  @Test
   void run_failedStatus_returnsRuntimeExecutionError() throws Exception {
     FakeExecutionClient fakeClient = new FakeExecutionClient();
     fakeClient.nextResponse = createResponse("exec-1", "FAILED", "Pipeline failed");
