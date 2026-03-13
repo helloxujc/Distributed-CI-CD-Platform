@@ -294,6 +294,73 @@ class DefaultDryrunFormatterTest {
   }
 
   @Test
+  void formatPrintsAllowFailuresWhenTrue() {
+    Pipeline pipeline = Pipeline.builder().build();
+
+    Job flaky = Job.builder()
+        .name("flaky-check")
+        .image("alpine:latest")
+        .script(List.of("echo flaky"))
+        .allowFailures(true)
+        .build();
+
+    StageExecution stage = StageExecution.builder()
+        .stageName("test")
+        .jobs(List.of(flaky))
+        .build();
+
+    ExecutionPlan plan = ExecutionPlan.builder()
+        .stages(List.of(stage))
+        .build();
+
+    DryrunFormatter formatter = new DefaultDryrunFormatter();
+    String actual = formatter.format(pipeline, plan);
+
+    String expected = ""
+        + "test:\n"
+        + "    flaky-check:\n"
+        + "        image: alpine:latest\n"
+        + "        script:\n"
+        + "            - echo flaky\n"
+        + "        allow-failures: true\n";
+
+    assertEquals(expected, actual);
+  }
+
+  @Test
+  void formatOmitsAllowFailuresWhenFalse() {
+    Pipeline pipeline = Pipeline.builder().build();
+
+    Job job = Job.builder()
+        .name("compile")
+        .image("alpine:latest")
+        .script(List.of("echo build"))
+        .allowFailures(false)
+        .build();
+
+    StageExecution stage = StageExecution.builder()
+        .stageName("build")
+        .jobs(List.of(job))
+        .build();
+
+    ExecutionPlan plan = ExecutionPlan.builder()
+        .stages(List.of(stage))
+        .build();
+
+    DryrunFormatter formatter = new DefaultDryrunFormatter();
+    String actual = formatter.format(pipeline, plan);
+
+    String expected = ""
+        + "build:\n"
+        + "    compile:\n"
+        + "        image: alpine:latest\n"
+        + "        script:\n"
+        + "            - echo build\n";
+
+    assertEquals(expected, actual);
+  }
+
+  @Test
   void formatSkipsJobWithBlankName() {
     Pipeline pipeline = Pipeline.builder().build();
 

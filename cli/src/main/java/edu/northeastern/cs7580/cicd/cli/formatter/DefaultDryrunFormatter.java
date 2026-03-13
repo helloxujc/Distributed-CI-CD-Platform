@@ -105,6 +105,7 @@ public class DefaultDryrunFormatter implements DryrunFormatter {
         appendImage(out, job);
         appendScript(out, job);
         appendNeeds(out, job);
+        appendAllowFailures(out, job);
       }
     }
 
@@ -143,6 +144,21 @@ public class DefaultDryrunFormatter implements DryrunFormatter {
         continue;
       }
       out.append(INDENT_LIST_ITEM).append("- ").append(command).append("\n");
+    }
+  }
+
+  /**
+   * Appends the {@code allow-failures} property if set to {@code true}.
+   *
+   * <p>Only emitted when the flag is explicitly {@code true}; the default
+   * value ({@code false}) is suppressed to keep the output concise.
+   *
+   * @param out output builder
+   * @param job job to render
+   */
+  private static void appendAllowFailures(StringBuilder out, Job job) {
+    if (job.isAllowFailures()) {
+      out.append(INDENT_PROP).append("allow-failures: true\n");
     }
   }
 
