@@ -1,0 +1,24 @@
+pipeline:
+  name: usecase3
+
+stages:
+  - build
+
+jobs:
+  A:
+    stage: build
+    image: alpine:3.20
+    script:
+      - echo "A"
+      - exit 1
+    allow-failures: true
+
+  B:
+    stage: build
+    image: alpine:3.20
+    needs:
+      - A
+    script:
+      - echo "B"
+      - exit 1
+    allow-failures: true
