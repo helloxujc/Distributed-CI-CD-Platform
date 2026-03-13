@@ -86,6 +86,7 @@ class ReportControllerTest {
                 .jobs(List.of(JobSummary.builder()
                     .name("compile")
                     .status("success")
+                    .allowFailures(false)
                     .start("2025-08-29T16:18:05-07:00")
                     .end("2025-08-29T16:19:32-07:00")
                     .build()))
@@ -108,6 +109,7 @@ class ReportControllerTest {
                 .job(JobSummary.builder()
                     .name("compile")
                     .status("success")
+                    .allowFailures(false)
                     .start("2025-08-29T16:18:05-07:00")
                     .end("2025-08-29T16:19:32-07:00")
                     .build())
@@ -220,6 +222,43 @@ class ReportControllerTest {
         reportController.getJobReport("default", 1, "build", "xyz"))
         .expectError(ResourceNotFoundException.class)
         .verify();
+  }
+
+  @Test
+  void getStageReport_jobResponseIncludesAllowFailuresField() {
+    StageDetailResponse responseWithAllowFailures = StageDetailResponse.builder()
+        .pipeline(StageDetailResponse.PipelineStageData.builder()
+            .name("default")
+            .runNo(1)
+            .status("success")
+            .start("2025-08-29T16:17:52-07:00")
+            .end("2025-08-29T16:24:32-07:00")
+            .stage(StageDetailResponse.StageWithJobs.builder()
+                .name("build")
+                .status("success")
+                .start("2025-08-29T16:18:05-07:00")
+                .end("2025-08-29T16:19:32-07:00")
+                .jobs(List.of(JobSummary.builder()
+                    .name("flaky-check")
+                    .status("failed")
+                    .allowFailures(true)
+                    .start("2025-08-29T16:18:05-07:00")
+                    .end("2025-08-29T16:19:32-07:00")
+                    .build()))
+                .build())
+            .build())
+        .build();
+
+    when(reportService.getStageReport("default", 1, "build"))
+        .thenReturn(Mono.just(responseWithAllowFailures));
+
+    StepVerifier.create(
+        reportController.getStageReport("default", 1, "build"))
+        .expectNextMatches(entity ->
+            entity.getStatusCode() == HttpStatus.OK
+                && entity.getBody().getPipeline().getStage()
+                    .getJobs().get(0).isAllowFailures())
+        .verifyComplete();
   }
 
   @Test

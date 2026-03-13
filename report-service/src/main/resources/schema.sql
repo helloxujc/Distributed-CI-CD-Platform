@@ -40,12 +40,13 @@ CREATE TABLE IF NOT EXISTS stage_runs (
 );
 
 CREATE TABLE IF NOT EXISTS job_runs (
-    id            BIGINT AUTO_INCREMENT PRIMARY KEY,
-    stage_run_id  BIGINT       NOT NULL REFERENCES stage_runs(id),
-    job_name      VARCHAR(255) NOT NULL,
-    status        VARCHAR(50)  NOT NULL,
-    start_time    TIMESTAMP,
-    end_time      TIMESTAMP,
-    created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id             BIGINT AUTO_INCREMENT PRIMARY KEY,
+    stage_run_id   BIGINT       NOT NULL REFERENCES stage_runs(id),
+    job_name       VARCHAR(255) NOT NULL,
+    status         VARCHAR(50)  NOT NULL,
+    allow_failures BOOLEAN      NOT NULL DEFAULT FALSE,
+    start_time     TIMESTAMP,
+    end_time       TIMESTAMP,
+    created_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
