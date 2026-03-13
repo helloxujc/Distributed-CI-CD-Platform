@@ -83,6 +83,8 @@ class ExecutionServiceTest {
           assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.COMPLETED);
         })
         .verifyComplete();
+
+    verify(persistenceService).updateStageRun(eq(20L), eq(ExecutionStatus.SUCCESS));
   }
 
   @Test
@@ -91,6 +93,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("test");
     when(job.getNeeds()).thenReturn(null);
+    when(job.isAllowFailures()).thenReturn(false);
     JobResult failed = jobResult(JobStatus.FAILED);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(failed);
 
@@ -101,6 +104,8 @@ class ExecutionServiceTest {
           assertThat(result.getRunNumber()).isEqualTo(3);
         })
         .verifyComplete();
+
+    verify(persistenceService).updateStageRun(eq(20L), eq(ExecutionStatus.FAILED));
   }
 
   @Test
@@ -112,6 +117,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job1, job2));
     when(job1.getName()).thenReturn("compile");
     when(job1.getNeeds()).thenReturn(null);
+    when(job1.isAllowFailures()).thenReturn(false);
     when(job2.getName()).thenReturn("test");
     when(job2.getNeeds()).thenReturn(null);
     when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
@@ -127,6 +133,7 @@ class ExecutionServiceTest {
         .verifyComplete();
 
     verify(dockerExecutor, never()).executeJob(eq(job2), any());
+    verify(persistenceService).updateStageRun(eq(20L), eq(ExecutionStatus.FAILED));
   }
 
   @Test
@@ -159,6 +166,7 @@ class ExecutionServiceTest {
 
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
+    when(job.isAllowFailures()).thenReturn(false);
     when(job2.getName()).thenReturn("release");
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
 
@@ -207,6 +215,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
+    when(job.isAllowFailures()).thenReturn(false);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
         .thenThrow(new RuntimeException("Docker daemon unreachable"));
 
@@ -229,6 +238,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job1, job2));
     when(job1.getName()).thenReturn("compile");
     when(job1.getNeeds()).thenReturn(null);
+    when(job1.isAllowFailures()).thenReturn(false);
     when(job2.getName()).thenReturn("test");
     when(job2.getNeeds()).thenReturn(List.of("compile"));
     when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
@@ -250,6 +260,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
+    when(job.isAllowFailures()).thenReturn(false);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.COMPLETED));
 
@@ -264,6 +275,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
+    when(job.isAllowFailures()).thenReturn(false);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
 
     service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
@@ -277,6 +289,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
+    when(job.isAllowFailures()).thenReturn(false);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.COMPLETED));
 
@@ -305,6 +318,127 @@ class ExecutionServiceTest {
         .verifyComplete();
   }
 
+  @Test
+  void executeSequential_optionalJobFails_pipelineSucceeds() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("optional");
+    when(job.getNeeds()).thenReturn(null);
+    when(job.isAllowFailures()).thenReturn(true);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
+
+    StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
+        .assertNext(result -> {
+          assertThat(result.isSuccess()).isTrue();
+          assertThat(result.getFailedJobName()).isNull();
+          assertThat(result.getJobResults().get(0).getStatus()).isEqualTo(JobStatus.FAILED);
+        })
+        .verifyComplete();
+
+    verify(persistenceService).updatePipelineRun(eq(10L), eq(ExecutionStatus.SUCCESS));
+    verify(persistenceService).updateStageRun(eq(20L), eq(ExecutionStatus.SUCCESS));
+  }
+
+  @Test
+  void executeSequential_optionalFailure_doesNotHaltRemainingJobs() {
+    Job job1 = org.mockito.Mockito.mock(Job.class);
+    Job job2 = org.mockito.Mockito.mock(Job.class);
+
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job1, job2));
+    when(job1.getName()).thenReturn("optional");
+    when(job1.getNeeds()).thenReturn(null);
+    when(job1.isAllowFailures()).thenReturn(true);
+    when(job2.getName()).thenReturn("later");
+    when(job2.getNeeds()).thenReturn(null);
+    when(job2.isAllowFailures()).thenReturn(false);
+
+    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
+    when(dockerExecutor.executeJob(eq(job2), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
+
+    StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
+        .assertNext(result -> {
+          assertThat(result.isSuccess()).isTrue();
+          assertThat(result.getJobResults()).hasSize(2);
+          assertThat(result.getJobResults().get(1).getStatus())
+              .isEqualTo(JobStatus.COMPLETED);
+        })
+        .verifyComplete();
+
+    verify(dockerExecutor).executeJob(eq(job2), any());
+    verify(persistenceService).updateStageRun(eq(20L), eq(ExecutionStatus.SUCCESS));
+  }
+
+  @Test
+  void executeSequential_optionalDependencyFails_dependentSkipped() {
+    Job job1 = org.mockito.Mockito.mock(Job.class);
+    Job job2 = org.mockito.Mockito.mock(Job.class);
+
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job1, job2));
+    when(job1.getName()).thenReturn("compile");
+    when(job1.getNeeds()).thenReturn(null);
+    when(job1.isAllowFailures()).thenReturn(true);
+    when(job2.getName()).thenReturn("test");
+    when(job2.getNeeds()).thenReturn(List.of("compile"));
+    when(job2.isAllowFailures()).thenReturn(false);
+
+    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
+
+    StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
+        .assertNext(result -> {
+          assertThat(result.isSuccess()).isTrue();
+          assertThat(result.getFailedJobName()).isNull();
+          assertThat(result.getJobResults()).hasSize(2);
+          assertThat(result.getJobResults().get(1).getStatus())
+              .isEqualTo(JobStatus.SKIPPED);
+        })
+        .verifyComplete();
+
+    verify(dockerExecutor, never()).executeJob(eq(job2), any());
+    verify(persistenceService).updateStageRun(eq(20L), eq(ExecutionStatus.SUCCESS));
+  }
+
+  @Test
+  void executeSequential_optionalThenCriticalFailure_haltsAfterCritical() {
+    Job job1 = org.mockito.Mockito.mock(Job.class);
+    Job job2 = org.mockito.Mockito.mock(Job.class);
+    Job job3 = org.mockito.Mockito.mock(Job.class);
+
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job1, job2, job3));
+    when(job1.getName()).thenReturn("optional");
+    when(job1.getNeeds()).thenReturn(null);
+    when(job1.isAllowFailures()).thenReturn(true);
+    when(job2.getName()).thenReturn("critical");
+    when(job2.getNeeds()).thenReturn(null);
+    when(job2.isAllowFailures()).thenReturn(false);
+    when(job3.getName()).thenReturn("after");
+    when(job3.getNeeds()).thenReturn(null);
+
+    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
+    when(dockerExecutor.executeJob(eq(job2), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
+
+    StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
+        .assertNext(result -> {
+          assertThat(result.isSuccess()).isFalse();
+          assertThat(result.getFailedJobName()).isEqualTo("critical");
+          assertThat(result.getJobResults()).hasSize(3);
+          assertThat(result.getJobResults().get(2).getStatus())
+              .isEqualTo(JobStatus.SKIPPED);
+        })
+        .verifyComplete();
+
+    verify(dockerExecutor, never()).executeJob(eq(job3), any());
+    verify(persistenceService).updateStageRun(eq(20L), eq(ExecutionStatus.FAILED));
+  }
+
   private void setupPersistence() {
     when(persistenceService.upsertPipeline(anyString(), any()))
         .thenReturn(Mono.just(1L));
@@ -315,8 +449,8 @@ class ExecutionServiceTest {
         Map.of("build", Map.of("__stageRunId__", 20L, "compile", 30L, "test", 31L))
     ));
     when(persistenceService.markStageRunning(anyLong())).thenReturn(Mono.empty());
-    when(persistenceService.markJobRunning(anyLong())).thenReturn(Mono.empty());
-    when(persistenceService.updateJobRun(anyLong(), any())).thenReturn(Mono.empty());
+    when(persistenceService.markJobRunning(any())).thenReturn(Mono.empty());
+    when(persistenceService.updateJobRun(any(), any())).thenReturn(Mono.empty());
     when(persistenceService.updateStageRun(anyLong(), any())).thenReturn(Mono.empty());
     when(persistenceService.updatePipelineRun(anyLong(), any())).thenReturn(Mono.empty());
   }

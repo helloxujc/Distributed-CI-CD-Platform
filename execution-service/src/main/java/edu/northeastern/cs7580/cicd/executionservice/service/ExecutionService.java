@@ -213,7 +213,7 @@ public class ExecutionService {
           jobResult = runInDocker(job, workspacePath);
           log.info("Job '{}' finished: {}", job.getName(), jobResult.getStatus());
 
-          if (jobResult.getStatus() == JobStatus.FAILED) {
+          if (jobResult.getStatus() == JobStatus.FAILED && !job.isAllowFailures()) {
             pipelineFailed = true;
             stageFailed = true;
             failedJobName = job.getName();
