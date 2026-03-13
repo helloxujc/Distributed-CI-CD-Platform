@@ -69,6 +69,16 @@ public class JobRunEntity {
   private String jobName;
 
   /**
+   * Whether this job is allowed to fail without failing the stage or pipeline.
+   *
+   * <p>Persisted from the pipeline YAML {@code allow-failures} key. Defaults
+   * to {@code false} when the key is absent.
+   */
+  @Column("allow_failures")
+  @Builder.Default
+  private boolean allowFailures = false;
+
+  /**
    * Current execution status of this job, stored as a plain {@code VARCHAR}.
    *
    * <p>Valid values correspond to {@link ExecutionStatus} enum names:
