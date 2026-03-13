@@ -223,6 +223,57 @@ class DryrunCommandTest {
   }
 
   @Test
+  void executeOutputsAllowFailuresTrueWhenJobHasAllowFailuresSet() throws Exception {
+    Pipeline pipeline = Pipeline.builder()
+        .pipeline(PipelineMetadata.builder().name("test").description("").build())
+        .stages(List.of("test"))
+        .jobs(new HashMap<>())
+        .build();
+
+    Job flakyJob = Job.builder()
+        .name("flaky-check")
+        .stage("test")
+        .image("alpine:latest")
+        .script(List.of("echo flaky"))
+        .allowFailures(true)
+        .build();
+
+    StageExecution stage = StageExecution.builder()
+        .stageName("test")
+        .jobs(List.of(flakyJob))
+        .build();
+
+    ExecutionPlan plan = ExecutionPlan.builder()
+        .stages(List.of(stage))
+        .jobDependencies(Map.of("flaky-check", List.of()))
+        .build();
+
+    PipelineService service = mock(PipelineService.class);
+    when(service.validatePipeline(any(Path.class))).thenReturn(pipeline);
+    when(service.createExecutionPlan(any(Path.class))).thenReturn(plan);
+
+    RepoRootDetector repoRootDetector = mock(RepoRootDetector.class);
+    Path fakeRepoRoot = createTestRepoRoot();
+    when(repoRootDetector.findRepoRoot(any())).thenReturn(fakeRepoRoot);
+
+    PathPolicy pathPolicy = mock(PathPolicy.class);
+    Path inputPath = Path.of(".pipelines/allow-failures.yaml");
+    Path resolvedPath = fakeRepoRoot.resolve(".pipelines/allow-failures.yaml");
+    when(pathPolicy.parseAndRejectAbsolute(anyString())).thenReturn(inputPath);
+    when(pathPolicy.resolveUnderRepoRoot(any(), any())).thenReturn(resolvedPath);
+    doNothing().when(pathPolicy).enforceUnderPipelines(any(), any());
+    doNothing().when(pathPolicy).enforceExistingRegularFile(any());
+
+    DryrunCommand cmd = new DryrunCommand(service, repoRootDetector, pathPolicy, new DefaultDryrunFormatter());
+
+    int code = new CommandLine(cmd).execute(".pipelines/allow-failures.yaml");
+
+    assertEquals(0, code);
+    String output = outBuffer.toString(StandardCharsets.UTF_8);
+    assertTrue(output.contains("allow-failures: true"));
+  }
+
+  @Test
   void getFilePath_returnsParsedArgument() {
     DryrunCommand cmd = new DryrunCommand();
     CommandLine line = new CommandLine(cmd);
