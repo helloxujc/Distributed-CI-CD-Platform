@@ -6,7 +6,7 @@ stages:
 
 jobA:
   - stage: build
-  - image: alpine:latest
+  - image: nothing
   - optional: true
   - script:
       - echo "Job A"
