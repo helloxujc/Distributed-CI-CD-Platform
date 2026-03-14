@@ -42,7 +42,8 @@ import reactor.core.scheduler.Schedulers;
  * </ol>
  *
  * <p><b>Fail-fast Behaviour:</b>
- * If any job fails, all subsequent jobs are marked {@link JobStatus#SKIPPED}.
+ * If any non-optional job fails (i.e., not marked {@code allow-failures}),
+ * all subsequent jobs are marked {@link JobStatus#SKIPPED}.
  * Execution does not abort mid-loop — every job always produces a result entry.
  *
  * <p><b>Fail-open DB Writes:</b>
@@ -170,7 +171,7 @@ public class ExecutionService {
    * <ul>
    *   <li>An earlier job has already failed ({@code pipelineFailed == true}), or</li>
    *   <li>One or more of the job's declared dependencies did not complete
-   *       successfully.</li>
+   *       successfully and are not marked {@code allow-failures}.</li>
    * </ul>
    *
    * @param plan          the execution plan
@@ -289,15 +290,16 @@ public class ExecutionService {
   }
 
   /**
-   * Returns {@code true} if all of the job's declared dependencies completed
-   * successfully.
+   * Returns {@code true} if all of the job's declared dependencies are satisfied.
    *
    * <p>A job with no {@code needs} declaration is always eligible to run. A
    * dependency absent from {@code statusMap} is treated as
-   * {@link JobStatus#SKIPPED}, which causes the dependent job to be skipped.
+   * {@link JobStatus#SKIPPED}, which causes the dependent job to be skipped
+   * unless the dependency is marked {@code allow-failures}.
    *
    * @param job       the job whose eligibility is being checked
    * @param statusMap map of job name → completed status for jobs already run
+   * @param jobsByName map of job name → job definition for the current stage
    * @return {@code true} if the job may execute
    */
   private boolean canRun(Job job, Map<String, JobStatus> statusMap, Map<String, Job> jobsByName) {
