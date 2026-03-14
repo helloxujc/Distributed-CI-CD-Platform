@@ -4,19 +4,15 @@ pipeline:
 stages:
   - build
 
-jobs:
-  A:
-    stage: build
-    image: alpine:3.20
-    script:
-      - echo "A"
-      - exit 1
-    allow-failures: true
+jobA:
+  - stage: build
+  - image: alpine:latest
+  - optional: true
+  - script:
+      - echo "Job A"
 
-  B:
-    stage: build
-    image: alpine:3.20
-    needs:
-      - A
-    script:
-      - echo "B"
+jobB:
+  - stage: build
+  - image: alpine:latest
+  - script: echo "Job B"
+  - needs: [jobA]
