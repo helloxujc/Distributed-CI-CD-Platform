@@ -91,7 +91,11 @@ public class PipelineController {
   public Mono<ResponseEntity<PipelineExecutionResponse>> executePipeline(
       @Valid @RequestBody PipelineExecutionRequest request) {
 
-    log.info("Received pipeline execution request for: {}", request.getPipelineName());
+    boolean tokenPresent = request.getGitMetadata() != null
+        && request.getGitMetadata().getAccessToken() != null
+        && !request.getGitMetadata().getAccessToken().isBlank();
+    log.info("Received pipeline execution request for: {} (tokenPresent={})",
+        request.getPipelineName(), tokenPresent);
 
     return executionServiceClient.executePipeline(request)
         .map(response -> {

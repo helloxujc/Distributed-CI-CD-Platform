@@ -112,7 +112,7 @@ class RunCommandHttpTest {
     fakeClient.nextResponse = createResponse("exec-8", "SUCCESS", "ok");
 
     RunCommand cmd = createCommand(fakeClient);
-    new CommandLine(cmd).execute("--name", "default");
+    new CommandLine(cmd).execute("--remote", "--name", "default");
 
     assertEquals("https://github.com/test/repo.git", fakeClient.lastRequest.getRepositoryUrl());
   }
@@ -129,7 +129,7 @@ class RunCommandHttpTest {
     fakeClient.nextResponse = createResponse("exec-9", "SUCCESS", "ok");
 
     RunCommand cmd = createCommand(fakeClient);
-    new CommandLine(cmd).execute("--name", "default");
+    new CommandLine(cmd).execute("--remote", "--name", "default");
 
     assertEquals(tempDir.toAbsolutePath().toString(), fakeClient.lastRequest.getRepositoryUrl());
   }

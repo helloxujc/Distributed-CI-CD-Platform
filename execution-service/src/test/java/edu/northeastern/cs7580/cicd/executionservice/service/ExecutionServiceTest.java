@@ -373,7 +373,7 @@ class ExecutionServiceTest {
   }
 
   @Test
-  void executeSequential_optionalDependencyFails_dependentSkipped() {
+  void executeSequential_optionalDependencyFails_dependentRuns() {
     Job job1 = org.mockito.Mockito.mock(Job.class);
     Job job2 = org.mockito.Mockito.mock(Job.class);
 
@@ -388,6 +388,8 @@ class ExecutionServiceTest {
 
     when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.FAILED));
+    when(dockerExecutor.executeJob(eq(job2), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
 
     StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
         .assertNext(result -> {
@@ -395,11 +397,11 @@ class ExecutionServiceTest {
           assertThat(result.getFailedJobName()).isNull();
           assertThat(result.getJobResults()).hasSize(2);
           assertThat(result.getJobResults().get(1).getStatus())
-              .isEqualTo(JobStatus.SKIPPED);
+              .isEqualTo(JobStatus.COMPLETED);
         })
         .verifyComplete();
 
-    verify(dockerExecutor, never()).executeJob(eq(job2), any());
+    verify(dockerExecutor).executeJob(eq(job2), any());
     verify(persistenceService).updateStageRun(eq(20L), eq(ExecutionStatus.SUCCESS));
   }
 

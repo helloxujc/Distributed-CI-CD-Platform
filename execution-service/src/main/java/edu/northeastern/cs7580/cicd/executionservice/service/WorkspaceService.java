@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.Objects;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.springframework.stereotype.Service;
 
 /**
@@ -50,11 +51,7 @@ public class WorkspaceService {
       throw new WorkspaceException("Failed to create workspace directory", e);
     }
 
-    try (Git git = Git.cloneRepository()
-        .setURI(gitMetadata.getRepositoryUrl())
-        .setDirectory(workspaceDir.toFile())
-        .setBranch(gitMetadata.getBranch())
-        .call()) {
+    try (Git git = buildCloneCommand(gitMetadata, workspaceDir).call()) {
 
       String commitHash = gitMetadata.getCommitHash();
       if (!isBlank(commitHash)) {
@@ -121,5 +118,46 @@ public class WorkspaceService {
   private boolean isBlank(String value) {
     return value == null || value.isBlank();
   }
-}
 
+  private org.eclipse.jgit.api.CloneCommand buildCloneCommand(
+      GitMetadata gitMetadata, Path workspaceDir) {
+    String repositoryUri = resolveRepositoryUri(gitMetadata.getRepositoryUrl());
+    org.eclipse.jgit.api.CloneCommand command = Git.cloneRepository()
+        .setURI(repositoryUri)
+        .setDirectory(workspaceDir.toFile())
+        .setBranch(gitMetadata.getBranch());
+
+    String token = gitMetadata.getAccessToken();
+    if (!isBlank(token) && isHttpUrl(repositoryUri)) {
+      command.setCredentialsProvider(
+          new UsernamePasswordCredentialsProvider("x-access-token", token));
+    }
+    return command;
+  }
+
+  private boolean isHttpUrl(String url) {
+    return url != null && (url.startsWith("http://") || url.startsWith("https://"));
+  }
+
+  private String resolveRepositoryUri(String repositoryUrl) {
+    if (isBlank(repositoryUrl)) {
+      return repositoryUrl;
+    }
+    if (repositoryUrl.startsWith("http://")
+        || repositoryUrl.startsWith("https://")
+        || repositoryUrl.startsWith("ssh://")
+        || repositoryUrl.startsWith("git@")
+        || repositoryUrl.startsWith("file:")) {
+      return repositoryUrl;
+    }
+    try {
+      Path candidate = Path.of(repositoryUrl);
+      if (Files.isDirectory(candidate)) {
+        return candidate.toUri().toString();
+      }
+    } catch (Exception ignored) {
+      // Fall through to original value.
+    }
+    return repositoryUrl;
+  }
+}

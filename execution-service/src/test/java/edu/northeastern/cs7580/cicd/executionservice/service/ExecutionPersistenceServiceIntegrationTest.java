@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
 import edu.northeastern.cs7580.cicd.executionservice.entity.JobRunEntity;
+import edu.northeastern.cs7580.cicd.executionservice.entity.StageRunEntity;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
@@ -27,10 +28,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class ExecutionPersistenceServiceIntegrationTest {
 
   @Container
-  private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:15-alpine")
-      .withDatabaseName("cicd")
-      .withUsername("postgres")
-      .withPassword("cicd");
+  private static final PostgreSQLContainer<?> POSTGRES =
+      new PostgreSQLContainer<>("postgres:15-alpine")
+          .withDatabaseName("cicd")
+          .withUsername("postgres")
+          .withPassword("cicd");
 
   private static final GitMetadata GIT = GitMetadata.builder()
       .repositoryUrl("https://github.com/org/repo.git")
@@ -43,6 +45,9 @@ class ExecutionPersistenceServiceIntegrationTest {
 
   @Autowired
   private edu.northeastern.cs7580.cicd.executionservice.repository.JobRunRepository jobRunRepo;
+
+  @Autowired
+  private edu.northeastern.cs7580.cicd.executionservice.repository.StageRunRepository stageRunRepo;
 
   @DynamicPropertySource
   static void registerProperties(DynamicPropertyRegistry registry) {
@@ -111,7 +116,14 @@ class ExecutionPersistenceServiceIntegrationTest {
     service.preCreateStagesAndJobs(pipelineRun.getId(), plan)
         .block(Duration.ofSeconds(5));
 
+    List<Long> stageRunIds = stageRunRepo.findAll()
+        .filter(stageRun -> pipelineRun.getId().equals(stageRun.getPipelineRunId()))
+        .map(StageRunEntity::getId)
+        .collectList()
+        .block(Duration.ofSeconds(5));
+
     List<JobRunEntity> jobRuns = jobRunRepo.findAll()
+        .filter(jobRun -> stageRunIds.contains(jobRun.getStageRunId()))
         .collectList()
         .block(Duration.ofSeconds(5));
 
