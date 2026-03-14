@@ -200,11 +200,16 @@ public class ExecutionService {
         persistenceService.markStageRunning(stageRunId).block();
       }
 
+      Map<String, Job> jobsByName = new HashMap<>();
+      for (Job job : stage.getJobs()) {
+        jobsByName.put(job.getName(), job);
+      }
+
       for (Job job : stage.getJobs()) {
         Long jobRunId = stageIds.get(job.getName());
         JobResult jobResult;
 
-        if (pipelineFailed || !canRun(job, jobStatusMap)) {
+        if (pipelineFailed || !canRun(job, jobStatusMap, jobsByName)) {
           jobResult = skippedResult(job.getName());
           log.info("Job '{}' skipped", job.getName());
         } else {
@@ -213,7 +218,7 @@ public class ExecutionService {
           jobResult = runInDocker(job, workspacePath);
           log.info("Job '{}' finished: {}", job.getName(), jobResult.getStatus());
 
-          if (jobResult.getStatus() == JobStatus.FAILED) {
+          if (jobResult.getStatus() == JobStatus.FAILED && !job.isAllowFailures()) {
             pipelineFailed = true;
             stageFailed = true;
             failedJobName = job.getName();
@@ -295,13 +300,20 @@ public class ExecutionService {
    * @param statusMap map of job name → completed status for jobs already run
    * @return {@code true} if the job may execute
    */
-  private boolean canRun(Job job, Map<String, JobStatus> statusMap) {
+  private boolean canRun(Job job, Map<String, JobStatus> statusMap, Map<String, Job> jobsByName) {
     List<String> needs = job.getNeeds();
     if (needs == null || needs.isEmpty()) {
       return true;
     }
     return needs.stream()
-        .allMatch(dep -> statusMap.getOrDefault(dep, JobStatus.SKIPPED) == JobStatus.COMPLETED);
+        .allMatch(dep -> {
+          JobStatus status = statusMap.getOrDefault(dep, JobStatus.SKIPPED);
+          if (status == JobStatus.COMPLETED) {
+            return true;
+          }
+          Job depJob = jobsByName.get(dep);
+          return depJob != null && depJob.isAllowFailures();
+        });
   }
 
   /**

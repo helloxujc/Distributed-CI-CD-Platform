@@ -16,6 +16,7 @@ class JobRunEntityTest {
         .id(1L)
         .stageRunId(10L)
         .jobName("build")
+        .allowFailures(true)
         .status(ExecutionStatus.RUNNING.name())
         .startTime(now)
         .endTime(null)
@@ -26,6 +27,7 @@ class JobRunEntityTest {
     assertThat(entity.getId()).isEqualTo(1L);
     assertThat(entity.getStageRunId()).isEqualTo(10L);
     assertThat(entity.getJobName()).isEqualTo("build");
+    assertThat(entity.isAllowFailures()).isTrue();
     assertThat(entity.getStatus()).isEqualTo(ExecutionStatus.RUNNING.name());
     assertThat(entity.getStartTime()).isEqualTo(now);
     assertThat(entity.getEndTime()).isNull();
@@ -40,6 +42,7 @@ class JobRunEntityTest {
     assertThat(entity.getId()).isNull();
     assertThat(entity.getStageRunId()).isNull();
     assertThat(entity.getJobName()).isNull();
+    assertThat(entity.isAllowFailures()).isFalse();
     assertThat(entity.getStatus()).isNull();
     assertThat(entity.getStartTime()).isNull();
     assertThat(entity.getEndTime()).isNull();
@@ -90,6 +93,7 @@ class JobRunEntityTest {
         .id(1L)
         .stageRunId(10L)
         .jobName("build")
+        .allowFailures(false)
         .status(ExecutionStatus.SUCCESS.name())
         .startTime(now)
         .createdAt(now)
@@ -100,6 +104,7 @@ class JobRunEntityTest {
         .id(1L)
         .stageRunId(10L)
         .jobName("build")
+        .allowFailures(false)
         .status(ExecutionStatus.SUCCESS.name())
         .startTime(now)
         .createdAt(now)
@@ -116,11 +121,13 @@ class JobRunEntityTest {
 
     JobRunEntity entity1 = JobRunEntity.builder()
         .id(1L).stageRunId(10L).jobName("build")
+        .allowFailures(false)
         .status(ExecutionStatus.SUCCESS.name()).startTime(now).createdAt(now).updatedAt(now)
         .build();
 
     JobRunEntity entity2 = JobRunEntity.builder()
         .id(1L).stageRunId(10L).jobName("test")
+        .allowFailures(false)
         .status(ExecutionStatus.SUCCESS.name()).startTime(now).createdAt(now).updatedAt(now)
         .build();
 
@@ -133,6 +140,7 @@ class JobRunEntityTest {
         .id(1L)
         .stageRunId(10L)
         .jobName("deploy")
+        .allowFailures(false)
         .status(ExecutionStatus.FAILED.name())
         .startTime(OffsetDateTime.now())
         .createdAt(OffsetDateTime.now())

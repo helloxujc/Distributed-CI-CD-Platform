@@ -32,7 +32,7 @@ src/main/java/edu/northeastern/cs7580/cicd/cli/
 ├── commands/
 │   ├── VerifyCommand.java              # Pipeline validation
 │   ├── DryrunCommand.java              # Execution preview
-│   ├── RunCommand.java                 # Remote execution
+│   ├── RunCommand.java                 # Local/remote execution
 │   └── ReportCommand.java              # Execution reports
 ├── cores/
 │   ├── RepoRootDetector.java           # Git repository detection
@@ -389,7 +389,7 @@ git add .pipelines/
 git commit -m "Add pipeline configuration"
 ```
 
-**Remote Execution**:
+**Local Execution (Default)**:
 ```bash
 # Execute on current branch
 cicd run --name default
@@ -401,6 +401,12 @@ cicd run --name default --branch feature-x
 # Execute specific commit
 git checkout main
 cicd run --name default --branch main --commit abc123
+```
+
+**Remote Execution**:
+```bash
+# Execute remotely with token (private repos)
+cicd run --remote --token $CICD_GIT_TOKEN --name default
 ```
 
 **Viewing Reports**:

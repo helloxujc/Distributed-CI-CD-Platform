@@ -264,7 +264,8 @@ class DryrunCommandTest {
     doNothing().when(pathPolicy).enforceUnderPipelines(any(), any());
     doNothing().when(pathPolicy).enforceExistingRegularFile(any());
 
-    DryrunCommand cmd = new DryrunCommand(service, repoRootDetector, pathPolicy, new DefaultDryrunFormatter());
+    DryrunCommand cmd =
+        new DryrunCommand(service, repoRootDetector, pathPolicy, new DefaultDryrunFormatter());
 
     int code = new CommandLine(cmd).execute(".pipelines/allow-failures.yaml");
 

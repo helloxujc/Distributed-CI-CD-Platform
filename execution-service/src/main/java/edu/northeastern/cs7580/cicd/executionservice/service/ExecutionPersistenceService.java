@@ -203,7 +203,8 @@ public class ExecutionPersistenceService {
                 .flatMap(stageRunId ->
                     Flux.fromIterable(stage.getJobs())
                         .concatMap(job ->
-                            insertJobRun(stageRunId, job.getName(), ExecutionStatus.PENDING)
+                            insertJobRun(stageRunId, job.getName(), job.isAllowFailures(),
+                                ExecutionStatus.PENDING)
                                 .map(jobRunId -> Map.entry(job.getName(), jobRunId))
                         )
                         .collectMap(Map.Entry::getKey, Map.Entry::getValue)
@@ -349,14 +350,17 @@ public class ExecutionPersistenceService {
    *
    * @param stageRunId surrogate ID of the parent stage run
    * @param jobName    logical name of the job (e.g. {@code "compile"}, {@code "lint"})
+   * @param allowFailures whether this job is allowed to fail without failing the stage
    * @param status     initial status — typically {@link ExecutionStatus#PENDING}
    * @return {@code Mono} emitting the surrogate ID of the newly inserted row
    */
-  private Mono<Long> insertJobRun(Long stageRunId, String jobName, ExecutionStatus status) {
+  private Mono<Long> insertJobRun(Long stageRunId, String jobName, boolean allowFailures,
+                                  ExecutionStatus status) {
     OffsetDateTime now = OffsetDateTime.now();
     JobRunEntity entity = JobRunEntity.builder()
         .stageRunId(stageRunId)
         .jobName(jobName)
+        .allowFailures(allowFailures)
         .status(status.name())
         .startTime(now)
         .createdAt(now)

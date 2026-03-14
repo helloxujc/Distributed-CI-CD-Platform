@@ -125,9 +125,12 @@ public class ExecutionController {
     String executionId = UUID.randomUUID().toString();
     GitMetadata gitMetadata = request.getGitMetadata();
 
-    logger.info("Received execution request (ID: {}): pipeline={}, branch={}, commit={}",
+    boolean tokenPresent = gitMetadata.getAccessToken() != null
+        && !gitMetadata.getAccessToken().isBlank();
+    logger.info(
+        "Received execution request (ID: {}): pipeline={}, branch={}, commit={}, tokenPresent={}",
         executionId, request.getPipelineName(),
-        gitMetadata.getBranch(), gitMetadata.getCommitHash());
+        gitMetadata.getBranch(), gitMetadata.getCommitHash(), tokenPresent);
 
     // WorkspaceService (JGit) is blocking — run on boundedElastic
     return Mono.fromCallable(() -> workspaceService.prepareWorkspace(gitMetadata))

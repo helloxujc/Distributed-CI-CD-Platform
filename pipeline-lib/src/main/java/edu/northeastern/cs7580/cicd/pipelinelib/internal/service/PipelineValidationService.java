@@ -458,13 +458,15 @@ public class PipelineValidationService {
       }
 
       if (!jobData.isEmpty()) {
+        boolean allowFailures = Boolean.TRUE.equals(jobData.get("allow-failures"))
+            || "true".equals(jobData.get("allow-failures"));
         Job job = Job.builder()
             .name(key)
             .stage((String) jobData.get("stage"))
             .image((String) jobData.get("image"))
             .script(jobData.get("script"))
             .needs((List<String>) jobData.get("needs"))
-            .allowFailures("true".equals(jobData.get("allow-failures")))
+            .allowFailures(allowFailures)
             .build();
 
         jobs.put(key, job);

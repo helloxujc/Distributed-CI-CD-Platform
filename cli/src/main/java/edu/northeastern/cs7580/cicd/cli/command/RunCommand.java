@@ -97,6 +97,20 @@ public final class RunCommand implements Callable<Integer> {
   )
   private String commit;
 
+  /** Run using remote repository URL instead of local path. */
+  @CommandLine.Option(
+      names = "--remote",
+      description = "Use remote repository URL for execution (default: local path)."
+  )
+  private boolean remote;
+
+  /** Access token for private repositories (optional). */
+  @CommandLine.Option(
+      names = "--token",
+      description = "Access token for private repositories (or env CICD_GIT_TOKEN)."
+  )
+  private String accessToken;
+
   private final PipelineExecutionClient executionClient;
   private final RepoRootDetector repoRootDetector;
   private final GitStateValidator gitStateValidator;
@@ -170,7 +184,7 @@ public final class RunCommand implements Callable<Integer> {
     String repositoryUrl;
     String resolvedCommit;
     try {
-      repositoryUrl = resolveRemoteUrl(repoRoot);
+      repositoryUrl = remote ? resolveRemoteUrl(repoRoot) : repoRoot.toAbsolutePath().toString();
       resolvedCommit = resolveCommitHash(repoRoot, commit);
     } catch (IOException e) {
       System.err.println("Failed to read Git metadata: " + e.getMessage());
@@ -195,6 +209,11 @@ public final class RunCommand implements Callable<Integer> {
     request.setPipelineFilePath(pipelineFilePath);
     request.setRepositoryUrl(repositoryUrl);
     request.setResolvedCommitHash(resolvedCommit);
+    if (remote) {
+      request.setAccessToken(resolveAccessToken());
+    } else if (accessToken != null && !accessToken.isBlank()) {
+      System.err.println("Warning: --token ignored in local mode. Use --remote to clone.");
+    }
 
     try {
       RunResponseDto response = executionClient.executePipeline(request);
@@ -349,5 +368,16 @@ public final class RunCommand implements Callable<Integer> {
       }
       return head.name();
     }
+  }
+
+  private String resolveAccessToken() {
+    if (accessToken != null && !accessToken.isBlank()) {
+      return accessToken;
+    }
+    String env = System.getenv("CICD_GIT_TOKEN");
+    if (env != null && !env.isBlank()) {
+      return env;
+    }
+    return null;
   }
 }

@@ -3,6 +3,7 @@ package edu.northeastern.cs7580.cicd.executionservice.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +26,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.core.publisher.Mono;
@@ -287,6 +289,8 @@ class ExecutionPersistenceServiceTest {
     Job job2 = org.mockito.Mockito.mock(Job.class);
     when(job1.getName()).thenReturn("compile");
     when(job2.getName()).thenReturn("test");
+    when(job1.isAllowFailures()).thenReturn(true);
+    when(job2.isAllowFailures()).thenReturn(false);
 
     StageRunEntity savedStage = StageRunEntity.builder()
         .id(20L)
@@ -332,6 +336,13 @@ class ExecutionPersistenceServiceTest {
           assertThat(stageEntry.get("test")).isEqualTo(31L);
         })
         .verifyComplete();
+
+    ArgumentCaptor<JobRunEntity> jobCaptor = ArgumentCaptor.forClass(JobRunEntity.class);
+    verify(jobRunRepo, times(2)).save(jobCaptor.capture());
+    List<JobRunEntity> savedJobs = jobCaptor.getAllValues();
+    assertThat(savedJobs).hasSize(2);
+    assertThat(savedJobs.get(0).isAllowFailures()).isTrue();
+    assertThat(savedJobs.get(1).isAllowFailures()).isFalse();
   }
 
   @Test
