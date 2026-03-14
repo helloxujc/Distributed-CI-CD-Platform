@@ -223,14 +223,7 @@ public class ReportService {
                                     stage.getStartTime()))
                                 .end(formatTimestamp(
                                     stage.getEndTime()))
-                                .job(JobSummary.builder()
-                                    .name(job.getJobName())
-                                    .status(job.getStatus())
-                                    .start(formatTimestamp(
-                                        job.getStartTime()))
-                                    .end(formatTimestamp(
-                                        job.getEndTime()))
-                                    .build())
+                                .job(toJobSummary(job))
                                 .build())
                             .build())
                         .build()))));
@@ -297,6 +290,7 @@ public class ReportService {
     return JobSummary.builder()
         .name(job.getJobName())
         .status(job.getStatus())
+        .allowFailures(job.isAllowFailures())
         .start(formatTimestamp(job.getStartTime()))
         .end(formatTimestamp(job.getEndTime()))
         .build();

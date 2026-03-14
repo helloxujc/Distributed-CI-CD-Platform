@@ -1,5 +1,6 @@
 package edu.northeastern.cs7580.cicd.reportservice.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -22,6 +23,9 @@ public class JobSummary {
   private String name;
 
   private String status;
+
+  @JsonProperty("allow-failures")
+  private boolean allowFailures;
 
   private String start;
 

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.when;
 
+import edu.northeastern.cs7580.cicd.reportservice.dto.JobSummary;
 import edu.northeastern.cs7580.cicd.reportservice.entity.JobRun;
 import edu.northeastern.cs7580.cicd.reportservice.entity.Pipeline;
 import edu.northeastern.cs7580.cicd.reportservice.entity.PipelineRun;
@@ -316,6 +317,87 @@ class ReportServiceTest {
         .assertNext(response -> {
           assertNull(response.getPipeline().getStart());
           assertNull(response.getPipeline().getEnd());
+        })
+        .verifyComplete();
+  }
+
+  @Test
+  void getStageReport_jobWithAllowFailuresTrue_isReflectedInResponse() {
+    JobRun flakyJob = JobRun.builder()
+        .id(1001L)
+        .stageRunId(100L)
+        .jobName("flaky-check")
+        .status("failed")
+        .allowFailures(true)
+        .startTime(stageRun.getStartTime())
+        .endTime(stageRun.getEndTime())
+        .build();
+
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
+        .thenReturn(Mono.just(pipelineRun));
+    when(stageRunRepository.findByPipelineRunIdAndStageName(10L, "build"))
+        .thenReturn(Mono.just(stageRun));
+    when(jobRunRepository.findByStageRunId(100L))
+        .thenReturn(Flux.just(flakyJob));
+
+    StepVerifier.create(
+        reportService.getStageReport("default", 1, "build"))
+        .assertNext(response -> {
+          JobSummary job = response.getPipeline().getStage().getJobs().get(0);
+          assertEquals("flaky-check", job.getName());
+          assertEquals(true, job.isAllowFailures());
+        })
+        .verifyComplete();
+  }
+
+  @Test
+  void getStageReport_jobWithAllowFailuresFalse_isReflectedInResponse() {
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
+        .thenReturn(Mono.just(pipelineRun));
+    when(stageRunRepository.findByPipelineRunIdAndStageName(10L, "build"))
+        .thenReturn(Mono.just(stageRun));
+    when(jobRunRepository.findByStageRunId(100L))
+        .thenReturn(Flux.just(jobRun)); // jobRun has allowFailures = false by default
+
+    StepVerifier.create(
+        reportService.getStageReport("default", 1, "build"))
+        .assertNext(response -> {
+          JobSummary job = response.getPipeline().getStage().getJobs().get(0);
+          assertEquals(false, job.isAllowFailures());
+        })
+        .verifyComplete();
+  }
+
+  @Test
+  void getJobReport_allowFailuresTrue_isReflectedInResponse() {
+    JobRun flakyJob = JobRun.builder()
+        .id(1001L)
+        .stageRunId(100L)
+        .jobName("flaky-check")
+        .status("failed")
+        .allowFailures(true)
+        .startTime(stageRun.getStartTime())
+        .endTime(stageRun.getEndTime())
+        .build();
+
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
+        .thenReturn(Mono.just(pipelineRun));
+    when(stageRunRepository.findByPipelineRunIdAndStageName(10L, "build"))
+        .thenReturn(Mono.just(stageRun));
+    when(jobRunRepository.findByStageRunIdAndJobName(100L, "flaky-check"))
+        .thenReturn(Mono.just(flakyJob));
+
+    StepVerifier.create(
+        reportService.getJobReport("default", 1, "build", "flaky-check"))
+        .assertNext(response -> {
+          assertEquals(true,
+              response.getPipeline().getStage().getJob().isAllowFailures());
         })
         .verifyComplete();
   }
