@@ -3,16 +3,22 @@ pipeline:
 
 stages:
   - build
+  - test
 
-jobA:
+job-a:
   - stage: build
   - image: nothing
   - allow-failures: true
   - script:
       - echo "Job A"
 
-jobB:
+job-b:
   - stage: build
   - image: alpine:latest
   - script: echo "Job B"
-  - needs: [jobA]
+  - needs: [job-a]
+
+job-c:
+  - stage: test
+  - image: alpine:latest
+  - script: echo "Job C"
