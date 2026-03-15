@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 
 CICD_BIN="./cli/build/install/cicd/cicd"
+PIPELINE_AF="allow-failures-test"
 
 setup() {
   if [ ! -x "$CICD_BIN" ]; then
@@ -74,6 +75,13 @@ setup() {
 }
 
 # --- Help ---
+
+@test "run: pipeline with allow-failures: true job that fails exits 0" {
+  CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+  run "$CICD_BIN" run --name "$PIPELINE_AF" --branch "$CURRENT_BRANCH"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"SUCCESS"* ]]
+}
 
 @test "run: --help exits with 0 and shows usage" {
   run "$CICD_BIN" run --help
