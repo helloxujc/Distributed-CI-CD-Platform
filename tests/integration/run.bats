@@ -37,7 +37,7 @@ setup() {
   CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
   run "$CICD_BIN" run --file .pipelines/does-not-exist.yaml --branch "$CURRENT_BRANCH"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"No such file or directory"* ]]
+  [[ "$output" == *"Failed to read pipeline name from file"* ]]
 }
 
 # --- Branch/commit validation ---
@@ -74,7 +74,7 @@ setup() {
   [[ "$output" == *"SUCCESS"* ]]
 }
 
-# --- Help ---
+# --- allow-failures ---
 
 @test "run: pipeline with allow-failures: true job that fails exits 0" {
   CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
@@ -82,6 +82,8 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"SUCCESS"* ]]
 }
+
+# --- Help ---
 
 @test "run: --help exits with 0 and shows usage" {
   run "$CICD_BIN" run --help
