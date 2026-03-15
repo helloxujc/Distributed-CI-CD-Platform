@@ -85,7 +85,8 @@ Executes a complete pipeline by cloning the repository and running the specified
   "gitMetadata": {
     "repositoryUrl": "https://github.com/user/repo.git",
     "branch": "main",
-    "commitHash": "abc123def456..."
+    "commitHash": "abc123def456...",
+    "accessToken": "ghp_yourtoken"
   }
 }
 ```
@@ -161,7 +162,7 @@ Prepares isolated workspace directories for pipeline execution.
 
 **Responsibilities**:
 - Create temporary workspace directory
-- Clone Git repository from provided URL
+- Clone Git repository from provided URL (uses `accessToken` for private HTTPS repos)
 - Checkout specified branch and commit
 - Clean up workspace after execution
 
@@ -254,6 +255,7 @@ Executes individual jobs inside Docker containers.
 - `repositoryUrl` (required): Git clone URL
 - `branch` (required): Branch name
 - `commitHash` (required): Full commit SHA-1
+- `accessToken` (optional): Access token for private repositories; used as HTTP Basic Auth password (`x-access-token` / `<token>`) when cloning over HTTPS. Ignored for SSH URLs.
 
 **PipelineExecutionResponse**: Execution tracking response
 - `executionId`: Unique UUID for this execution

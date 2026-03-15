@@ -109,6 +109,9 @@ cicd run --name default --branch feature-x
 
 # Run specific commit on branch
 cicd run --name default --branch main --commit abc123
+
+# Run pipeline in a private repository
+cicd run --name default --token ghp_yourtoken
 ```
 
 **Key Capabilities:**
