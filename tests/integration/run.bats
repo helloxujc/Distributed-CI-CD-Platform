@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 
 CICD_BIN="./cli/build/install/cicd/cicd"
+PIPELINE_AF="allow-failures-test"
 
 setup() {
   if [ ! -x "$CICD_BIN" ]; then
@@ -36,7 +37,7 @@ setup() {
   CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
   run "$CICD_BIN" run --file .pipelines/does-not-exist.yaml --branch "$CURRENT_BRANCH"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"No such file or directory"* ]]
+  [[ "$output" == *"Failed to read pipeline name from file"* ]]
 }
 
 # --- Branch/commit validation ---
@@ -70,6 +71,15 @@ setup() {
   run "$CICD_BIN" run --file .pipelines/valid-pipeline.yaml --branch "$CURRENT_BRANCH"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Execution ID"* ]]
+  [[ "$output" == *"SUCCESS"* ]]
+}
+
+# --- allow-failures ---
+
+@test "run: pipeline with allow-failures: true job that fails exits 0" {
+  CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+  run "$CICD_BIN" run --name "$PIPELINE_AF" --branch "$CURRENT_BRANCH"
+  [ "$status" -eq 0 ]
   [[ "$output" == *"SUCCESS"* ]]
 }
 

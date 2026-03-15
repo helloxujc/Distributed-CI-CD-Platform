@@ -2,6 +2,7 @@
 
 CICD_BIN="./cli/build/install/cicd/cicd"
 PIPELINE="good-pipeline"
+PIPELINE_AF="allow-failures-test"
 
 setup() {
   if [ ! -x "$CICD_BIN" ]; then
@@ -14,6 +15,7 @@ setup_file() {
   # Seed the DB with a known run by executing the pipeline
   CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
   "$CICD_BIN" run --name good-pipeline --branch "$CURRENT_BRANCH" >/dev/null 2>&1 || true
+  "$CICD_BIN" run --name allow-failures-test --branch "$CURRENT_BRANCH" >/dev/null 2>&1 || true
 }
 
 # ---------------------------------------------------------------------------
@@ -237,6 +239,22 @@ setup_file() {
   run "$CICD_BIN" report --pipeline "$PIPELINE" --run 1 --stage build --job compile
   [ "$status" -eq 0 ]
   [[ "$output" == *"status: success"* ]] || [[ "$output" == *"status: SUCCESS"* ]]
+}
+
+# ---------------------------------------------------------------------------
+# allow-failures: end-to-end
+# ---------------------------------------------------------------------------
+
+@test "report: allow-failures job reports allow-failures: true" {
+  run "$CICD_BIN" report --pipeline "$PIPELINE_AF" --run 1 --stage build --job always-failing-job
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"allow-failures: true"* ]]
+}
+
+@test "report: job without allow-failures key reports allow-failures: false" {
+  run "$CICD_BIN" report --pipeline "$PIPELINE_AF" --run 1 --stage build --job always-passing-job
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"allow-failures: false"* ]]
 }
 
 # ---------------------------------------------------------------------------
