@@ -60,7 +60,8 @@ Initiates a pipeline execution by forwarding the request to the Execution Servic
   "gitMetadata": {
     "repositoryUrl": "git@github.com:user/repo.git",
     "branch": "main",
-    "commitHash": "abc123def456..."
+    "commitHash": "abc123def456...",
+    "accessToken": "ghp_yourtoken"
   }
 }
 ```
@@ -125,7 +126,7 @@ Returns details of a specific stage, including all jobs.
 
 **Endpoint**: `GET /api/v1/pipelines/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}`
 
-Returns details of a specific job.
+Returns details of a specific job, including the `allow-failures` flag indicating whether the job was configured to allow failures.
 
 ---
 
@@ -182,6 +183,7 @@ services.report.url=http://localhost:8082
 - `repositoryUrl` (required): Git repository URL
 - `branch` (required): Git branch name
 - `commitHash` (required): Full Git commit SHA-1 hash
+- `accessToken` (optional): Access token for private repositories (HTTPS only)
 
 ### Response Models
 
@@ -272,9 +274,10 @@ curl -X POST http://localhost:8080/api/v1/pipelines/execute \
     "pipelineName": "default",
     "pipelineFilePath": ".pipelines/default.yaml",
     "gitMetadata": {
-      "repositoryUrl": "git@github.com:user/repo.git",
+      "repositoryUrl": "https://github.com/user/repo.git",
       "branch": "main",
-      "commitHash": "abc123def456"
+      "commitHash": "abc123def456",
+      "accessToken": "ghp_yourtoken"
     }
   }'
 

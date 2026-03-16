@@ -124,7 +124,7 @@ cicd dryrun .pipelines/default.yaml
 **Output Format**:
 - YAML-style display of stages and jobs
 - Jobs ordered by dependencies within each stage
-- Shows image, script commands, and needs for each job
+- Shows image, script commands, needs, and `allow-failures` (when set) for each job
 - Output is for display only (not a valid pipeline config)
 
 **Exit Codes**:
@@ -157,6 +157,7 @@ cicd run --name default --branch main --commit abc123
 - `--file` - Path to pipeline YAML file (mutually exclusive with `--name`)
 - `--branch` - Git branch name (default: `main`)
 - `--commit` - Git commit hash or `latest` (default: `latest`)
+- `--token` - Access token for private repositories (or set via `CICD_GIT_TOKEN` env var)
 
 **Git State Validation**:
 - Requested branch must match current branch (detached HEAD rejected)
@@ -222,6 +223,21 @@ The CLI communicates with the API Gateway for remote operations. The base URL ca
 **Resolution Order**:
 1. System property: `-Dcicd.gateway.baseUrl=http://gateway:8080`
 2. Environment variable: `CICD_GATEWAY_BASE_URL=http://gateway:8080`
+
+### Private Repository Token
+
+For private repositories, provide an access token via `--token` or the `CICD_GIT_TOKEN` environment variable:
+
+```bash
+# Using --token flag
+cicd run --name default --token ghp_yourtoken
+
+# Using environment variable
+export CICD_GIT_TOKEN=ghp_yourtoken
+cicd run --name default
+```
+
+The token is passed as the password in HTTP Basic Auth (`x-access-token` / `<token>`) when cloning over HTTPS. It is ignored for SSH URLs and in local mode (without `--remote`).
 3. Default: `http://localhost:8080`
 
 **Examples**:

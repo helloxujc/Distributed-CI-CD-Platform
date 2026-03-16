@@ -80,6 +80,7 @@ job_runs
 ├── stage_run_id (FK → stage_runs)
 ├── job_name
 ├── status
+├── allow_failures
 ├── start_time
 └── end_time
 ```
@@ -160,7 +161,7 @@ Returns details of a specific stage within a run, including all jobs.
       "start": "...",
       "end": "...",
       "jobs": [
-        { "name": "compile", "status": "success", "start": "...", "end": "..." }
+        { "name": "compile", "status": "success", "start": "...", "end": "...", "allow-failures": false }
       ]
     }
   }
@@ -193,7 +194,8 @@ Returns details of a specific job within a stage.
         "name": "compile",
         "status": "success",
         "start": "...",
-        "end": "..."
+        "end": "...",
+        "allow-failures": false
       }
     }
   }
