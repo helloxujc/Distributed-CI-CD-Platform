@@ -235,7 +235,7 @@ class DryrunCommandTest {
         .stage("test")
         .image("alpine:latest")
         .script(List.of("echo flaky"))
-        .allowFailures(true)
+        .failures(true)
         .build();
 
     StageExecution stage = StageExecution.builder()
@@ -271,7 +271,7 @@ class DryrunCommandTest {
 
     assertEquals(0, code);
     String output = outBuffer.toString(StandardCharsets.UTF_8);
-    assertTrue(output.contains("allow-failures: true"));
+    assertTrue(output.contains("failures: true"));
   }
 
   @Test

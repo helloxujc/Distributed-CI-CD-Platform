@@ -30,7 +30,8 @@ class DefaultDryrunFormatterTest {
 
     String expected = ""
         + "build:\n"
-        + "    compile:\n";
+        + "    compile:\n"
+        + "        failures: false\n";
 
     assertEquals(expected, actual);
   }
@@ -62,7 +63,8 @@ class DefaultDryrunFormatterTest {
         + "    compile:\n"
         + "        image: gradle:8.12-jdk21\n"
         + "        script:\n"
-        + "            - ./gradlew classes\n";
+        + "            - ./gradlew classes\n"
+        + "        failures: false\n";
 
     assertEquals(expected, actual);
   }
@@ -106,11 +108,13 @@ class DefaultDryrunFormatterTest {
         + "        image: gradle:8.12-jdk21\n"
         + "        script:\n"
         + "            - ./gradlew classes\n"
+        + "        failures: false\n"
         + "test:\n"
         + "    test:\n"
         + "        image: gradle:8.12-jdk21\n"
         + "        script:\n"
-        + "            - ./gradlew test\n";
+        + "            - ./gradlew test\n"
+        + "        failures: false\n";
 
     assertEquals(expected, actual);
   }
@@ -146,7 +150,8 @@ class DefaultDryrunFormatterTest {
         + "            - echo test\n"
         + "        needs:\n"
         + "            - compile\n"
-        + "            - lint\n";
+        + "            - lint\n"
+        + "        failures: false\n";
 
     assertEquals(expected, actual);
   }
@@ -194,7 +199,8 @@ class DefaultDryrunFormatterTest {
         + "    compile:\n"
         + "        image: alpine:latest\n"
         + "        script:\n"
-        + "            - echo build\n";
+        + "            - echo build\n"
+        + "        failures: false\n";
 
     assertEquals(expected, actual);
   }
@@ -233,7 +239,8 @@ class DefaultDryrunFormatterTest {
         + "    compile:\n"
         + "        image: alpine:latest\n"
         + "        script:\n"
-        + "            - echo build\n";
+        + "            - echo build\n"
+        + "        failures: false\n";
 
     assertEquals(expected, actual);
   }
@@ -288,20 +295,21 @@ class DefaultDryrunFormatterTest {
         + "    compile:\n"
         + "        image: alpine:latest\n"
         + "        script:\n"
-        + "            - echo build\n";
+        + "            - echo build\n"
+        + "        failures: false\n";
 
     assertEquals(expected, actual);
   }
 
   @Test
-  void formatPrintsAllowFailuresWhenTrue() {
+  void formatPrintsFailuresWhenTrue() {
     Pipeline pipeline = Pipeline.builder().build();
 
     Job flaky = Job.builder()
         .name("flaky-check")
         .image("alpine:latest")
         .script(List.of("echo flaky"))
-        .allowFailures(true)
+        .failures(true)
         .build();
 
     StageExecution stage = StageExecution.builder()
@@ -322,20 +330,20 @@ class DefaultDryrunFormatterTest {
         + "        image: alpine:latest\n"
         + "        script:\n"
         + "            - echo flaky\n"
-        + "        allow-failures: true\n";
+        + "        failures: true\n";
 
     assertEquals(expected, actual);
   }
 
   @Test
-  void formatOmitsAllowFailuresWhenFalse() {
+  void formatPrintsFailuresWhenFalse() {
     Pipeline pipeline = Pipeline.builder().build();
 
     Job job = Job.builder()
         .name("compile")
         .image("alpine:latest")
         .script(List.of("echo build"))
-        .allowFailures(false)
+        .failures(false)
         .build();
 
     StageExecution stage = StageExecution.builder()
@@ -355,7 +363,8 @@ class DefaultDryrunFormatterTest {
         + "    compile:\n"
         + "        image: alpine:latest\n"
         + "        script:\n"
-        + "            - echo build\n";
+        + "            - echo build\n"
+        + "        failures: false\n";
 
     assertEquals(expected, actual);
   }
@@ -393,7 +402,8 @@ class DefaultDryrunFormatterTest {
         + "    compile:\n"
         + "        image: alpine:latest\n"
         + "        script:\n"
-        + "            - echo build\n";
+        + "            - echo build\n"
+        + "        failures: false\n";
 
     assertEquals(expected, actual);
   }
