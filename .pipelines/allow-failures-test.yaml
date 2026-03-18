@@ -8,7 +8,7 @@ stages:
 always-failing-job:
   - stage: build
   - image: alpine:latest
-  - allow-failures: true
+  - failures: true
   - script:
       - exit 1
 

@@ -11,10 +11,25 @@
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"OK: dryrun validation succeeded"* ]]
-  
+
   [[ "$output" == *"build:"* ]]
   [[ "$output" == *"test:"* ]]
   [[ "$output" == *"deploy:"* ]]
 
   [[ "$output" == *"needs:"* ]]
+  [[ "$output" == *"failures:"* ]]
+}
+
+@test "dryrun includes failures: true for job with failures: true" {
+  run ./cli/build/install/cicd/cicd dryrun .pipelines/allow-failures-test.yaml
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"failures: true"* ]]
+}
+
+@test "dryrun includes failures: false for job without failures key" {
+  run ./cli/build/install/cicd/cicd dryrun .pipelines/allow-failures-test.yaml
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"failures: false"* ]]
 }

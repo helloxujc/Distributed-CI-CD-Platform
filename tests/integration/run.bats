@@ -74,9 +74,9 @@ setup() {
   [[ "$output" == *"SUCCESS"* ]]
 }
 
-# --- allow-failures ---
+# --- failures ---
 
-@test "run: pipeline with allow-failures: true job that fails exits 0" {
+@test "run: pipeline with failures: true job that fails exits 0" {
   CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
   run "$CICD_BIN" run --name "$PIPELINE_AF" --branch "$CURRENT_BRANCH"
   [ "$status" -eq 0 ]

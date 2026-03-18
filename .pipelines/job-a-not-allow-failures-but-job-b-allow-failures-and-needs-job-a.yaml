@@ -8,7 +8,7 @@ stages:
 job-a:
   - stage: build
   - image: nothing
-  - allow-failures: true
+  - failures: true
   - script:
       - echo "Job A"
 
