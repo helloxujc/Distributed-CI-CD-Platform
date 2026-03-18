@@ -290,7 +290,7 @@ public class ReportService {
     return JobSummary.builder()
         .name(job.getJobName())
         .status(job.getStatus())
-        .allowFailures(job.isAllowFailures())
+        .failures(job.isFailures())
         .start(formatTimestamp(job.getStartTime()))
         .end(formatTimestamp(job.getEndTime()))
         .build();

@@ -47,8 +47,8 @@ public class JobRun {
 
   private String status;
 
-  @Column("allow_failures")
-  private boolean allowFailures;
+  @Column("failures")
+  private boolean failures;
 
   @Column("start_time")
   private OffsetDateTime startTime;
