@@ -62,40 +62,40 @@ class PipelineServiceIntegrationTest {
   }
 
   @Test
-  void shouldAcceptAllowFailuresTrue() {
+  void shouldAcceptFailuresTrue() {
     Path file = getResourcePath("test-fixtures/valids/valid-allow-failures-true.yaml");
 
     Pipeline pipeline = service.validatePipeline(file);
 
-    assertThat(pipeline.getJobs().get("build-job").isAllowFailures()).isTrue();
+    assertThat(pipeline.getJobs().get("build-job").isFailures()).isTrue();
   }
 
   @Test
-  void shouldAcceptAllowFailuresFalse() {
+  void shouldAcceptFailuresFalse() {
     Path file = getResourcePath("test-fixtures/valids/valid-allow-failures-false.yaml");
 
     Pipeline pipeline = service.validatePipeline(file);
 
-    assertThat(pipeline.getJobs().get("build-job").isAllowFailures()).isFalse();
+    assertThat(pipeline.getJobs().get("build-job").isFailures()).isFalse();
   }
 
   @Test
-  void shouldDefaultAllowFailuresToFalseWhenAbsent() {
+  void shouldDefaultFailuresToFalseWhenAbsent() {
     Path file = getResourcePath("test-fixtures/valids/valid-basic.yaml");
 
     Pipeline pipeline = service.validatePipeline(file);
 
-    assertThat(pipeline.getJobs().get("build-job").isAllowFailures()).isFalse();
+    assertThat(pipeline.getJobs().get("build-job").isFailures()).isFalse();
   }
 
   @Test
-  void shouldRejectAllowFailuresWithNonBooleanValue() {
+  void shouldRejectFailuresWithNonBooleanValue() {
     Path file = getResourcePath(
         "test-fixtures/invalid-yamls/invalid-allow-failures-wrong-type.yaml");
 
     assertThatThrownBy(() -> service.validatePipeline(file))
         .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("allow-failures")
+        .hasMessageContaining("failures")
         .hasMessageContaining("ERROR");
   }
 

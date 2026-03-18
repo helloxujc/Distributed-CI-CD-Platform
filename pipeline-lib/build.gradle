@@ -9,7 +9,7 @@ plugins {
 }
 
 group = 'io.github.northeastern-cs7580-team-c'
-version = '1.1.0'
+version = '1.2.0'
 description = 'CI/CD Pipeline Validation and Execution Planning Library'
 
 java {
@@ -188,7 +188,7 @@ mavenPublishing {
     publishToMavenCentral(com.vanniktech.maven.publish.SonatypeHost.CENTRAL_PORTAL)
     signAllPublications()
 
-    coordinates('io.github.northeastern-cs7580-team-c', 'pipeline-lib', '1.1.0')
+    coordinates('io.github.northeastern-cs7580-team-c', 'pipeline-lib', '1.2.0')
 
     pom {
         name = 'CI/CD Pipeline Library'

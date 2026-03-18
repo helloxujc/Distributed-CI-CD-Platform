@@ -46,7 +46,7 @@ import lombok.Data;
  *   - image: alpine:latest
  *   - script: echo "Hello"
  *   - needs: [other-job]
- *   - allow-failures: true
+ *   - failures: true
  * </pre></blockquote>
  *
  * <p>Unless otherwise noted, passing a {@code null} value to required
@@ -130,10 +130,10 @@ public class Job {
    * for optional or experimental jobs whose failures should not block downstream
    * stages.
    *
-   * <p>Corresponds to the {@code allow-failures} key in YAML configuration:
+   * <p>Corresponds to the {@code failures} key in YAML configuration:
    * <blockquote><pre>
-   *     allow-failures: true   # job failure is tolerated
-   *     allow-failures: false  # default; job failure fails the pipeline
+   *     failures: true   # job failure is tolerated
+   *     failures: false  # default; job failure fails the pipeline
    * </pre></blockquote>
    *
    * <p>When the key is absent the value defaults to {@code false}, preserving
@@ -142,7 +142,7 @@ public class Job {
    * @see Pipeline
    */
   @Builder.Default
-  private boolean allowFailures = false;
+  private boolean failures = false;
 
   /**
    * List of job names that must complete successfully before this job can start.
