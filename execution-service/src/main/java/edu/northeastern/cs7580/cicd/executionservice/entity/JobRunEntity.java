@@ -71,12 +71,12 @@ public class JobRunEntity {
   /**
    * Whether this job is allowed to fail without failing the stage or pipeline.
    *
-   * <p>Persisted from the pipeline YAML {@code allow-failures} key. Defaults
+   * <p>Persisted from the pipeline YAML {@code failures} key. Defaults
    * to {@code false} when the key is absent.
    */
-  @Column("allow_failures")
+  @Column("failures")
   @Builder.Default
-  private boolean allowFailures = false;
+  private boolean failures = false;
 
   /**
    * Current execution status of this job, stored as a plain {@code VARCHAR}.
