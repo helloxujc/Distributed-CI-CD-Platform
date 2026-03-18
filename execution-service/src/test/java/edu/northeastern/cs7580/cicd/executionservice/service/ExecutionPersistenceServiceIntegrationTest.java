@@ -78,7 +78,7 @@ class ExecutionPersistenceServiceIntegrationTest {
         .stage("build")
         .image("alpine:3.20")
         .script("echo compile")
-        .allowFailures(true)
+        .failures(true)
         .build();
 
     Job optionalFalse = Job.builder()
@@ -86,7 +86,7 @@ class ExecutionPersistenceServiceIntegrationTest {
         .stage("build")
         .image("alpine:3.20")
         .script("echo lint")
-        .allowFailures(false)
+        .failures(false)
         .build();
 
     Job defaultFalse = Job.builder()
@@ -128,11 +128,11 @@ class ExecutionPersistenceServiceIntegrationTest {
         .block(Duration.ofSeconds(5));
 
     assertThat(jobRuns).isNotNull();
-    Map<String, Boolean> allowFailuresByName = jobRuns.stream()
-        .collect(Collectors.toMap(JobRunEntity::getJobName, JobRunEntity::isAllowFailures));
+    Map<String, Boolean> failuresByName = jobRuns.stream()
+        .collect(Collectors.toMap(JobRunEntity::getJobName, JobRunEntity::isFailures));
 
-    assertThat(allowFailuresByName.get("compile")).isTrue();
-    assertThat(allowFailuresByName.get("lint")).isFalse();
-    assertThat(allowFailuresByName.get("docs")).isFalse();
+    assertThat(failuresByName.get("compile")).isTrue();
+    assertThat(failuresByName.get("lint")).isFalse();
+    assertThat(failuresByName.get("docs")).isFalse();
   }
 }
