@@ -9,7 +9,6 @@ import java.util.Comparator;
 import java.util.Objects;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
-import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.springframework.stereotype.Service;
 
 /**
@@ -127,16 +126,7 @@ public class WorkspaceService {
         .setDirectory(workspaceDir.toFile())
         .setBranch(gitMetadata.getBranch());
 
-    String token = gitMetadata.getAccessToken();
-    if (!isBlank(token) && isHttpUrl(repositoryUri)) {
-      command.setCredentialsProvider(
-          new UsernamePasswordCredentialsProvider("x-access-token", token));
-    }
     return command;
-  }
-
-  private boolean isHttpUrl(String url) {
-    return url != null && (url.startsWith("http://") || url.startsWith("https://"));
   }
 
   private String resolveRepositoryUri(String repositoryUrl) {

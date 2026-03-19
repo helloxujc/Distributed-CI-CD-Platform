@@ -5,7 +5,6 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.ToString;
 
 /**
  * Git repository metadata for pipeline execution tracking.
@@ -44,11 +43,4 @@ public class GitMetadata {
   @NotBlank(message = "Commit hash is required")
   private String commitHash;
 
-  /**
-   * Optional access token for private repositories.
-   *
-   * <p>This value should not be logged or persisted.
-   */
-  @ToString.Exclude
-  private String accessToken;
 }
