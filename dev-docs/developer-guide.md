@@ -366,6 +366,9 @@ cicd dryrun .pipelines/valid-pipeline.yaml
 cicd run --name good-pipeline
 # Expected: Pipeline completed successfully. Run #1
 
+# Use local repository path instead of remote URL (optional)
+cicd run --name good-pipeline --local
+
 # View the report
 cicd report --pipeline good-pipeline
 # Expected: YAML-formatted run history
