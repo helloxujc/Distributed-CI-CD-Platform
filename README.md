@@ -97,7 +97,7 @@ docs:
 
 Execute pipelines remotely through the microservices architecture. By default the CLI sends the
 repository remote URL (HTTPS) and falls back to the local path if no `origin` is configured.
-Use `--local` to force the local repository path.
+Use the optional `--local` flag to force the local repository path.
 
 ```bash
 # Run pipeline by name
@@ -112,7 +112,7 @@ cicd run --name default --branch feature-x
 # Run specific commit on branch
 cicd run --name default --branch main --commit abc123
 
-# Run pipeline using local repository path
+# Run pipeline using local repository path (optional)
 cicd run --name default --local
 ```
 

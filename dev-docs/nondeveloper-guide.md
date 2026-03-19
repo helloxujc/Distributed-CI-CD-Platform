@@ -173,8 +173,8 @@ If all of the above succeed, your installation is complete.
 Follow the **[Evaluator Guide](../README.md#evaluator-guide)** to run examples after installing 
 the system.
 
-By default, `cicd run` uses the repository HTTPS remote URL. Use `--local` to force the local
-repository path instead.
+By default, `cicd run` uses the repository HTTPS remote URL. Use the optional `--local` flag to
+force the local repository path instead.
 
 ---
 

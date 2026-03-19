@@ -157,7 +157,7 @@ cicd run --name default --branch main --commit abc123
 - `--file` - Path to pipeline YAML file (mutually exclusive with `--name`)
 - `--branch` - Git branch name (default: `main`)
 - `--commit` - Git commit hash or `latest` (default: `latest`)
-- `--local` - Use local repository path for execution (default: remote URL)
+- `--local` - Optional. Use local repository path for execution (default: remote URL)
 
 **Git State Validation**:
 - Requested branch must match current branch (detached HEAD rejected)
@@ -228,8 +228,8 @@ The CLI communicates with the API Gateway for remote operations. The base URL ca
 
 By default, `run` uses the Git remote URL from `origin` to execute remotely. SSH remotes like
 `git@github.com:org/repo.git` are normalized to HTTPS for public repositories. If no `origin`
-remote is configured, it falls back to the local repository path. Use `--local` to always send
-the local path instead of the remote URL.
+remote is configured, it falls back to the local repository path. Use the optional `--local` flag
+to always send the local path instead of the remote URL.
 3. Default: `http://localhost:8080`
 
 **Examples**:
@@ -411,7 +411,7 @@ git checkout main
 cicd run --name default --branch main --commit abc123
 ```
 
-**Local Execution (--local)**:
+**Local Execution (optional `--local`)**:
 ```bash
 # Execute using local repository path
 cicd run --local --name default
