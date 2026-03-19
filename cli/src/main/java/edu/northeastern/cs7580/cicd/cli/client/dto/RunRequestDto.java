@@ -12,7 +12,6 @@ public class RunRequestDto {
   private String pipelineFilePath;
   private String repositoryUrl;
   private String resolvedCommitHash;
-  private String accessToken;
 
   /** Default constructor. */
   public RunRequestDto() {}
@@ -94,17 +93,4 @@ public class RunRequestDto {
     this.resolvedCommitHash = resolvedCommitHash;
   }
 
-  /** Returns the access token for private repositories (nullable). */
-  public String getAccessToken() {
-    return accessToken;
-  }
-
-  /**
-   * Sets the access token for private repositories.
-   *
-   * @param accessToken the access token
-   */
-  public void setAccessToken(String accessToken) {
-    this.accessToken = accessToken;
-  }
 }
