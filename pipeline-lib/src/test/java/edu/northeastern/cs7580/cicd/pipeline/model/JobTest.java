@@ -551,7 +551,7 @@ class JobTest {
   }
 
   @Test
-  void shouldDefaultAllowFailuresToFalseWhenKeyAbsent() {
+  void shouldDefaultFailuresToFalseWhenKeyAbsent() {
     Job job = Job.builder()
         .name("test-job")
         .stage("build")
@@ -559,32 +559,32 @@ class JobTest {
         .script("echo test")
         .build();
 
-    assertThat(job.isAllowFailures()).isFalse();
+    assertThat(job.isFailures()).isFalse();
   }
 
   @Test
-  void shouldSetAllowFailuresToTrueWhenExplicitlySet() {
+  void shouldSetFailuresToTrueWhenExplicitlySet() {
     Job job = Job.builder()
         .name("test-job")
         .stage("build")
         .image("alpine:latest")
         .script("echo test")
-        .allowFailures(true)
+        .failures(true)
         .build();
 
-    assertThat(job.isAllowFailures()).isTrue();
+    assertThat(job.isFailures()).isTrue();
   }
 
   @Test
-  void shouldSetAllowFailuresToFalseWhenExplicitlySetFalse() {
+  void shouldSetFailuresToFalseWhenExplicitlySetFalse() {
     Job job = Job.builder()
         .name("test-job")
         .stage("build")
         .image("alpine:latest")
         .script("echo test")
-        .allowFailures(false)
+        .failures(false)
         .build();
 
-    assertThat(job.isAllowFailures()).isFalse();
+    assertThat(job.isFailures()).isFalse();
   }
 }

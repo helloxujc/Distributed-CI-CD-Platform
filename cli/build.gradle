@@ -27,8 +27,8 @@ tasks.register('installCli') {
 }
 
 dependencies {
-    implementation 'io.github.northeastern-cs7580-team-c:pipeline-lib:1.1.0'
-    testImplementation 'io.github.northeastern-cs7580-team-c:pipeline-lib:1.1.0'
+    implementation 'io.github.northeastern-cs7580-team-c:pipeline-lib:1.2.0'
+    testImplementation 'io.github.northeastern-cs7580-team-c:pipeline-lib:1.2.0'
 
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.21.0'
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.0'

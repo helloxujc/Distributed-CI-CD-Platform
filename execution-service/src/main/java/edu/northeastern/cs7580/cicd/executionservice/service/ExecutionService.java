@@ -42,7 +42,7 @@ import reactor.core.scheduler.Schedulers;
  * </ol>
  *
  * <p><b>Fail-fast Behaviour:</b>
- * If any non-optional job fails (i.e., not marked {@code allow-failures}),
+ * If any non-optional job fails (i.e., not marked {@code failures: true}),
  * all subsequent jobs are marked {@link JobStatus#SKIPPED}.
  * Execution does not abort mid-loop — every job always produces a result entry.
  *
@@ -171,7 +171,7 @@ public class ExecutionService {
    * <ul>
    *   <li>An earlier job has already failed ({@code pipelineFailed == true}), or</li>
    *   <li>One or more of the job's declared dependencies did not complete
-   *       successfully and are not marked {@code allow-failures}.</li>
+   *       successfully and are not marked {@code failures: true}.</li>
    * </ul>
    *
    * @param plan          the execution plan
@@ -219,7 +219,7 @@ public class ExecutionService {
           jobResult = runInDocker(job, workspacePath);
           log.info("Job '{}' finished: {}", job.getName(), jobResult.getStatus());
 
-          if (jobResult.getStatus() == JobStatus.FAILED && !job.isAllowFailures()) {
+          if (jobResult.getStatus() == JobStatus.FAILED && !job.isFailures()) {
             pipelineFailed = true;
             stageFailed = true;
             failedJobName = job.getName();
@@ -295,7 +295,7 @@ public class ExecutionService {
    * <p>A job with no {@code needs} declaration is always eligible to run. A
    * dependency absent from {@code statusMap} is treated as
    * {@link JobStatus#SKIPPED}, which causes the dependent job to be skipped
-   * unless the dependency is marked {@code allow-failures}.
+   * unless the dependency is marked {@code failures: true}.
    *
    * @param job       the job whose eligibility is being checked
    * @param statusMap map of job name → completed status for jobs already run
@@ -314,7 +314,7 @@ public class ExecutionService {
             return true;
           }
           Job depJob = jobsByName.get(dep);
-          return depJob != null && depJob.isAllowFailures();
+          return depJob != null && depJob.isFailures();
         });
   }
 

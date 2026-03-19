@@ -242,19 +242,25 @@ setup_file() {
 }
 
 # ---------------------------------------------------------------------------
-# allow-failures: end-to-end
+# failures: end-to-end
 # ---------------------------------------------------------------------------
 
-@test "report: allow-failures job reports allow-failures: true" {
+@test "report: failures job reports failures: true" {
   run "$CICD_BIN" report --pipeline "$PIPELINE_AF" --run 1 --stage build --job always-failing-job
   [ "$status" -eq 0 ]
-  [[ "$output" == *"allow-failures: true"* ]]
+  [[ "$output" == *"failures: true"* ]]
 }
 
-@test "report: job without allow-failures key reports allow-failures: false" {
+@test "report: job without failures key reports failures: false" {
   run "$CICD_BIN" report --pipeline "$PIPELINE_AF" --run 1 --stage build --job always-passing-job
   [ "$status" -eq 0 ]
-  [[ "$output" == *"allow-failures: false"* ]]
+  [[ "$output" == *"failures: false"* ]]
+}
+
+@test "report: every job in stage report includes failures field" {
+  run "$CICD_BIN" report --pipeline "$PIPELINE" --run 1 --stage build --job compile
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"failures:"* ]]
 }
 
 # ---------------------------------------------------------------------------

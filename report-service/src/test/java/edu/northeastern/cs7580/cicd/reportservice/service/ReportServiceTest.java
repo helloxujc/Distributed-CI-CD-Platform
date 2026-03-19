@@ -328,7 +328,7 @@ class ReportServiceTest {
         .stageRunId(100L)
         .jobName("flaky-check")
         .status("failed")
-        .allowFailures(true)
+        .failures(true)
         .startTime(stageRun.getStartTime())
         .endTime(stageRun.getEndTime())
         .build();
@@ -347,7 +347,7 @@ class ReportServiceTest {
         .assertNext(response -> {
           JobSummary job = response.getPipeline().getStage().getJobs().get(0);
           assertEquals("flaky-check", job.getName());
-          assertEquals(true, job.isAllowFailures());
+          assertEquals(true, job.isFailures());
         })
         .verifyComplete();
   }
@@ -361,13 +361,13 @@ class ReportServiceTest {
     when(stageRunRepository.findByPipelineRunIdAndStageName(10L, "build"))
         .thenReturn(Mono.just(stageRun));
     when(jobRunRepository.findByStageRunId(100L))
-        .thenReturn(Flux.just(jobRun)); // jobRun has allowFailures = false by default
+        .thenReturn(Flux.just(jobRun)); // jobRun has failures = false by default
 
     StepVerifier.create(
         reportService.getStageReport("default", 1, "build"))
         .assertNext(response -> {
           JobSummary job = response.getPipeline().getStage().getJobs().get(0);
-          assertEquals(false, job.isAllowFailures());
+          assertEquals(false, job.isFailures());
         })
         .verifyComplete();
   }
@@ -379,7 +379,7 @@ class ReportServiceTest {
         .stageRunId(100L)
         .jobName("flaky-check")
         .status("failed")
-        .allowFailures(true)
+        .failures(true)
         .startTime(stageRun.getStartTime())
         .endTime(stageRun.getEndTime())
         .build();
@@ -397,7 +397,7 @@ class ReportServiceTest {
         reportService.getJobReport("default", 1, "build", "flaky-check"))
         .assertNext(response -> {
           assertEquals(true,
-              response.getPipeline().getStage().getJob().isAllowFailures());
+              response.getPipeline().getStage().getJob().isFailures());
         })
         .verifyComplete();
   }

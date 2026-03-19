@@ -1,6 +1,6 @@
 pipeline:
-  name: valid-allow-failures-true
-  description: Pipeline with allow-failures set to true
+  name: valid-failures-true
+  description: Pipeline with failures set to true
 
 stages:
   - build
@@ -9,4 +9,4 @@ build-job:
   - stage: build
   - image: alpine:latest
   - script: echo "building"
-  - allow-failures: true
+  - failures: true

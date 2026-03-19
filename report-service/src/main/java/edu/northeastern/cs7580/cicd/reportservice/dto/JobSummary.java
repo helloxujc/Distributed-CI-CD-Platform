@@ -24,8 +24,8 @@ public class JobSummary {
 
   private String status;
 
-  @JsonProperty("allow-failures")
-  private boolean allowFailures;
+  @JsonProperty("failures")
+  private boolean failures;
 
   private String start;
 

@@ -86,7 +86,7 @@ class ReportControllerTest {
                 .jobs(List.of(JobSummary.builder()
                     .name("compile")
                     .status("success")
-                    .allowFailures(false)
+                    .failures(false)
                     .start("2025-08-29T16:18:05-07:00")
                     .end("2025-08-29T16:19:32-07:00")
                     .build()))
@@ -109,7 +109,7 @@ class ReportControllerTest {
                 .job(JobSummary.builder()
                     .name("compile")
                     .status("success")
-                    .allowFailures(false)
+                    .failures(false)
                     .start("2025-08-29T16:18:05-07:00")
                     .end("2025-08-29T16:19:32-07:00")
                     .build())
@@ -241,7 +241,7 @@ class ReportControllerTest {
                 .jobs(List.of(JobSummary.builder()
                     .name("flaky-check")
                     .status("failed")
-                    .allowFailures(true)
+                    .failures(true)
                     .start("2025-08-29T16:18:05-07:00")
                     .end("2025-08-29T16:19:32-07:00")
                     .build()))
@@ -257,7 +257,7 @@ class ReportControllerTest {
         .expectNextMatches(entity ->
             entity.getStatusCode() == HttpStatus.OK
                 && entity.getBody().getPipeline().getStage()
-                    .getJobs().get(0).isAllowFailures())
+                    .getJobs().get(0).isFailures())
         .verifyComplete();
   }
 

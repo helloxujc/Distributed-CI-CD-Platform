@@ -289,8 +289,8 @@ class ExecutionPersistenceServiceTest {
     Job job2 = org.mockito.Mockito.mock(Job.class);
     when(job1.getName()).thenReturn("compile");
     when(job2.getName()).thenReturn("test");
-    when(job1.isAllowFailures()).thenReturn(true);
-    when(job2.isAllowFailures()).thenReturn(false);
+    when(job1.isFailures()).thenReturn(true);
+    when(job2.isFailures()).thenReturn(false);
 
     StageRunEntity savedStage = StageRunEntity.builder()
         .id(20L)
@@ -341,8 +341,8 @@ class ExecutionPersistenceServiceTest {
     verify(jobRunRepo, times(2)).save(jobCaptor.capture());
     List<JobRunEntity> savedJobs = jobCaptor.getAllValues();
     assertThat(savedJobs).hasSize(2);
-    assertThat(savedJobs.get(0).isAllowFailures()).isTrue();
-    assertThat(savedJobs.get(1).isAllowFailures()).isFalse();
+    assertThat(savedJobs.get(0).isFailures()).isTrue();
+    assertThat(savedJobs.get(1).isFailures()).isFalse();
   }
 
   @Test

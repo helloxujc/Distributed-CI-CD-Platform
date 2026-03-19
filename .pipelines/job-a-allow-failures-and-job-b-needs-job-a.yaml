@@ -15,7 +15,7 @@ job-b:
   - stage: build
   - image: nothing
   - script: echo "Job B"
-  - allow-failures: true
+  - failures: true
   - needs: [job-a]
 
 job-c:

@@ -93,7 +93,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("test");
     when(job.getNeeds()).thenReturn(null);
-    when(job.isAllowFailures()).thenReturn(false);
+    when(job.isFailures()).thenReturn(false);
     JobResult failed = jobResult(JobStatus.FAILED);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(failed);
 
@@ -117,7 +117,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job1, job2));
     when(job1.getName()).thenReturn("compile");
     when(job1.getNeeds()).thenReturn(null);
-    when(job1.isAllowFailures()).thenReturn(false);
+    when(job1.isFailures()).thenReturn(false);
     when(job2.getName()).thenReturn("test");
     when(job2.getNeeds()).thenReturn(null);
     when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
@@ -166,7 +166,7 @@ class ExecutionServiceTest {
 
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
-    when(job.isAllowFailures()).thenReturn(false);
+    when(job.isFailures()).thenReturn(false);
     when(job2.getName()).thenReturn("release");
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
 
@@ -215,7 +215,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
-    when(job.isAllowFailures()).thenReturn(false);
+    when(job.isFailures()).thenReturn(false);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
         .thenThrow(new RuntimeException("Docker daemon unreachable"));
 
@@ -238,7 +238,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job1, job2));
     when(job1.getName()).thenReturn("compile");
     when(job1.getNeeds()).thenReturn(null);
-    when(job1.isAllowFailures()).thenReturn(false);
+    when(job1.isFailures()).thenReturn(false);
     when(job2.getName()).thenReturn("test");
     when(job2.getNeeds()).thenReturn(List.of("compile"));
     when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
@@ -260,7 +260,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
-    when(job.isAllowFailures()).thenReturn(false);
+    when(job.isFailures()).thenReturn(false);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.COMPLETED));
 
@@ -275,7 +275,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
-    when(job.isAllowFailures()).thenReturn(false);
+    when(job.isFailures()).thenReturn(false);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
 
     service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
@@ -289,7 +289,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
-    when(job.isAllowFailures()).thenReturn(false);
+    when(job.isFailures()).thenReturn(false);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.COMPLETED));
 
@@ -324,7 +324,7 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("optional");
     when(job.getNeeds()).thenReturn(null);
-    when(job.isAllowFailures()).thenReturn(true);
+    when(job.isFailures()).thenReturn(true);
     when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.FAILED));
 
@@ -349,10 +349,10 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job1, job2));
     when(job1.getName()).thenReturn("optional");
     when(job1.getNeeds()).thenReturn(null);
-    when(job1.isAllowFailures()).thenReturn(true);
+    when(job1.isFailures()).thenReturn(true);
     when(job2.getName()).thenReturn("later");
     when(job2.getNeeds()).thenReturn(null);
-    when(job2.isAllowFailures()).thenReturn(false);
+    when(job2.isFailures()).thenReturn(false);
 
     when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.FAILED));
@@ -381,10 +381,10 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job1, job2));
     when(job1.getName()).thenReturn("compile");
     when(job1.getNeeds()).thenReturn(null);
-    when(job1.isAllowFailures()).thenReturn(true);
+    when(job1.isFailures()).thenReturn(true);
     when(job2.getName()).thenReturn("test");
     when(job2.getNeeds()).thenReturn(List.of("compile"));
-    when(job2.isAllowFailures()).thenReturn(false);
+    when(job2.isFailures()).thenReturn(false);
 
     when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.FAILED));
@@ -415,10 +415,10 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job1, job2, job3));
     when(job1.getName()).thenReturn("optional");
     when(job1.getNeeds()).thenReturn(null);
-    when(job1.isAllowFailures()).thenReturn(true);
+    when(job1.isFailures()).thenReturn(true);
     when(job2.getName()).thenReturn("critical");
     when(job2.getNeeds()).thenReturn(null);
-    when(job2.isAllowFailures()).thenReturn(false);
+    when(job2.isFailures()).thenReturn(false);
     when(job3.getName()).thenReturn("after");
     when(job3.getNeeds()).thenReturn(null);
 
