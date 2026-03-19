@@ -168,7 +168,7 @@ The system operates as a distributed architecture with four main components:
 - Pipeline orchestration and job execution (port 8081)
 - Git workspace preparation (clone, checkout)
 - Docker-based container execution
-- Sequential job processing with fail-fast behavior (overridden per job with `allow-failures: true`)
+- Sequential job processing with fail-fast behavior (overridden per job with `failures: true`)
 - Execution history persistence to PostgreSQL
 
 **Report Service**
@@ -232,7 +232,7 @@ jobs:
 | `<job-name>.image` | String | ✅ | Docker image from DockerHub |
 | `<job-name>.script` | String or List[String] | ✅ | Command(s) to execute |
 | `<job-name>.needs` | List[String] | ⭕ | Job dependencies (same stage only) |
-| `<job-name>.allow-failures` | Boolean | ⭕ | If `true`, pipeline continues even if this job fails. Default: `false` |
+| `<job-name>.failures` | Boolean | ⭕ | If `true`, pipeline continues even if this job fails. Default: `false` |
 
 ### Validation Rules
 
@@ -386,7 +386,7 @@ The execution system implements sequential job processing with fail-fast behavio
 3. Prepare workspace (clone repository, checkout commit)
 4. Pre-create all stage/job DB records as `PENDING`
 5. Execute jobs sequentially in Docker containers
-6. Stop on first failure (fail-fast), unless job has `allow-failures: true`
+6. Stop on first failure (fail-fast), unless job has `failures: true`
 7. Mark remaining jobs as SKIPPED
 8. Clean up workspace and containers
 9. Return aggregated results with DB-assigned run number
@@ -971,7 +971,7 @@ jobs:
     - stage: security
     - image: aquasec/trivy:latest
     - script: trivy image gradle:jdk21
-    - allow-failures: true
+    - failures: true
 
   deploy-staging:
     - stage: deploy
