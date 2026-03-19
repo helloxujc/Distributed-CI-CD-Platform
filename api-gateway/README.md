@@ -60,8 +60,7 @@ Initiates a pipeline execution by forwarding the request to the Execution Servic
   "gitMetadata": {
     "repositoryUrl": "git@github.com:user/repo.git",
     "branch": "main",
-    "commitHash": "abc123def456...",
-    "accessToken": "ghp_yourtoken"
+    "commitHash": "abc123def456..."
   }
 }
 ```
@@ -183,7 +182,6 @@ services.report.url=http://localhost:8082
 - `repositoryUrl` (required): Git repository URL
 - `branch` (required): Git branch name
 - `commitHash` (required): Full Git commit SHA-1 hash
-- `accessToken` (optional): Access token for private repositories (HTTPS only)
 
 ### Response Models
 
@@ -276,8 +274,7 @@ curl -X POST http://localhost:8080/api/v1/pipelines/execute \
     "gitMetadata": {
       "repositoryUrl": "https://github.com/user/repo.git",
       "branch": "main",
-      "commitHash": "abc123def456",
-      "accessToken": "ghp_yourtoken"
+      "commitHash": "abc123def456"
     }
   }'
 

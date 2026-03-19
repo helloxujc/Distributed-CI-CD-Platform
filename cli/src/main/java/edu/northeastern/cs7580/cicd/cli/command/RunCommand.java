@@ -19,7 +19,6 @@ import java.util.Objects;
 import java.util.concurrent.Callable;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Repository;
-import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import picocli.CommandLine;
 
@@ -97,19 +96,12 @@ public final class RunCommand implements Callable<Integer> {
   )
   private String commit;
 
-  /** Run using remote repository URL instead of local path. */
+  /** Run using local repository path instead of remote URL. */
   @CommandLine.Option(
-      names = "--remote",
-      description = "Use remote repository URL for execution (default: local path)."
+      names = "--local",
+      description = "Use local repository path for execution (default: remote URL)."
   )
-  private boolean remote;
-
-  /** Access token for private repositories (optional). */
-  @CommandLine.Option(
-      names = "--token",
-      description = "Access token for private repositories (or env CICD_GIT_TOKEN)."
-  )
-  private String accessToken;
+  private boolean local;
 
   private final PipelineExecutionClient executionClient;
   private final RepoRootDetector repoRootDetector;
@@ -184,7 +176,7 @@ public final class RunCommand implements Callable<Integer> {
     String repositoryUrl;
     String resolvedCommit;
     try {
-      repositoryUrl = remote ? resolveRemoteUrl(repoRoot) : repoRoot.toAbsolutePath().toString();
+      repositoryUrl = local ? repoRoot.toAbsolutePath().toString() : resolveRemoteUrl(repoRoot);
       resolvedCommit = resolveCommitHash(repoRoot, commit);
     } catch (IOException e) {
       System.err.println("Failed to read Git metadata: " + e.getMessage());
@@ -209,11 +201,6 @@ public final class RunCommand implements Callable<Integer> {
     request.setPipelineFilePath(pipelineFilePath);
     request.setRepositoryUrl(repositoryUrl);
     request.setResolvedCommitHash(resolvedCommit);
-    if (remote) {
-      request.setAccessToken(resolveAccessToken());
-    } else if (accessToken != null && !accessToken.isBlank()) {
-      System.err.println("Warning: --token ignored in local mode. Use --remote to clone.");
-    }
 
     try {
       RunResponseDto response = executionClient.executePipeline(request);
@@ -347,10 +334,35 @@ public final class RunCommand implements Callable<Integer> {
         .build()) {
       String url = repository.getConfig().getString("remote", "origin", "url");
       if (url != null && !url.isBlank()) {
-        return url;
+        return normalizeRemoteUrl(url);
       }
     }
     return repoRoot.toAbsolutePath().toString();
+  }
+
+  private String normalizeRemoteUrl(String url) {
+    String trimmed = url.trim();
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+      return trimmed;
+    }
+    String sshPrefix = "git@";
+    int colonIndex = trimmed.indexOf(':');
+    if (trimmed.startsWith(sshPrefix) && colonIndex > sshPrefix.length()) {
+      String host = trimmed.substring(sshPrefix.length(), colonIndex);
+      String path = trimmed.substring(colonIndex + 1);
+      return "https://" + host + "/" + path;
+    }
+    String sshSchemePrefix = "ssh://git@";
+    if (trimmed.startsWith(sshSchemePrefix)) {
+      String remainder = trimmed.substring(sshSchemePrefix.length());
+      int slashIndex = remainder.indexOf('/');
+      if (slashIndex > 0) {
+        String host = remainder.substring(0, slashIndex);
+        String path = remainder.substring(slashIndex + 1);
+        return "https://" + host + "/" + path;
+      }
+    }
+    return trimmed;
   }
 
   private String resolveCommitHash(Path repoRoot, String requestedCommit) throws IOException {
@@ -370,14 +382,4 @@ public final class RunCommand implements Callable<Integer> {
     }
   }
 
-  private String resolveAccessToken() {
-    if (accessToken != null && !accessToken.isBlank()) {
-      return accessToken;
-    }
-    String env = System.getenv("CICD_GIT_TOKEN");
-    if (env != null && !env.isBlank()) {
-      return env;
-    }
-    return null;
-  }
 }

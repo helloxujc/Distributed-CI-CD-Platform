@@ -107,12 +107,12 @@ class RunCommandHttpTest {
   }
 
   @Test
-  void run_success_sendsRemoteUrlAsRepositoryUrl() throws Exception {
+  void run_success_sendsRemoteUrlByDefault() throws Exception {
     FakeExecutionClient fakeClient = new FakeExecutionClient();
     fakeClient.nextResponse = createResponse("exec-8", "SUCCESS", "ok");
 
     RunCommand cmd = createCommand(fakeClient);
-    new CommandLine(cmd).execute("--remote", "--name", "default");
+    new CommandLine(cmd).execute("--name", "default");
 
     assertEquals("https://github.com/test/repo.git", fakeClient.lastRequest.getRepositoryUrl());
   }
@@ -129,7 +129,36 @@ class RunCommandHttpTest {
     fakeClient.nextResponse = createResponse("exec-9", "SUCCESS", "ok");
 
     RunCommand cmd = createCommand(fakeClient);
-    new CommandLine(cmd).execute("--remote", "--name", "default");
+    new CommandLine(cmd).execute("--name", "default");
+
+    assertEquals(tempDir.toAbsolutePath().toString(), fakeClient.lastRequest.getRepositoryUrl());
+  }
+
+  @Test
+  void run_sshRemoteUrl_isNormalizedToHttps() throws Exception {
+    Git git = Git.open(tempDir.toFile());
+    git.getRepository().getConfig().setString("remote", "origin", "url",
+        "git@github.com:test/ssh-repo.git");
+    git.getRepository().getConfig().save();
+    git.close();
+
+    FakeExecutionClient fakeClient = new FakeExecutionClient();
+    fakeClient.nextResponse = createResponse("exec-12", "SUCCESS", "ok");
+
+    RunCommand cmd = createCommand(fakeClient);
+    new CommandLine(cmd).execute("--name", "default");
+
+    assertEquals("https://github.com/test/ssh-repo.git",
+        fakeClient.lastRequest.getRepositoryUrl());
+  }
+
+  @Test
+  void run_localFlag_sendsLocalPath() throws Exception {
+    FakeExecutionClient fakeClient = new FakeExecutionClient();
+    fakeClient.nextResponse = createResponse("exec-11", "SUCCESS", "ok");
+
+    RunCommand cmd = createCommand(fakeClient);
+    new CommandLine(cmd).execute("--local", "--name", "default");
 
     assertEquals(tempDir.toAbsolutePath().toString(), fakeClient.lastRequest.getRepositoryUrl());
   }

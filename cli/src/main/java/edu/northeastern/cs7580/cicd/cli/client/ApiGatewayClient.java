@@ -110,9 +110,6 @@ public final class ApiGatewayClient implements PipelineExecutionClient {
     gitMetadata.put("repositoryUrl", request.getRepositoryUrl());
     gitMetadata.put("branch", request.getGitBranch());
     gitMetadata.put("commitHash", request.getResolvedCommitHash());
-    if (request.getAccessToken() != null && !request.getAccessToken().isBlank()) {
-      gitMetadata.put("accessToken", request.getAccessToken());
-    }
 
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("pipelineName", request.getName());

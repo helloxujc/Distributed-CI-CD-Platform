@@ -157,7 +157,7 @@ cicd run --name default --branch main --commit abc123
 - `--file` - Path to pipeline YAML file (mutually exclusive with `--name`)
 - `--branch` - Git branch name (default: `main`)
 - `--commit` - Git commit hash or `latest` (default: `latest`)
-- `--token` - Access token for private repositories (or set via `CICD_GIT_TOKEN` env var)
+- `--local` - Optional. Use local repository path for execution (default: remote URL)
 
 **Git State Validation**:
 - Requested branch must match current branch (detached HEAD rejected)
@@ -224,20 +224,12 @@ The CLI communicates with the API Gateway for remote operations. The base URL ca
 1. System property: `-Dcicd.gateway.baseUrl=http://gateway:8080`
 2. Environment variable: `CICD_GATEWAY_BASE_URL=http://gateway:8080`
 
-### Private Repository Token
+### Repository URL Selection
 
-For private repositories, provide an access token via `--token` or the `CICD_GIT_TOKEN` environment variable:
-
-```bash
-# Using --token flag
-cicd run --name default --token ghp_yourtoken
-
-# Using environment variable
-export CICD_GIT_TOKEN=ghp_yourtoken
-cicd run --name default
-```
-
-The token is passed as the password in HTTP Basic Auth (`x-access-token` / `<token>`) when cloning over HTTPS. It is ignored for SSH URLs and in local mode (without `--remote`).
+By default, `run` uses the Git remote URL from `origin` to execute remotely. SSH remotes like
+`git@github.com:org/repo.git` are normalized to HTTPS for public repositories. If no `origin`
+remote is configured, it falls back to the local repository path. Use the optional `--local` flag
+to always send the local path instead of the remote URL.
 3. Default: `http://localhost:8080`
 
 **Examples**:
@@ -405,7 +397,7 @@ git add .pipelines/
 git commit -m "Add pipeline configuration"
 ```
 
-**Local Execution (Default)**:
+**Remote Execution (Default)**:
 ```bash
 # Execute on current branch
 cicd run --name default
@@ -419,10 +411,10 @@ git checkout main
 cicd run --name default --branch main --commit abc123
 ```
 
-**Remote Execution**:
+**Local Execution (optional `--local`)**:
 ```bash
-# Execute remotely with token (private repos)
-cicd run --remote --token $CICD_GIT_TOKEN --name default
+# Execute using local repository path
+cicd run --local --name default
 ```
 
 **Viewing Reports**:
