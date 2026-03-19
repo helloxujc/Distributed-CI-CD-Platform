@@ -161,7 +161,7 @@ Returns details of a specific stage within a run, including all jobs.
       "start": "...",
       "end": "...",
       "jobs": [
-        { "name": "compile", "status": "success", "start": "...", "end": "...", "allow-failures": false }
+        { "name": "compile", "status": "success", "start": "...", "end": "...", "failures": false }
       ]
     }
   }
@@ -195,7 +195,7 @@ Returns details of a specific job within a stage.
         "status": "success",
         "start": "...",
         "end": "...",
-        "allow-failures": false
+        "failures": false
       }
     }
   }

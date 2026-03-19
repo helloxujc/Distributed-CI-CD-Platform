@@ -11,7 +11,7 @@ As part of the microservices architecture (Phase 2), the Execution Service decou
 - **Pipeline Orchestration**: Sequential execution of jobs in topological order
 - **Workspace Management**: Git repository cloning and checkout for each execution
 - **Container Execution**: Isolated job execution in Docker containers
-- **Fail-Fast Behavior**: Immediate pipeline termination on job failure (overridden per job with `allow-failures: true`)
+- **Fail-Fast Behavior**: Immediate pipeline termination on job failure (overridden per job with `failures: true`)
 - **Result Tracking**: Comprehensive execution results with job-level details
 - **Persistence**: Full execution history stored in PostgreSQL at pipeline, stage, and job levels
 
@@ -142,7 +142,7 @@ Orchestrates sequential pipeline execution with fail-fast behavior and delegates
 **Execution Rules**:
 - Jobs execute in dependency order (topological sort)
 - Each job waits for its dependencies to complete successfully
-- First job failure stops all remaining jobs, unless the job has `allow-failures: true` — in that case execution continues with subsequent jobs
+- First job failure stops all remaining jobs, unless the job has `failures: true` — in that case execution continues with subsequent jobs
 - Skipped jobs receive SKIPPED status with informative message
 
 ### ExecutionPersistenceService
@@ -218,7 +218,7 @@ Executes individual jobs inside Docker containers.
 - `output`: Combined stdout/stderr logs
 - `exitCode`: Process exit code (0 = success)
 - `executionTime`: Wall-clock execution duration
-- `allowFailures`: Whether this job was configured with `allow-failures: true`
+- `failures`: Whether this job was configured with `failures: true`
 
 **JobStatus**: Job execution state enumeration
 - `PENDING`: Queued (used for pre-created DB rows)

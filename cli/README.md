@@ -124,7 +124,7 @@ cicd dryrun .pipelines/default.yaml
 **Output Format**:
 - YAML-style display of stages and jobs
 - Jobs ordered by dependencies within each stage
-- Shows image, script commands, needs, and `allow-failures` (when set) for each job
+- Shows image, script commands, needs, and `failures` for each job
 - Output is for display only (not a valid pipeline config)
 
 **Exit Codes**:

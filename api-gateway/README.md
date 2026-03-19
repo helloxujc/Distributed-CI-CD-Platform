@@ -126,7 +126,7 @@ Returns details of a specific stage, including all jobs.
 
 **Endpoint**: `GET /api/v1/pipelines/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}`
 
-Returns details of a specific job, including the `allow-failures` flag indicating whether the job was configured to allow failures.
+Returns details of a specific job, including the `failures` flag indicating whether the job was configured to allow failures.
 
 ---
 
