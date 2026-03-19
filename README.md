@@ -75,20 +75,24 @@ build:
       image: gradle:8.12-jdk21
       script:
          - ./gradlew classes
+      failures: false
 test:
    unittests:
       image: gradle:8.12-jdk21
       script:
          - ./gradlew test
+      failures: false
    reports:
       image: gradle:8.12-jdk21
       script:
          - ./gradlew check
+      failures: false
 docs:
    javadoc:
       image: gradle:8.12-jdk21
       script:
          - ./gradlew javadoc
+      failures: false
 ```
 
 **Note**: The output of `dryrun` is valid YAML but not a valid pipeline configuration format. It shows the execution plan with jobs organized by stage in execution order, respecting job dependencies defined via `needs`.
@@ -476,15 +480,18 @@ build:
         image: maven:3.9-eclipse-temurin-21
         script:
             - mvn -B clean package -DskipTests
+        failures: false
 test:
     spotbugs:
         image: maven:3.9-eclipse-temurin-21
         script:
             - mvn -B spotbugs:check
+        failures: false
     checkstyle:
         image: maven:3.9-eclipse-temurin-21
         script:
             - mvn -B checkstyle:check
+        failures: false
     unit-tests:
         image: maven:3.9-eclipse-temurin-21
         script:
@@ -492,6 +499,7 @@ test:
         needs:
             - spotbugs
             - checkstyle
+        failures: false
     bats-tests:
         image: eclipse-temurin:21-alpine
         script:
@@ -499,11 +507,13 @@ test:
             - bats bats/calctl.bats
         needs:
             - unit-tests
+        failures: false
 doc:
     javadoc:
         image: maven:3.9-eclipse-temurin-21
         script:
             - mvn -B javadoc:javadoc
+        failures: false
 ```
 
 **1b. Run the pipeline:**
@@ -591,18 +601,22 @@ pipeline:
       status: SUCCESS
       start: '<timestamp>'
       end: '<timestamp>'
+      failures: false
     - name: checkstyle
       status: SUCCESS
       start: '<timestamp>'
       end: '<timestamp>'
+      failures: false
     - name: unit-tests
       status: SUCCESS
       start: '<timestamp>'
       end: '<timestamp>'
+      failures: false
     - name: bats-tests
       status: SUCCESS
       start: '<timestamp>'
       end: '<timestamp>'
+      failures: false
 ```
 
 ```bash
@@ -628,6 +642,7 @@ pipeline:
       status: SUCCESS
       start: '<timestamp>'
       end: '<timestamp>'
+      failures: false
 ```
 
 ---
@@ -660,13 +675,15 @@ cicd dryrun .pipelines/click-ci.yaml
 ```
 
 Expected output:
-```yaml
+```
+OK: dryrun validation succeeded
 build:
   install:
     image: python:3.12-slim
     script:
     - pip install pytest
     - pip install -e .
+    failures: false
 test:
   unit-tests:
     image: python:3.12-slim
@@ -674,6 +691,7 @@ test:
     - pip install pytest
     - pip install -e .
     - pytest tests/test_basic.py -v
+    failures: false
 ```
 
 **2c. Run the pipeline (fails at the test stage):**

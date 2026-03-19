@@ -125,7 +125,32 @@ cicd dryrun .pipelines/default.yaml
 - YAML-style display of stages and jobs
 - Jobs ordered by dependencies within each stage
 - Shows image, script commands, needs, and `failures` for each job
+- `failures:` is always emitted for every job, defaulting to `false` when not set in the YAML
 - Output is for display only (not a valid pipeline config)
+
+**Example output**:
+```
+OK: dryrun validation succeeded
+build:
+    compile:
+        image: gradle:jdk21
+        script:
+            - gradle compileJava
+        failures: false
+    security-scan:
+        image: aquasec/trivy:latest
+        script:
+            - trivy image gradle:jdk21
+        failures: true
+test:
+    unit-tests:
+        image: gradle:jdk21
+        script:
+            - gradle test
+        needs:
+            - compile
+        failures: false
+```
 
 **Exit Codes**:
 - `0` - Validation and preview successful
