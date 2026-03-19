@@ -333,7 +333,7 @@ flaky-analysis:
   - image: maven:3.8-jdk21
   - script: mvn verify -Pflakycheck
   - needs: [compile]
-  - allow-failures: true   # pipeline continues even if this job fails
+  - failures: true   # pipeline continues even if this job fails
 
 deploy-app:
   - stage: deploy
@@ -457,13 +457,18 @@ export ORG_GRADLE_PROJECT_mavenCentralPassword=<sonatype-token-password>
 6. **Dependencies:** Referenced jobs must exist and be in same stage
 7. **Circular Dependencies:** Not allowed (detected via topological sort)
 8. **Pipeline Names:** Must be unique within a directory
-9. **allow-failures:** Optional boolean field on jobs. Must be `true` or `false`; any other type is a validation error. Defaults to `false` when omitted.
+9. **failures:** Optional boolean field on jobs. Must be `true` or `false`; any other type is a validation error. Defaults to `false` when omitted.
 
 ## Version History
 
-### 1.1.0 (Current)
-- Add `allow-failures` optional boolean field to `Job`
-- YAML key `allow-failures: true/false` maps to `Job.isAllowFailures()`
+### 1.2.0 (Current)
+- Rename YAML key `allow-failures` → `failures`
+- `Job.isFailures()` replaces `Job.isAllowFailures()`
+- Dryrun formatter always emits `failures:` for every job (not only when `true`)
+
+### 1.1.0
+- Add `failures` optional boolean field to `Job`
+- YAML key `failures: true/false` maps to `Job.isFailures()`
 - Defaults to `false` when the key is absent — fully backward compatible
 - Validation rejects non-boolean values with a precise error message
 

@@ -75,20 +75,24 @@ build:
       image: gradle:8.12-jdk21
       script:
          - ./gradlew classes
+      failures: false
 test:
    unittests:
       image: gradle:8.12-jdk21
       script:
          - ./gradlew test
+      failures: false
    reports:
       image: gradle:8.12-jdk21
       script:
          - ./gradlew check
+      failures: false
 docs:
    javadoc:
       image: gradle:8.12-jdk21
       script:
          - ./gradlew javadoc
+      failures: false
 ```
 
 **Note**: The output of `dryrun` is valid YAML but not a valid pipeline configuration format. It shows the execution plan with jobs organized by stage in execution order, respecting job dependencies defined via `needs`.
@@ -170,7 +174,7 @@ The system operates as a distributed architecture with four main components:
 - Pipeline orchestration and job execution (port 8081)
 - Git workspace preparation (clone, checkout)
 - Docker-based container execution
-- Sequential job processing with fail-fast behavior (overridden per job with `allow-failures: true`)
+- Sequential job processing with fail-fast behavior (overridden per job with `failures: true`)
 - Execution history persistence to PostgreSQL
 
 **Report Service**
@@ -234,7 +238,7 @@ jobs:
 | `<job-name>.image` | String | ✅ | Docker image from DockerHub |
 | `<job-name>.script` | String or List[String] | ✅ | Command(s) to execute |
 | `<job-name>.needs` | List[String] | ⭕ | Job dependencies (same stage only) |
-| `<job-name>.allow-failures` | Boolean | ⭕ | If `true`, pipeline continues even if this job fails. Default: `false` |
+| `<job-name>.failures` | Boolean | ⭕ | If `true`, pipeline continues even if this job fails. Default: `false` |
 
 ### Validation Rules
 
@@ -388,7 +392,7 @@ The execution system implements sequential job processing with fail-fast behavio
 3. Prepare workspace (clone repository, checkout commit)
 4. Pre-create all stage/job DB records as `PENDING`
 5. Execute jobs sequentially in Docker containers
-6. Stop on first failure (fail-fast), unless job has `allow-failures: true`
+6. Stop on first failure (fail-fast), unless job has `failures: true`
 7. Mark remaining jobs as SKIPPED
 8. Clean up workspace and containers
 9. Return aggregated results with DB-assigned run number
@@ -478,15 +482,18 @@ build:
         image: maven:3.9-eclipse-temurin-21
         script:
             - mvn -B clean package -DskipTests
+        failures: false
 test:
     spotbugs:
         image: maven:3.9-eclipse-temurin-21
         script:
             - mvn -B spotbugs:check
+        failures: false
     checkstyle:
         image: maven:3.9-eclipse-temurin-21
         script:
             - mvn -B checkstyle:check
+        failures: false
     unit-tests:
         image: maven:3.9-eclipse-temurin-21
         script:
@@ -494,6 +501,7 @@ test:
         needs:
             - spotbugs
             - checkstyle
+        failures: false
     bats-tests:
         image: eclipse-temurin:21-alpine
         script:
@@ -501,11 +509,13 @@ test:
             - bats bats/calctl.bats
         needs:
             - unit-tests
+        failures: false
 doc:
     javadoc:
         image: maven:3.9-eclipse-temurin-21
         script:
             - mvn -B javadoc:javadoc
+        failures: false
 ```
 
 **1b. Run the pipeline:**
@@ -593,18 +603,22 @@ pipeline:
       status: SUCCESS
       start: '<timestamp>'
       end: '<timestamp>'
+      failures: false
     - name: checkstyle
       status: SUCCESS
       start: '<timestamp>'
       end: '<timestamp>'
+      failures: false
     - name: unit-tests
       status: SUCCESS
       start: '<timestamp>'
       end: '<timestamp>'
+      failures: false
     - name: bats-tests
       status: SUCCESS
       start: '<timestamp>'
       end: '<timestamp>'
+      failures: false
 ```
 
 ```bash
@@ -630,6 +644,7 @@ pipeline:
       status: SUCCESS
       start: '<timestamp>'
       end: '<timestamp>'
+      failures: false
 ```
 
 ---
@@ -662,13 +677,15 @@ cicd dryrun .pipelines/click-ci.yaml
 ```
 
 Expected output:
-```yaml
+```
+OK: dryrun validation succeeded
 build:
   install:
     image: python:3.12-slim
     script:
     - pip install pytest
     - pip install -e .
+    failures: false
 test:
   unit-tests:
     image: python:3.12-slim
@@ -676,6 +693,7 @@ test:
     - pip install pytest
     - pip install -e .
     - pytest tests/test_basic.py -v
+    failures: false
 ```
 
 **2c. Run the pipeline (fails at the test stage):**
@@ -973,7 +991,7 @@ jobs:
     - stage: security
     - image: aquasec/trivy:latest
     - script: trivy image gradle:jdk21
-    - allow-failures: true
+    - failures: true
 
   deploy-staging:
     - stage: deploy
