@@ -202,13 +202,11 @@ class GitMetadataTest {
     GitMetadata metadata = new GitMetadata(
         "git@github.com:user/repo.git",
         "feature-branch",
-        "xyz789",
-        "token-123"
+        "xyz789"
     );
 
     assertEquals("git@github.com:user/repo.git", metadata.getRepositoryUrl());
     assertEquals("feature-branch", metadata.getBranch());
     assertEquals("xyz789", metadata.getCommitHash());
-    assertEquals("token-123", metadata.getAccessToken());
   }
 }

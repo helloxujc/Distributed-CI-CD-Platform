@@ -5,7 +5,6 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.ToString;
 
 /**
  * DTO carrying Git repository metadata required to locate and clone the
@@ -66,11 +65,4 @@ public class GitMetadata {
   @NotBlank(message = "Commit hash is required")
   private String commitHash;
 
-  /**
-   * Optional access token for private repositories.
-   *
-   * <p>This value should not be logged or persisted.
-   */
-  @ToString.Exclude
-  private String accessToken;
 }

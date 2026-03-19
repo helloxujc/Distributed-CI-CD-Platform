@@ -150,59 +150,18 @@ class PipelineControllerTest {
   }
 
   @Test
-  void executePipeline_success_withNullAccessToken() {
-    PipelineExecutionRequest nullTokenRequest = PipelineExecutionRequest.builder()
+  void executePipeline_success_withGitMetadata() {
+    PipelineExecutionRequest gitRequest = PipelineExecutionRequest.builder()
         .pipelineName("test-pipeline")
         .gitMetadata(GitMetadata.builder()
             .repositoryUrl("https://example.com/repo.git")
             .branch("main")
             .commitHash("abc123")
-            .accessToken(null)
             .build())
         .build();
     when(executionServiceClient.executePipeline(any())).thenReturn(Mono.just(response));
 
-    StepVerifier.create(pipelineController.executePipeline(nullTokenRequest))
-        .expectNextMatches(entity ->
-            entity.getStatusCode() == HttpStatus.CREATED
-                && "exec-123".equals(entity.getBody().getExecutionId()))
-        .verifyComplete();
-  }
-
-  @Test
-  void executePipeline_success_withBlankAccessToken() {
-    PipelineExecutionRequest blankTokenRequest = PipelineExecutionRequest.builder()
-        .pipelineName("test-pipeline")
-        .gitMetadata(GitMetadata.builder()
-            .repositoryUrl("https://example.com/repo.git")
-            .branch("main")
-            .commitHash("abc123")
-            .accessToken("   ")
-            .build())
-        .build();
-    when(executionServiceClient.executePipeline(any())).thenReturn(Mono.just(response));
-
-    StepVerifier.create(pipelineController.executePipeline(blankTokenRequest))
-        .expectNextMatches(entity ->
-            entity.getStatusCode() == HttpStatus.CREATED
-                && "exec-123".equals(entity.getBody().getExecutionId()))
-        .verifyComplete();
-  }
-
-  @Test
-  void executePipeline_success_withNonBlankAccessToken() {
-    PipelineExecutionRequest tokenRequest = PipelineExecutionRequest.builder()
-        .pipelineName("test-pipeline")
-        .gitMetadata(GitMetadata.builder()
-            .repositoryUrl("https://example.com/repo.git")
-            .branch("main")
-            .commitHash("abc123")
-            .accessToken("token-123")
-            .build())
-        .build();
-    when(executionServiceClient.executePipeline(any())).thenReturn(Mono.just(response));
-
-    StepVerifier.create(pipelineController.executePipeline(tokenRequest))
+    StepVerifier.create(pipelineController.executePipeline(gitRequest))
         .expectNextMatches(entity ->
             entity.getStatusCode() == HttpStatus.CREATED
                 && "exec-123".equals(entity.getBody().getExecutionId()))
