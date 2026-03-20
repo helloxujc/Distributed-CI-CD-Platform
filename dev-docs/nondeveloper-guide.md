@@ -3,7 +3,8 @@
 This guide is for evaluators who want to run the CI/CD system on Ubuntu 24.04.
 You do **not** need to know how to program. No Java, Python, or other language runtimes are required.
 
-The only software you need to install is **Git** and **Docker**.
+The only software you need to install is **Git** and **Docker**. If you want to run the system
+on Kubernetes, install **kubectl** and **minikube** as well.
 
 ---
 
@@ -37,6 +38,24 @@ docker --version
 ```
 
 You should see something like `Docker version 26.1.3`.
+
+---
+
+## Optional — Install Kubernetes Tools (kubectl + minikube)
+
+If you plan to use Kubernetes, install kubectl and minikube:
+
+```bash
+# kubectl
+curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+sudo install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
+kubectl version --client
+
+# minikube
+curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+sudo install minikube-linux-amd64 /usr/local/bin/minikube
+minikube version
+```
 
 ---
 
@@ -173,6 +192,31 @@ If all of the above succeed, your installation is complete.
 Follow the **[Evaluator Guide](../README.md#evaluator-guide)** to run examples after installing 
 the system.
 
+---
+
+## Kubernetes Usage (Minikube)
+
+If you are running the services in Kubernetes instead of Docker Compose, start Minikube and
+deploy the manifests:
+
+```bash
+minikube start
+kubectl apply -R -f k8s/
+kubectl get pods -w
+```
+
+Then use the helper script to keep the API Gateway reachable at a fixed local URL:
+
+```bash
+source k8s/port-forward-api-gateway.sh
+```
+
+This forwards `svc/api-gateway` to `localhost:8080` and sets
+`CICD_GATEWAY_BASE_URL=http://localhost:8080` for your current shell.
+
+If you publish multi-arch Docker images (amd64/arm64), Kubernetes can pull them directly
+without any local image build step.
+
 By default, `cicd run` uses the repository HTTPS remote URL. Use the optional `--local` flag to
 force the local repository path instead.
 
@@ -187,3 +231,9 @@ docker compose down
 ```
 
 This shuts down all containers. Your past pipeline run history will be lost when the system is stopped.
+
+If you started services with Kubernetes, delete the resources instead:
+
+```bash
+kubectl delete -R -f k8s/
+```
