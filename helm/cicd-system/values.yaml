@@ -1,0 +1,80 @@
+image:
+  repository: cs7580cteamcicd
+  tag: latest
+  pullPolicy: IfNotPresent
+
+postgres:
+  enabled: true
+  host: ""
+  port: 5432
+  database: cicd
+  storage: 1Gi
+  credentials:
+    user: cG9zdGdyZXM=      # base64: postgres
+    password: Y2ljZA==       # base64: cicd
+
+rabbitmq:
+  enabled: true
+  host: ""
+  port: 5672
+  storage: 1Gi
+  credentials:
+    user: Z3Vlc3Q=           # base64: guest
+    password: Z3Vlc3Q=       # base64: guest
+
+redis:
+  enabled: true
+  host: ""
+  port: 6379
+  storage: 1Gi
+
+apiGateway:
+  service:
+    type: LoadBalancer
+    port: 8080
+
+resources:
+  stateless:
+    apiGateway:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+    executionService:
+      requests:
+        cpu: "250m"
+        memory: "512Mi"
+      limits:
+        cpu: "1000m"
+        memory: "1Gi"
+    reportService:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+  stateful:
+    postgres:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+    rabbitmq:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+    redis:
+      requests:
+        cpu: "100m"
+        memory: "128Mi"
+      limits:
+        cpu: "250m"
+        memory: "256Mi"
