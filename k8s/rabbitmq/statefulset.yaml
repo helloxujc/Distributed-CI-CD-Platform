@@ -41,6 +41,7 @@ spec:
                 - ping
             initialDelaySeconds: 20
             periodSeconds: 10
+            timeoutSeconds: 10
           livenessProbe:
             exec:
               command:
@@ -48,6 +49,7 @@ spec:
                 - ping
             initialDelaySeconds: 40
             periodSeconds: 20
+            timeoutSeconds: 10
       volumes:
         - name: rabbitmq-storage
           persistentVolumeClaim:
