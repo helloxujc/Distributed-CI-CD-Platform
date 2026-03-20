@@ -25,6 +25,16 @@ spec:
               until nc -z postgres 5432; do
                 sleep 2;
               done
+        - name: wait-for-rabbitmq
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for rabbitmq:5672...";
+              until nc -z rabbitmq 5672; do
+                sleep 2;
+              done
       containers:
         - name: execution-service
           image: cs7580cteamcicd/execution-service:latest
