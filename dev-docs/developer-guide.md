@@ -15,6 +15,8 @@ Install the following tools before proceeding.
 | **Docker** | 20+ | Daemon must be running; Docker Compose v2 included |
 | **Gradle** | 8.x | The Gradle wrapper (`./gradlew`) is included — no separate install needed |
 | **PostgreSQL** | 15+ | Run via Docker (recommended) or native install |
+| **kubectl** | Latest | Required for Kubernetes deployment (optional) |
+| **minikube** | Latest | Local Kubernetes cluster (optional) |
 
 Verify your environment:
 
@@ -24,6 +26,8 @@ git --version
 docker --version
 docker compose version
 ./gradlew --version   # uses the wrapper in the repo
+kubectl version --client   # if using Kubernetes
+minikube version           # if using Kubernetes
 ```
 
 ---
@@ -200,6 +204,29 @@ Open four terminals and run one command in each.
 export PATH="$PWD/cli/build/install/cicd:$PATH"
 cicd --help
 ```
+
+### Kubernetes (Minikube) Usage
+
+Start Minikube and deploy the manifests:
+
+```bash
+minikube start
+kubectl apply -R -f k8s/
+kubectl get pods -w
+```
+
+Then use the port-forward helper to keep the API Gateway reachable on a stable local port
+and to set the CLI base URL:
+
+```bash
+source k8s/port-forward-api-gateway.sh
+```
+
+This forwards `svc/api-gateway` to `localhost:8080` and exports
+`CICD_GATEWAY_BASE_URL=http://localhost:8080` in your current shell.
+
+If you publish multi-arch Docker images (amd64/arm64) to the registry, Kubernetes can pull
+them directly and you can skip any local image build step.
 
 ### Running with Docker Compose (All Services)
 
