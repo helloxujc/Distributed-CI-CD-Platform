@@ -10,6 +10,7 @@ import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
 import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import java.nio.file.Path;
+import org.apache.logging.log4j.internal.annotation.SuppressFBWarnings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -49,6 +50,11 @@ import org.springframework.stereotype.Component;
  * @see RabbitMQConfig
  * @see ExecutionService#executeFromMessage
  */
+@SuppressFBWarnings(
+    value = "EI_EXPOSE_REP2",
+    justification = "ExecutionService, ExecutionPersistenceService, and WorkspaceService are "
+        + "Spring-managed singleton beans; storing the references is intentional and safe."
+)
 @Component
 public class PipelineExecutionConsumer {
 

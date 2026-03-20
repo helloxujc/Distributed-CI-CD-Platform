@@ -15,6 +15,7 @@ import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import jakarta.validation.Valid;
 import java.util.UUID;
+import org.apache.logging.log4j.internal.annotation.SuppressFBWarnings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -59,6 +60,11 @@ import reactor.core.scheduler.Schedulers;
  * @see ExecutionService
  * @see WorkspaceService
  */
+@SuppressFBWarnings(
+    value = "EI_EXPOSE_REP2",
+    justification = "ExecutionPersistenceService and RabbitTemplate are Spring-managed singleton "
+        + "beans; storing the references is intentional and safe."
+)
 @RestController
 @RequestMapping("/api/v1/execution")
 public class ExecutionController {
