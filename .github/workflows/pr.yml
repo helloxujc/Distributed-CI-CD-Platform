@@ -97,3 +97,12 @@ jobs:
       - run: chmod +x gradlew
       - name: Javadoc
         run: ./gradlew javadoc
+
+  helm-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+      - name: Lint Helm chart
+        run: helm lint helm/cicd-system
