@@ -3,6 +3,7 @@ package edu.northeastern.cs7580.cicd.executionservice.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
+import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import edu.northeastern.cs7580.cicd.executionservice.entity.JobRunEntity;
 import edu.northeastern.cs7580.cicd.executionservice.entity.StageRunEntity;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
@@ -109,7 +110,7 @@ class ExecutionPersistenceServiceIntegrationTest {
         .block(Duration.ofSeconds(5));
     assertThat(pipelineId).isNotNull();
 
-    var pipelineRun = service.createPipelineRun(pipelineId, GIT)
+    var pipelineRun = service.createPipelineRun(pipelineId, GIT, ExecutionStatus.RUNNING)
         .block(Duration.ofSeconds(5));
     assertThat(pipelineRun).isNotNull();
 

@@ -149,7 +149,7 @@ class ExecutionServiceTest {
 
     when(persistenceService.upsertPipeline(anyString(), any()))
         .thenReturn(Mono.just(1L));
-    when(persistenceService.createPipelineRun(anyLong(), any()))
+    when(persistenceService.createPipelineRun(anyLong(), any(), any()))
         .thenReturn(Mono.just(PIPELINE_RUN));
     when(persistenceService.preCreateStagesAndJobs(anyLong(), any()))
         .thenReturn(Mono.just(
@@ -302,7 +302,7 @@ class ExecutionServiceTest {
   void executeSequential_emptyPlan_returnsSuccessWithNoJobs() {
     when(persistenceService.upsertPipeline(anyString(), any()))
         .thenReturn(Mono.just(1L));
-    when(persistenceService.createPipelineRun(anyLong(), any()))
+    when(persistenceService.createPipelineRun(anyLong(), any(), any()))
         .thenReturn(Mono.just(PIPELINE_RUN));
     when(persistenceService.preCreateStagesAndJobs(anyLong(), any()))
         .thenReturn(Mono.just(Map.of()));
@@ -444,7 +444,7 @@ class ExecutionServiceTest {
   private void setupPersistence() {
     when(persistenceService.upsertPipeline(anyString(), any()))
         .thenReturn(Mono.just(1L));
-    when(persistenceService.createPipelineRun(anyLong(), any()))
+    when(persistenceService.createPipelineRun(anyLong(), any(), any()))
         .thenReturn(Mono.just(PIPELINE_RUN));
     when(persistenceService.preCreateStagesAndJobs(anyLong(), any()))
         .thenReturn(Mono.just(
