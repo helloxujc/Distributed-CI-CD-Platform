@@ -98,4 +98,15 @@ public class PipelineRunEntity {
    */
   @Column("updated_at")
   private OffsetDateTime updatedAt;
+
+  /**
+   * Human-readable error message populated when the run fails due to an internal
+   * consumer error (e.g. unexpected exception during execution).
+   *
+   * <p>{@code null} for successful runs and runs that failed at the job level.
+   * Only set when the failure originates inside the execution infrastructure
+   * itself, so the user knows to file an issue rather than fix their pipeline.</p>
+   */
+  @Column("error_message")
+  private String errorMessage;
 }

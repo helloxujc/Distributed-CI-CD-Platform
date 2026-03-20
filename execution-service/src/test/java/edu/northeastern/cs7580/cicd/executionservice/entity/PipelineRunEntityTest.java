@@ -180,7 +180,7 @@ class PipelineRunEntityTest {
     PipelineRunEntity entity = new PipelineRunEntity(
         1L, 10L, 3, ExecutionStatus.RUNNING.name(),
         "main", "abc123",
-        NOW, NOW.plusMinutes(5), NOW, NOW);
+        NOW, NOW.plusMinutes(5), NOW, NOW, null);
 
     assertThat(entity.getId()).isEqualTo(1L);
     assertThat(entity.getPipelineId()).isEqualTo(10L);

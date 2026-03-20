@@ -105,7 +105,7 @@ class ExecutionPersistenceServiceTest {
 
   @Test
   void createPipelineRun_nullPipelineId_returnsEmpty() {
-    StepVerifier.create(service.createPipelineRun(null, GIT))
+    StepVerifier.create(service.createPipelineRun(null, GIT, ExecutionStatus.RUNNING))
         .verifyComplete();
 
     verify(pipelineRunRepo, never()).save(any());
@@ -121,7 +121,7 @@ class ExecutionPersistenceServiceTest {
     when(pipelineRunRepo.save(any())).thenReturn(Mono.just(saved));
     when(pipelineRunRepo.findById(10L)).thenReturn(Mono.just(saved));
 
-    StepVerifier.create(service.createPipelineRun(1L, GIT))
+    StepVerifier.create(service.createPipelineRun(1L, GIT, ExecutionStatus.RUNNING))
         .assertNext(result -> {
           assertThat(result.getId()).isEqualTo(10L);
           assertThat(result.getRunNo()).isEqualTo(1);
@@ -134,7 +134,7 @@ class ExecutionPersistenceServiceTest {
   void createPipelineRun_dbError_returnsEmpty() {
     when(pipelineRunRepo.save(any())).thenReturn(Mono.error(new RuntimeException("DB down")));
 
-    StepVerifier.create(service.createPipelineRun(1L, GIT))
+    StepVerifier.create(service.createPipelineRun(1L, GIT, ExecutionStatus.RUNNING))
         .verifyComplete();
   }
 
