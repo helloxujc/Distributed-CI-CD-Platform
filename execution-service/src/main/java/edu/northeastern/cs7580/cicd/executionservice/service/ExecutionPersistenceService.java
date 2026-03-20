@@ -111,7 +111,7 @@ public class ExecutionPersistenceService {
   }
 
   /**
-   * Inserts a new {@code pipeline_runs} row with {@code status=RUNNING} and returns
+   * Inserts a new {@code pipeline_runs} row with the given initial status and returns
    * the saved entity.
    *
    * <p>{@code run_no} is assigned automatically by a PostgreSQL {@code BEFORE INSERT}
@@ -120,12 +120,19 @@ public class ExecutionPersistenceService {
    * after INSERT so the returned {@link PipelineRunEntity} always contains the
    * trigger-assigned {@code runNo}.
    *
-   * @param pipelineId surrogate ID of the parent pipeline; {@code null} is a no-op
-   * @param git        Git metadata (branch and commit hash) to record on the run
+   * <p>Pass {@link ExecutionStatus#PENDING} when the run is being enqueued for async
+   * execution (the consumer will transition it to {@link ExecutionStatus#RUNNING}).
+   * Pass {@link ExecutionStatus#RUNNING} for synchronous execution paths.
+   *
+   * @param pipelineId    surrogate ID of the parent pipeline; {@code null} is a no-op
+   * @param git           Git metadata (branch and commit hash) to record on the run
+   * @param initialStatus the initial status to persist (typically {@code PENDING} or
+   *                      {@code RUNNING})
    * @return {@code Mono} emitting the saved {@link PipelineRunEntity} with {@code id}
    *         and {@code runNo} populated, or empty on DB failure
    */
-  public Mono<PipelineRunEntity> createPipelineRun(Long pipelineId, GitMetadata git) {
+  public Mono<PipelineRunEntity> createPipelineRun(Long pipelineId, GitMetadata git,
+                                                   ExecutionStatus initialStatus) {
     if (pipelineId == null) {
       return Mono.empty();
     }
@@ -133,7 +140,7 @@ public class ExecutionPersistenceService {
     OffsetDateTime now = OffsetDateTime.now();
     PipelineRunEntity entity = PipelineRunEntity.builder()
         .pipelineId(pipelineId)
-        .status(ExecutionStatus.RUNNING.name())
+        .status(initialStatus.name())
         .gitBranch(git.getBranch())
         .gitHash(git.getCommitHash())
         .startTime(now)
@@ -171,6 +178,67 @@ public class ExecutionPersistenceService {
         .then()
         .onErrorResume(e -> {
           log.warn("DB: failed to update pipeline_run id={} — {}", runId, e.getMessage());
+          return Mono.empty();
+        });
+  }
+
+  /**
+   * Transitions a {@code pipeline_runs} row from {@code PENDING} to {@code RUNNING}
+   * and records the actual start time.
+   *
+   * <p>Called by the consumer at the moment it begins executing the pipeline,
+   * after picking up the message from the queue.</p>
+   *
+   * @param runId surrogate ID of the row to update; {@code null} is a no-op
+   * @return {@code Mono} completing when the update finishes; errors are swallowed
+   */
+  public Mono<Void> markPipelineRunRunning(Long runId) {
+    if (runId == null) {
+      return Mono.empty();
+    }
+    return pipelineRunRepo.findById(runId)
+        .flatMap(entity -> {
+          entity.setStatus(ExecutionStatus.RUNNING.name());
+          entity.setStartTime(OffsetDateTime.now());
+          entity.setUpdatedAt(OffsetDateTime.now());
+          return pipelineRunRepo.save(entity);
+        })
+        .then()
+        .onErrorResume(e -> {
+          log.warn("DB: failed to mark pipeline_run id={} as RUNNING — {}", runId,
+              e.getMessage());
+          return Mono.empty();
+        });
+  }
+
+  /**
+   * Marks a {@code pipeline_runs} row as {@code FAILED} with an internal error message.
+   *
+   * <p>Called by the consumer's catch block when an unexpected exception occurs
+   * during execution (i.e. not a job-level failure). The {@code errorMessage} is
+   * surfaced to the user via {@code cicd status} so they know the failure was
+   * infrastructure-related and should file an issue.</p>
+   *
+   * @param runId        surrogate ID of the row to update; {@code null} is a no-op
+   * @param errorMessage human-readable description of the internal error
+   * @return {@code Mono} completing when the update finishes; errors are swallowed
+   */
+  public Mono<Void> markPipelineRunFailed(Long runId, String errorMessage) {
+    if (runId == null) {
+      return Mono.empty();
+    }
+    return pipelineRunRepo.findById(runId)
+        .flatMap(entity -> {
+          entity.setStatus(ExecutionStatus.FAILED.name());
+          entity.setErrorMessage(errorMessage);
+          entity.setEndTime(OffsetDateTime.now());
+          entity.setUpdatedAt(OffsetDateTime.now());
+          return pipelineRunRepo.save(entity);
+        })
+        .then()
+        .onErrorResume(e -> {
+          log.warn("DB: failed to mark pipeline_run id={} as FAILED — {}", runId,
+              e.getMessage());
           return Mono.empty();
         });
   }

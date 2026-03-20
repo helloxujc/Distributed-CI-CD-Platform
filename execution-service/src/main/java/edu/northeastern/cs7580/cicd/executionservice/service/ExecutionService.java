@@ -1,6 +1,7 @@
 package edu.northeastern.cs7580.cicd.executionservice.service;
 
 import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
+import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionMessage;
 import edu.northeastern.cs7580.cicd.executionservice.entity.PipelineRunEntity;
 import edu.northeastern.cs7580.cicd.executionservice.executor.DockerExecutor;
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
@@ -123,7 +124,8 @@ public class ExecutionService {
                                                  Path workspacePath) {
     return persistenceService.upsertPipeline(pipelineName, gitMetadata)
 
-        .flatMap(pipelineId -> persistenceService.createPipelineRun(pipelineId, gitMetadata))
+        .flatMap(pipelineId -> persistenceService.createPipelineRun(pipelineId, gitMetadata,
+            ExecutionStatus.RUNNING))
 
         .flatMap(pipelineRun ->
             persistenceService.preCreateStagesAndJobs(pipelineRun.getId(), plan)
