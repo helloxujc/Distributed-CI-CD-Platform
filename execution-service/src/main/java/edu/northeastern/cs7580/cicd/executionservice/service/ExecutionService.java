@@ -160,6 +160,81 @@ public class ExecutionService {
   }
 
   /**
+   * Sets up the DB records needed for an async pipeline run and returns the data
+   * required to build a {@link PipelineExecutionMessage}.
+   *
+   * <p>This is the first half of the async execution flow, called by the HTTP
+   * endpoint before publishing to RabbitMQ:
+   * <pre>
+   *   upsertPipeline
+   *     → createPipelineRun (status=PENDING)
+   *     → preCreateStagesAndJobs (all PENDING)
+   *     → return (runId, runNo, idMap)
+   * </pre>
+   *
+   * <p>If any DB step fails the chain emits empty, which the controller treats
+   * as a 500 — no orphaned records are left because nothing was committed.</p>
+   *
+   * @param plan         validated execution plan
+   * @param gitMetadata  repository metadata
+   * @param pipelineName logical name of the pipeline
+   * @return {@code Mono} emitting the message payload needed to publish to the
+   *         queue, or empty on DB failure
+   */
+  public Mono<PipelineExecutionMessage> initializePipelineRun(ExecutionPlan plan,
+                                                              GitMetadata gitMetadata,
+                                                              String pipelineName,
+                                                              String pipelineFilePath) {
+    return persistenceService.upsertPipeline(pipelineName, gitMetadata)
+        .flatMap(pipelineId -> persistenceService.createPipelineRun(pipelineId, gitMetadata,
+            ExecutionStatus.PENDING))
+        .flatMap(pipelineRun ->
+            persistenceService.preCreateStagesAndJobs(pipelineRun.getId(), plan)
+                .map(idMap -> PipelineExecutionMessage.builder()
+                    .runId(pipelineRun.getId())
+                    .runNo(pipelineRun.getRunNo())
+                    .pipelineName(pipelineName)
+                    .pipelineFilePath(pipelineFilePath)
+                    .gitMetadata(gitMetadata)
+                    .idMap(idMap)
+                    .build())
+        );
+  }
+
+  /**
+   * Executes a pipeline run picked up from the RabbitMQ queue.
+   *
+   * <p>This is the second half of the async execution flow, called by the
+   * consumer on a separate thread:
+   * <pre>
+   *   markPipelineRunRunning
+   *     → [blocking] executeWithWorkspace   ← Docker calls here
+   *     → updatePipelineRun (SUCCESS or FAILED)
+   * </pre>
+   *
+   * <p>This method is intentionally synchronous — it is always called from the
+   * consumer, which runs on a RabbitMQ listener thread, so blocking is safe.</p>
+   *
+   * @param plan          validated execution plan (re-parsed by the consumer)
+   * @param workspacePath path to the freshly-cloned repository workspace
+   * @param runId         surrogate PK of the {@code pipeline_runs} row to update
+   * @param idMap         pre-created stage/job DB ids from {@link #initializePipelineRun}
+   */
+  public void executeFromMessage(ExecutionPlan plan,
+                                 Path workspacePath,
+                                 Long runId,
+                                 Map<String, Map<String, Long>> idMap) {
+    persistenceService.markPipelineRunRunning(runId).block();
+
+    ExecutionResult result = executeWithWorkspace(plan, workspacePath, idMap);
+
+    ExecutionStatus finalStatus = result.isSuccess()
+        ? ExecutionStatus.SUCCESS
+        : ExecutionStatus.FAILED;
+    persistenceService.updatePipelineRun(runId, finalStatus).block();
+  }
+
+  /**
    * Iterates over every stage and job in the plan, running each job in Docker and
    * recording the outcome using the pre-created DB row IDs in {@code idMap}.
    *

@@ -183,6 +183,28 @@ public class ExecutionPersistenceService {
   }
 
   /**
+   * Deletes a {@code pipeline_runs} row and all its associated {@code stage_runs}
+   * and {@code job_runs} rows (via {@code ON DELETE CASCADE}).
+   *
+   * <p>Called by the HTTP endpoint when the RabbitMQ publish step fails after
+   * DB records have already been created. This ensures no orphaned {@code PENDING}
+   * rows are left behind when a submission cannot be queued.</p>
+   *
+   * @param runId surrogate ID of the row to delete; {@code null} is a no-op
+   * @return {@code Mono} completing when the delete finishes; errors are swallowed
+   */
+  public Mono<Void> rollbackPipelineRun(Long runId) {
+    if (runId == null) {
+      return Mono.empty();
+    }
+    return pipelineRunRepo.deleteById(runId)
+        .onErrorResume(e -> {
+          log.warn("DB: failed to rollback pipeline_run id={} — {}", runId, e.getMessage());
+          return Mono.empty();
+        });
+  }
+
+  /**
    * Transitions a {@code pipeline_runs} row from {@code PENDING} to {@code RUNNING}
    * and records the actual start time.
    *
