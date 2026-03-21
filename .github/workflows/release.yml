@@ -98,10 +98,17 @@ jobs:
           tar -czf cicd-linux-x64.tar.gz \
             -C cli/build cicd-linux-x64
 
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Package Helm chart
+        run: helm package helm/cicd-system
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             cicd-linux-x64.tar.gz
             docker-compose.yml
+            cicd-system-*.tgz
           generate_release_notes: true
