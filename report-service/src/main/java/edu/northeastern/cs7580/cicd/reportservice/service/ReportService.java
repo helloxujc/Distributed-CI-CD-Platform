@@ -14,8 +14,6 @@ import edu.northeastern.cs7580.cicd.reportservice.entity.JobRun;
 import edu.northeastern.cs7580.cicd.reportservice.entity.Pipeline;
 import edu.northeastern.cs7580.cicd.reportservice.entity.PipelineRun;
 import edu.northeastern.cs7580.cicd.reportservice.entity.StageRun;
-import java.util.Comparator;
-import java.util.Map;
 import edu.northeastern.cs7580.cicd.reportservice.exception.ResourceNotFoundException;
 import edu.northeastern.cs7580.cicd.reportservice.repository.JobRunRepository;
 import edu.northeastern.cs7580.cicd.reportservice.repository.PipelineRepository;
@@ -23,6 +21,8 @@ import edu.northeastern.cs7580.cicd.reportservice.repository.PipelineRunReposito
 import edu.northeastern.cs7580.cicd.reportservice.repository.StageRunRepository;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;

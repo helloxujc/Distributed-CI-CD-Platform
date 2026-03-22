@@ -3,6 +3,7 @@ package edu.northeastern.cs7580.cicd.cli;
 import edu.northeastern.cs7580.cicd.cli.command.DryrunCommand;
 import edu.northeastern.cs7580.cicd.cli.command.ReportCommand;
 import edu.northeastern.cs7580.cicd.cli.command.RunCommand;
+import edu.northeastern.cs7580.cicd.cli.command.StatusCommand;
 import edu.northeastern.cs7580.cicd.cli.command.VerifyCommand;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -45,6 +46,7 @@ import picocli.CommandLine.Command;
         VerifyCommand.class,
         DryrunCommand.class,
         RunCommand.class,
+        StatusCommand.class,
         ReportCommand.class
     }
 )
