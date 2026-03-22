@@ -17,6 +17,7 @@ Install the following tools before proceeding.
 | **PostgreSQL** | 15+ | Run via Docker (recommended) or native install |
 | **kubectl** | Latest | Required for Kubernetes deployment (optional) |
 | **minikube** | Latest | Local Kubernetes cluster (optional) |
+| **Helm** | 3.12+ | Required for Helm-based K8s deployment (optional) |
 
 Verify your environment:
 
@@ -28,6 +29,7 @@ docker compose version
 ./gradlew --version   # uses the wrapper in the repo
 kubectl version --client   # if using Kubernetes
 minikube version           # if using Kubernetes
+helm version               # if using Helm
 ```
 
 ---
@@ -103,19 +105,19 @@ Each Spring Boot service has a bootJar task that produces a runnable JAR:
 
 ## Running Services
 
-### Start Infrastructure (PostgreSQL)
+### Start Infrastructure (PostgreSQL + RabbitMQ)
 
-The Execution Service requires PostgreSQL. The easiest way to start just the infrastructure dependencies is:
+The Execution Service requires PostgreSQL and RabbitMQ. Start both with:
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres rabbitmq
 ```
 
-Wait for PostgreSQL to be healthy before starting any services:
+Wait for both to be healthy before starting any services:
 
 ```bash
 docker compose ps
-# postgres container should show "healthy"
+# postgres and rabbitmq containers should show "healthy"
 ```
 
 Alternatively, run a standalone PostgreSQL container:
@@ -143,6 +145,8 @@ Each service reads configuration from environment variables with sensible defaul
 | `DB_NAME` | `cicd` | Database name |
 | `DB_USER` | `postgres` | Database user |
 | `DB_PASSWORD` | `cicd` | Database password |
+| `RABBITMQ_HOST` | `localhost` | RabbitMQ host |
+| `RABBITMQ_PORT` | `5672` | RabbitMQ AMQP port |
 
 **Report Service** (`report-service`, port 8082):
 
@@ -205,28 +209,9 @@ export PATH="$PWD/cli/build/install/cicd:$PATH"
 cicd --help
 ```
 
-### Kubernetes (Minikube) Usage
+### Kubernetes + Helm Deployment
 
-Start Minikube and deploy the manifests:
-
-```bash
-minikube start
-kubectl apply -R -f k8s/
-kubectl get pods -w
-```
-
-Then use the port-forward helper to keep the API Gateway reachable on a stable local port
-and to set the CLI base URL:
-
-```bash
-source k8s/port-forward-api-gateway.sh
-```
-
-This forwards `svc/api-gateway` to `localhost:8080` and exports
-`CICD_GATEWAY_BASE_URL=http://localhost:8080` in your current shell.
-
-If you publish multi-arch Docker images (amd64/arm64) to the registry, Kubernetes can pull
-them directly and you can skip any local image build step.
+See the **[Kubernetes & Helm Guide](k8s-and-helm-guide.md)** for full instructions covering Helm deployment, raw manifest deployment, CLI connection, and Helm values reference.
 
 ### Running with Docker Compose (All Services)
 

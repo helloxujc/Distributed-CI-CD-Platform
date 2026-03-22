@@ -41,21 +41,9 @@ You should see something like `Docker version 26.1.3`.
 
 ---
 
-## Optional — Install Kubernetes Tools (kubectl + minikube)
+## Optional — Kubernetes Deployment
 
-If you plan to use Kubernetes, install kubectl and minikube:
-
-```bash
-# kubectl
-curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
-sudo install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
-kubectl version --client
-
-# minikube
-curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
-sudo install minikube-linux-amd64 /usr/local/bin/minikube
-minikube version
-```
+If you plan to run the system on Kubernetes instead of Docker Compose, see the **[Kubernetes & Helm Guide](k8s-and-helm-guide.md)** for installation and deployment instructions.
 
 ---
 
@@ -194,31 +182,9 @@ the system.
 
 ---
 
-## Kubernetes Usage (Minikube)
+## Kubernetes Usage
 
-If you are running the services in Kubernetes instead of Docker Compose, start Minikube and
-deploy the manifests:
-
-```bash
-minikube start
-kubectl apply -R -f k8s/
-kubectl get pods -w
-```
-
-Then use the helper script to keep the API Gateway reachable at a fixed local URL:
-
-```bash
-source k8s/port-forward-api-gateway.sh
-```
-
-This forwards `svc/api-gateway` to `localhost:8080` and sets
-`CICD_GATEWAY_BASE_URL=http://localhost:8080` for your current shell.
-
-If you publish multi-arch Docker images (amd64/arm64), Kubernetes can pull them directly
-without any local image build step.
-
-By default, `cicd run` uses the repository HTTPS remote URL. Use the optional `--local` flag to
-force the local repository path instead.
+If you are running the services in Kubernetes instead of Docker Compose, see the **[Kubernetes & Helm Guide](k8s-and-helm-guide.md)** for full setup and deployment instructions.
 
 ---
 

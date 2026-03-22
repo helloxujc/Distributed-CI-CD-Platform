@@ -74,10 +74,14 @@ The system is composed of 4 major components: **CLI**, **API Gateway**, **REST S
 ### REST Service Dependencies
 
 - **Spring Boot 4.0.2**
-- **Spring Web** – REST API support
+- **Spring WebFlux** – Reactive REST API support
+- **Spring Cloud Gateway** – API Gateway routing (API Gateway service)
 - **Spring Validation** – Input validation
-- **Spring Data JPA** – Database access
-- **PostgreSQL JDBC Driver**
+- **Spring Data R2DBC** – Reactive database access
+- **PostgreSQL R2DBC Driver** – Reactive PostgreSQL connectivity
+- **RabbitMQ (AMQP)** – Async pipeline execution messaging
+- **Resilience4j** – Circuit breaker and retry (API Gateway)
+- **Flyway** – Database schema migrations
 - **JUnit 5** – Unit and integration tests
 
 ---
@@ -116,13 +120,29 @@ The system is composed of 4 major components: **CLI**, **API Gateway**, **REST S
     - Store stage and job execution records
     - Support reporting queries
 
+### Message Queue
+
+- **RabbitMQ** – Decouples pipeline submission from execution; durable exchange and queue
+
 ### Local Development
 
-- PostgreSQL running locally (Docker or native installation)
+- PostgreSQL + RabbitMQ running via Docker Compose
 
 ---
 
-## 6. CI/CD Configuration
+## 6. Deployment
+
+### Options
+
+| Method | Tool | Notes |
+|--------|------|-------|
+| Local development | Docker Compose | All services + PostgreSQL + RabbitMQ |
+| Kubernetes | `kubectl apply -R -f k8s/` | Raw manifests (Deployments, StatefulSets) |
+| Kubernetes (recommended) | Helm 3 — `helm install cicd ./helm/cicd-system` | Full chart with configurable `values.yaml` |
+
+---
+
+## 8. CI/CD Configuration
 
 Our repository will use GitHub Actions for CI/CD.
 
@@ -159,7 +179,7 @@ Triggered on release or tag.
 
 ---
 
-## 7. Repositories
+## 9. Repositories
 
 We plan to use a single Git repository for this project.
 

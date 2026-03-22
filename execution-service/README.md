@@ -1,6 +1,6 @@
 # Execution Service
 
-The Execution Service is the core orchestration component of the CI/CD pipeline system. It receives execution requests from the API Gateway, clones Git workspaces, reads and validates pipeline configuration from the workspace, and executes pipeline jobs sequentially inside Docker containers with fail-fast behavior.
+The Execution Service is the core orchestration component of the CI/CD pipeline system. It accepts execution requests from the API Gateway, validates the pipeline configuration, initializes database records, and publishes the execution to a RabbitMQ queue — returning `202 Accepted` immediately. An async consumer then clones the Git workspace, re-parses the pipeline YAML, and executes jobs sequentially inside Docker containers with fail-fast behavior.
 
 ## Overview
 
@@ -8,6 +8,7 @@ As part of the microservices architecture (Phase 2), the Execution Service decou
 
 ### Purpose
 
+- **Async Execution**: Non-blocking pipeline submission via RabbitMQ; returns 202 immediately
 - **Pipeline Orchestration**: Sequential execution of jobs in topological order
 - **Workspace Management**: Git repository cloning and checkout for each execution
 - **Container Execution**: Isolated job execution in Docker containers
@@ -49,6 +50,10 @@ src/main/java/edu/northeastern/cs7580/cicd/executionservice/
 │   ├── PipelineRunRepository.java
 │   ├── StageRunRepository.java
 │   └── JobRunRepository.java
+├── messaging/
+│   ├── PipelineExecutionMessage.java   # RabbitMQ message payload
+│   ├── PipelineExecutionConsumer.java  # Async RabbitMQ consumer
+│   └── RabbitMQConfig.java             # Exchange, queue, binding definitions
 ├── exception/
 │   ├── DockerException.java            # Docker operation errors
 │   └── WorkspaceException.java         # Workspace preparation errors
@@ -58,16 +63,24 @@ src/main/java/edu/northeastern/cs7580/cicd/executionservice/
 
 ### Execution Flow
 
-The service implements a comprehensive execution pipeline:
+The service uses an async publish-subscribe pattern via RabbitMQ:
 
-1. **Request Reception**: Receive execution request from API Gateway
-2. **Workspace Preparation**: Clone Git repository and checkout branch/commit
-3. **Plan Generation**: Read pipeline YAML from cloned workspace, validate, and create execution plan with topologically sorted jobs
-4. **Database Setup**: Upsert pipeline definition, open pipeline run as `RUNNING`, pre-create all stage/job rows as `PENDING`
-5. **Sequential Execution**: Execute jobs one-by-one using Docker, updating DB status transitions as each job progresses
-6. **Result Collection**: Aggregate job results into execution result
-7. **Workspace Cleanup**: Remove temporary workspace directory
-8. **Response**: Return execution response with run number to API Gateway
+**Submission (HTTP handler — fast path):**
+1. Receive execution request from API Gateway
+2. Validate pipeline YAML — return HTTP 400 if invalid
+3. Upsert pipeline definition, create pipeline run as `PENDING`, pre-create all stage/job rows as `PENDING`
+4. Publish `PipelineExecutionMessage` to RabbitMQ exchange
+5. Return `202 Accepted` immediately with assigned run number
+
+**Execution (async RabbitMQ consumer):**
+1. Consumer picks message from durable queue
+2. Clone Git repository and checkout branch/commit
+3. Re-parse pipeline YAML and create execution plan with topologically sorted jobs
+4. Mark run as `RUNNING`
+5. Execute jobs one-by-one using Docker, updating DB status as each job progresses
+6. Stop on first failure (fail-fast), unless job has `failures: true`
+7. Mark remaining jobs as `SKIPPED`
+8. Clean up workspace; mark run as `SUCCESS` or `FAILED`
 
 ## API Endpoints
 
@@ -90,27 +103,18 @@ Executes a complete pipeline by cloning the repository and running the specified
 }
 ```
 
-**Response** (HTTP 201 - Success):
+**Response** (HTTP 202 - Accepted):
 ```json
 {
   "executionId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
   "pipelineName": "default",
   "runNumber": 42,
-  "status": "SUCCESS",
-  "message": "Pipeline completed successfully. All 5 jobs passed."
+  "status": "PENDING",
+  "message": "Pipeline queued for execution"
 }
 ```
 
-**Response** (HTTP 201 - Failed):
-```json
-{
-  "executionId": "f7e8d9c0-b1a2-3456-789a-bcdef0123456",
-  "pipelineName": "default",
-  "runNumber": 43,
-  "status": "FAILED",
-  "message": "Pipeline failed at job 'test'"
-}
-```
+Use `GET /api/v1/status/{pipeline}/runs/{runNo}` (Report Service) to track progress.
 
 **Response** (HTTP 400 - Validation Error):
 ```json
@@ -279,9 +283,34 @@ Override configuration via environment:
 # Service port
 SERVER_PORT=8081
 
+# Database
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=cicd
+DB_USERNAME=postgres
+DB_PASSWORD=cicd
+
+# RabbitMQ
+RABBITMQ_HOST=localhost
+RABBITMQ_PORT=5672
+
 # Docker host (if not using default)
 DOCKER_HOST=unix:///var/run/docker.sock
 ```
+
+### Kubernetes Deployment
+
+```bash
+# Apply all k8s manifests (from repo root)
+kubectl apply -f k8s/postgres/
+kubectl apply -f k8s/rabbitmq/
+kubectl apply -f k8s/execution-service/
+
+# Or deploy the full system via Helm
+helm install cicd-system helm/cicd-system/
+```
+
+The Execution Service K8s Deployment mounts the Docker socket (`/var/run/docker.sock`) so it can execute jobs in containers on the host, and a `/tmp` volume for workspace directories.
 
 ### Configuration Examples
 
@@ -450,9 +479,11 @@ curl -X POST http://localhost:8081/api/v1/execution/execute \
 ### Core Dependencies
 
 - **Spring Boot** 4.x: Application framework
-- **Spring Web**: REST API support
+- **Spring WebFlux**: Reactive web framework for non-blocking I/O
 - **Spring Validation**: Request validation with Jakarta Bean Validation
-- **Spring Data JPA**: Repository layer for PostgreSQL persistence
+- **Spring Data R2DBC**: Reactive repository layer for PostgreSQL persistence
+- **RabbitMQ (AMQP)**: Async message queue for decoupled pipeline execution
+- **Flyway**: Database schema migrations
 - **Docker Java**: Docker API client library
 - **JGit**: Git operations (clone, checkout)
 - **Lombok**: Reduce boilerplate code
@@ -468,7 +499,8 @@ curl -X POST http://localhost:8081/api/v1/execution/execute \
 ### Database
 
 - **PostgreSQL**: Execution history persistence
-- **Hibernate**: JPA provider with PostgreSQL ENUM type support
+- **R2DBC PostgreSQL driver**: Reactive PostgreSQL connectivity
+- **Flyway**: Version-controlled schema migrations
 - **PostgreSQL triggers**: Auto-increment `run_no` per pipeline, `updated_at` maintenance
 
 ### Testing
@@ -476,7 +508,7 @@ curl -X POST http://localhost:8081/api/v1/execution/execute \
 - **JUnit 5**: Testing framework
 - **Spring Test**: Integration testing support
 - **Mockito**: Mocking framework for unit tests
-- **Testcontainers** (future): Docker-based integration tests
+- **TestContainers**: Real PostgreSQL instances for R2DBC integration tests
 
 ## Logging
 
