@@ -29,15 +29,23 @@ into the container, which is impractical for day-to-day use.
 
 | Tool | Minimum version | Purpose |
 |---|---|---|
+| `docker` | 20+ | Required as the minikube driver and for building images |
 | `kubectl` | 1.28 | Cluster interaction |
 | `helm` | 3.12 | Chart deployment |
 | A running K8s cluster | — | minikube / kind for local; any cloud provider for production |
+
+> **Docker is required.** minikube uses Docker as its default driver to create the local cluster node. Install Docker before proceeding — see the **[Docker Compose Guide — Install Docker](docker-guide.md#install-docker)** for instructions.
 
 The cluster nodes must be able to reach Docker Hub to pull the `cs7580cteamcicd` images.
 
 ### Installing prerequisites (Ubuntu)
 
 ```bash
+# Docker (required before minikube)
+sudo apt install -y ca-certificates curl gnupg
+curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker $USER && newgrp docker
+
 # kubectl
 curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
 sudo install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
