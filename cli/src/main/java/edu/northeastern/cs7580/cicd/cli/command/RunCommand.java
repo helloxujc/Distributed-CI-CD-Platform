@@ -205,17 +205,11 @@ public final class RunCommand implements Callable<Integer> {
     try {
       RunResponseDto response = executionClient.executePipeline(request);
 
-      System.out.println("Pipeline started. Execution ID: " + response.getExecutionId());
-      System.out.println("Status: " + response.getStatus());
-
-      if (response.getMessage() != null && !response.getMessage().isBlank()) {
-        System.out.println(response.getMessage());
+      if ("VALIDATION_FAILED".equals(response.getStatus())) {
+        System.err.println(response.getMessage());
+        return ExitCodes.CONFIG_VALIDATION_ERROR;
       }
-
-      if ("FAILED".equals(response.getStatus())
-          || "VALIDATION_FAILED".equals(response.getStatus())) {
-        return ExitCodes.RUNTIME_EXECUTION_ERROR;
-      }
+      System.out.println(response.getMessage());
       return ExitCodes.OK;
 
     } catch (Exception e) {

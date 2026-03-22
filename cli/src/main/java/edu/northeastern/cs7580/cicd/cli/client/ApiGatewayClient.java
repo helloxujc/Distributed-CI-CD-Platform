@@ -84,7 +84,8 @@ public final class ApiGatewayClient implements PipelineExecutionClient {
     HttpResponse<String> response =
         httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
 
-    if (response.statusCode() >= 200 && response.statusCode() < 300) {
+    if (response.statusCode() >= 200 && response.statusCode() < 300
+        || response.statusCode() == 400) {
       return objectMapper.readValue(response.body(), RunResponseDto.class);
     }
 

@@ -2,6 +2,7 @@ package edu.northeastern.cs7580.cicd.cli.command;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.northeastern.cs7580.cicd.cli.client.PipelineExecutionClient;
 import edu.northeastern.cs7580.cicd.cli.client.dto.RunRequestDto;
@@ -9,7 +10,10 @@ import edu.northeastern.cs7580.cicd.cli.client.dto.RunResponseDto;
 import edu.northeastern.cs7580.cicd.cli.core.ExitCodes;
 import edu.northeastern.cs7580.cicd.cli.core.GitStateValidator;
 import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.eclipse.jgit.api.Git;
@@ -164,15 +168,66 @@ class RunCommandHttpTest {
   }
 
   @Test
-  void run_failedStatus_returnsRuntimeExecutionError() throws Exception {
+  void run_success_printsRunMessage() throws Exception {
     FakeExecutionClient fakeClient = new FakeExecutionClient();
-    fakeClient.nextResponse = createResponse("exec-1", "FAILED", "Pipeline failed");
+    fakeClient.nextResponse = createResponse("exec-1", "PENDING", "CI run: 5");
 
     RunCommand cmd = createCommand(fakeClient);
-    CommandLine line = new CommandLine(cmd);
 
-    int exitCode = line.execute("--name", "default");
-    assertEquals(ExitCodes.RUNTIME_EXECUTION_ERROR, exitCode);
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    PrintStream originalOut = System.out;
+    System.setOut(new PrintStream(out, false, StandardCharsets.UTF_8));
+    try {
+      int exitCode = new CommandLine(cmd).execute("--name", "default");
+      assertEquals(ExitCodes.OK, exitCode);
+    } finally {
+      System.setOut(originalOut);
+    }
+
+    assertTrue(out.toString(StandardCharsets.UTF_8).contains("CI run: 5"));
+  }
+
+  @Test
+  void run_validationFailed_printsToStderrAndReturnsConfigValidationError() throws Exception {
+    FakeExecutionClient fakeClient = new FakeExecutionClient();
+    fakeClient.nextResponse = createResponse("exec-2", "VALIDATION_FAILED",
+        "Pipeline validation failed: missing required field 'image'");
+
+    RunCommand cmd = createCommand(fakeClient);
+
+    ByteArrayOutputStream err = new ByteArrayOutputStream();
+    PrintStream originalErr = System.err;
+    System.setErr(new PrintStream(err, false, StandardCharsets.UTF_8));
+    try {
+      int exitCode = new CommandLine(cmd).execute("--name", "default");
+      assertEquals(ExitCodes.CONFIG_VALIDATION_ERROR, exitCode);
+    } finally {
+      System.setErr(originalErr);
+    }
+
+    assertTrue(err.toString(StandardCharsets.UTF_8).contains("Pipeline validation failed"));
+  }
+
+  @Test
+  void run_internalError_printsMessageToStderrAndReturnsError() {
+    FakeExecutionClient fakeClient = new FakeExecutionClient();
+    fakeClient.throwOnExecute = new RuntimeException(
+        "Internal error: your request was valid but the system encountered an unexpected error."
+            + " Please file an issue.");
+
+    RunCommand cmd = createCommand(fakeClient);
+
+    ByteArrayOutputStream err = new ByteArrayOutputStream();
+    PrintStream originalErr = System.err;
+    System.setErr(new PrintStream(err, false, StandardCharsets.UTF_8));
+    try {
+      int exitCode = new CommandLine(cmd).execute("--name", "default");
+      assertEquals(ExitCodes.RUNTIME_EXECUTION_ERROR, exitCode);
+    } finally {
+      System.setErr(originalErr);
+    }
+
+    assertTrue(err.toString(StandardCharsets.UTF_8).contains("Please file an issue"));
   }
 
   /**
