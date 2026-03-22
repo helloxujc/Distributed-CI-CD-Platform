@@ -15,7 +15,9 @@
 
 ## Overview
 
-This document describes the design and architecture of a custom CI/CD system built with a **microservices architecture**. The system enables developers to run pipeline configurations locally and remotely, supporting YAML-based pipeline definitions, Docker container execution, and comprehensive reporting capabilities.
+This document describes the design and architecture of a custom CI/CD system built with a **microservices architecture
+**. The system enables developers to run pipeline configurations locally and remotely, supporting YAML-based pipeline
+definitions, Docker container execution, and comprehensive reporting capabilities.
 
 ### Design Goals
 
@@ -33,11 +35,12 @@ This document describes the design and architecture of a custom CI/CD system bui
 This system uses a **microservices architecture** where:
 
 - Each service has a single, well-defined responsibility
-- Services communicate via REST APIs
+- Services communicate via REST APIs and message queues
 - Services can be scaled independently
 - Services can be developed and deployed independently
 - CLI is a client tool, not a system component
-- **Synchronous execution**: The HTTP connection stays open for the full pipeline duration and returns the complete result in a single response
+- **Asynchronous execution**: Pipeline submissions return `202 Accepted` immediately; a RabbitMQ consumer handles actual
+  execution
 - **Shared database**: Both Execution and Report services access the same PostgreSQL database
 - **Clear data ownership**: Execution Service writes data, Report Service reads data
 - **Simplicity over complexity**: Direct database access for better performance
@@ -48,69 +51,71 @@ This system uses a **microservices architecture** where:
 - **Phase 2**: All microservices run remotely (cloud/server, same architecture)
 
 **Note:** The CLI is considered a client tool and runs on the developer's machine in both phases.
-
 ---
 
 ## Architecture Overview
 
 ### Port Allocation
 
-
-| Service           | Port | Purpose                                     |
-| ----------------- | ---- | ------------------------------------------- |
-| API Gateway       | 8080 | Main entry point for CLI                    |
-| Execution Service | 8081 | Pipeline execution and Docker orchestration |
-| Report Service    | 8082 | Query and report generation                 |
-| PostgreSQL        | 5432 | Persistent data storage                     |
+| Service           | Port  | Purpose                                     |
+|-------------------|-------|---------------------------------------------|
+| API Gateway       | 8080  | Main entry point for CLI                    |
+| Execution Service | 8081  | Pipeline execution and Docker orchestration |
+| Report Service    | 8082  | Query and report generation                 |
+| PostgreSQL        | 5432  | Persistent data storage                     |
+| RabbitMQ (AMQP)   | 5672  | Async message queue for pipeline execution  |
+| RabbitMQ Mgmt UI  | 15672 | RabbitMQ management console                 |
 
 ### Phase 1: Local Microservices
 
 ```mermaid
 graph TB
-    subgraph UserMachine ["User Machine - localhost"]
-        subgraph CLI["CLI<br/>(cicd command)"]
-            PipelineLibInCLI["pipeline-lib<br/>(Verify / Dryrun)"]
-        end
-       APIGateway["API Gateway<br/>:8080<br/>(Load balancing / Routing)"]
+subgraph UserMachine ["User Machine - localhost"]
+    subgraph CLI["CLI<br/>(cicd command)"]
+        PipelineLibInCLI["pipeline-lib<br/>(Verify / Dryrun)"]
+    end
+    APIGateway["API Gateway<br/>:8080<br/>(Load balancing / Routing)"]
 
-        subgraph FileSystem ["File System"]
-            LocalFile["Local Files<br/>(.pipelines/*.yaml)"]
-            LocalGit["Local Git Repository<br/>(Committed versions)"]
-        end
-
-        subgraph ExecutionService ["Execution Service<br/>:8081<br/>(Execute jobs)"]
-            PipelineLibInExec["pipeline-lib"]
-        end
-
-        subgraph ReportService ["Report Service<br/>:8082<br/>(Generate reports)"]
-        end
-
-        subgraph Infrastructure ["Infrastructure"]
-            Docker[Docker Engine]
-            DB[(PostgreSQL<br/>:5432)]
-        end
-
-        CLI -->|run/report<br/>HTTP API| APIGateway
-        PipelineLibInCLI -->|Validate branch / commit<br/>for run command| LocalGit
-        PipelineLibInCLI -->|verify / dryrun<br/>Read local files| LocalFile
-
-        APIGateway -->|Route /run| ExecutionService
-        APIGateway -->|Route /report| ReportService
-
-        PipelineLibInExec -->|Read committed configs| LocalGit
-        ExecutionService -->|Pull & run containers| Docker
-        ExecutionService -->|INSERT / UPDATE<br/>Database operations| DB
-
-        ReportService -->|Read report data| DB
+    subgraph FileSystem ["File System"]
+        LocalFile["Local Files<br/>(.pipelines/*.yaml)"]
+        LocalGit["Local Git Repository<br/>(Committed versions)"]
     end
 
-    style CLI fill:#E1F5FF, color: #666
-    style LocalGit fill:#e1ffe8, color: #666
-    style LocalFile fill:#fff9e1, color: #666
-    style APIGateway fill:#e1f5ff, color: #666
-    style ExecutionService fill:#ffe1f5, color: #666
-    style ReportService fill:#e1ffe1, color: #666
-    style DB fill:#d4f1f4, color: #666
+    subgraph ExecutionService ["Execution Service<br/>:8081<br/>(Execute jobs)"]
+        PipelineLibInExec["pipeline-lib"]
+    end
+
+    subgraph ReportService ["Report Service<br/>:8082<br/>(Generate reports)"]
+    
+
+    end
+
+    subgraph Infrastructure ["Infrastructure"]
+        Docker[Docker Engine]
+        DB[(PostgreSQL<br/>:5432)]
+    end
+
+    CLI -->|run/report<br/>HTTP API| APIGateway
+    PipelineLibInCLI -->|Validate branch / commit<br/>for run command| LocalGit
+    PipelineLibInCLI -->|verify / dryrun<br/>Read local files| LocalFile
+
+    APIGateway -->|Route /run| ExecutionService
+    APIGateway -->|Route /report| ReportService
+
+    PipelineLibInExec -->|Read committed configs| LocalGit
+    ExecutionService -->|Pull & run containers| Docker
+    ExecutionService -->|INSERT / UPDATE<br/>Database operations| DB
+
+    ReportService -->|Read report data| DB
+end
+
+style CLI fill:#E1F5FF, color:#666
+style LocalGit fill:#e1ffe8, color:#666
+style LocalFile fill:#fff9e1, color:#666
+style APIGateway fill:#e1f5ff, color:#666
+style ExecutionService fill:#ffe1f5, color:#666
+style ReportService fill:#e1ffe1, color:#666
+style DB fill:#d4f1f4, color:#666
 ```
 
 **Key Characteristics:**
@@ -131,74 +136,80 @@ Same architecture, deployed to remote infrastructure.
 
 ```mermaid
 graph TB
-    subgraph UserMachine ["User Machine"]
-        subgraph CLI[CLI<br/>cicd command]
-            PipelineLibInCLI["pipeline-lib<br/>(Verify / Dryrun)"]
+subgraph UserMachine ["User Machine"]
+    subgraph CLI[CLI<br/>cicd command]
+        PipelineLibInCLI["pipeline-lib<br/>(Verify / Dryrun)"]
+    end
+    LocalGit["Local Git Repository<br/>(Committed versions)"]
+    LocalFile["Local Files<br/>(.pipelines/*.yaml)"]
+end
+
+subgraph GitHost ["Git Hosting GitHub / GitLab"]
+    RemoteGit[Remote Git Repository<br/>]
+end
+
+subgraph Cloud ["Remote Server / Cloud (K8s / Docker Compose)"]
+    APIGateway["API Gateway<br/>(Load balancing / Routing)"]
+
+    subgraph ExecutionService [Execution Service]
+        subgraph Submission ["HTTP Handler"]
+            ExecController["ExecutionController<br/>(validate + init DB)"]
         end
-        LocalGit["Local Git Repository<br/>(Committed versions)"]
-        LocalFile["Local Files<br/>(.pipelines/*.yaml)"]
+        subgraph AsyncWorker ["Async Consumer"]
+            ExecConsumer["PipelineExecutionConsumer<br/>(RabbitMQ listener)"]
+            ExecWorker["ExecutionService<br/>(Docker execution)"]
+        end
+        PipelineLibInExec["pipeline-lib"]
     end
 
-    subgraph GitHost ["Git Hosting GitHub / GitLab"]
-        RemoteGit[Remote Git Repository<br/>]
+    subgraph ReportService ["Report Service<br/>(Generate reports)"]
     end
 
-    subgraph Cloud ["Remote Server / Cloud"]
-       APIGateway["API Gateway<br/>(Load balancing / Routing)"]
-
-        subgraph ExecutionService [Execution Service]
-            subgraph Worker ["Execution Components"]
-                ExecWorker["Pipeline Executor<br/>(Execute jobs)"]
-            end
-            PipelineLibInExec["pipeline-lib<br/>(Verify / Dryrun)"]
-        end
-
-        subgraph ReportService ["Report Service<br/>(Generate reports)"]
-        end
-
-        subgraph Infrastructure ["Infrastructure"]
-            DB[(PostgreSQL)]
-            Docker[Docker Engine]
-        end
-
-        APIGateway -->|Route /run| ExecutionService
-        APIGateway -->|Route /report| ReportService
-
-        ExecutionService -->|INSERT / UPDATE<br/>execution result| DB
-        ExecutionService -->|Execute containers| Docker
-        PipelineLibInExec -->|Read committed configs| RemoteGit
-
-       ReportService -->|Read report data| DB
+    subgraph Infrastructure ["Infrastructure"]
+        DB[(PostgreSQL)]
+        MQ[[RabbitMQ]]
+        Docker[Docker Engine]
     end
 
-    CLI -->|HTTPS run/report| APIGateway
-    PipelineLibInCLI -->|Validate branch / commit<br/>for run command| LocalGit
-    PipelineLibInCLI -->|verify / dryrun<br/>Read local files| LocalFile
+    APIGateway -->|Route /run| ExecController
+    APIGateway -->|Route /report + /status| ReportService
 
-    style CLI fill:#E1F5FF, color: #666
-    style LocalGit fill:#e1ffe8, color: #666
-    style LocalFile fill:#fff9e1, color: #666
-    style RemoteGit fill:#c8f7c5, color: #666
-    style APIGateway fill:#e1f5ff, color: #666
-    style ExecutionService fill:#ffe1f5,color:#666, color: #666
-    style ReportService fill:#e1ffe1,color:#666, color: #666
-    style ExecWorker fill:#ffd4e1, color: #666
-    style DB fill:#d4f1f4, color: #666
+    ExecController -->|202 Accepted| APIGateway
+    ExecController -->|publish message| MQ
+    MQ -->|consume| ExecConsumer
+    ExecConsumer --> ExecWorker
+    ExecWorker -->|INSERT / UPDATE<br/>execution result| DB
+    ExecWorker -->|Execute containers| Docker
+    PipelineLibInExec -->|Read committed configs| RemoteGit
+
+    ReportService -->|Read report data| DB
+end
+
+CLI -->|HTTPS run/report| APIGateway
+PipelineLibInCLI -->|Validate branch / commit<br/>for run command| LocalGit
+PipelineLibInCLI -->|verify / dryrun<br/>Read local files| LocalFile
+
+style CLI fill:#E1F5FF, color:#666
+style LocalGit fill:#e1ffe8, color:#666
+style LocalFile fill:#fff9e1, color:#666
+style RemoteGit fill:#c8f7c5, color:#666
+style APIGateway fill:#e1f5ff, color:#666
+style ExecutionService fill:#ffe1f5, color:#666
+style ReportService fill:#e1ffe1, color:#666
+style ExecWorker fill:#ffd4e1, color:#666
+style DB fill:#d4f1f4, color:#666
 ```
 
 **Key Characteristics:**
 
-- Same architecture as Phase 1
-- CLI still performs local validation by calling pipeline-lib directly
-- CLI performs remote operations (run/report) through the API Gateway
-- Deployed to cloud/remote servers
-- **Horizontally scalable**: Can run multiple service instances behind a load balancer
+- CLI performs local validation by calling pipeline-lib directly
+- CLI performs remote operations (`run`, `status`, `report`) through the API Gateway
+- **Asynchronous execution**: `POST /execute` returns `202 Accepted` immediately; RabbitMQ consumer runs the pipeline
+  independently
+- Deployed to cloud/remote servers (Docker Compose or Kubernetes via Helm)
+- **Horizontally scalable**: Multiple Execution Service instances each consume from the shared RabbitMQ queue
 - **Shared database**: Both services access same PostgreSQL instance
-- Scalable infrastructure
-- Production-ready monitoring
-- Managed database
-
-**Important:** The architecture doesn't change between Phase 1 and Phase 2. Only the deployment location changes.
+- **Durable queue**: RabbitMQ exchange and queue survive broker restarts
 
 ---
 
@@ -214,8 +225,9 @@ graph TB
 
 - `verify`: Validate pipeline configuration files (local execution)
 - `dryrun`: Parse and display execution plan (local execution)
-- `run`: Execute pipelines (calls Execution Service)
-- `report`: Query execution history (calls Report Service)
+- `run`: Submit pipeline for async execution (calls Execution Service, returns immediately with run number)
+- `status`: Query live or most recent execution status (calls Report Service)
+- `report`: Query full execution history (calls Report Service)
 
 **Local Operations:**
 
@@ -258,20 +270,21 @@ The system has two different file access patterns:
 
 1. **CLI Local Operations** (`verify`, `dryrun`):
 
-   - Direct filesystem access
-   - Reads `.pipelines/*.yaml` files as regular files
-   - Fast, works offline
-   - Used for validation and planning only
-   - Calls pipeline-lib directly — no network call
+    - Direct filesystem access
+    - Reads `.pipelines/*.yaml` files as regular files
+    - Fast, works offline
+    - Used for validation and planning only
+    - Calls pipeline-lib directly — no network call
 2. **Execution Service** (`run`):
 
-   - Git repository access via JGit
-   - Reads committed versions: `git show HEAD:.pipelines/default.yaml`
-   - Only considers committed files
-   - Uncommitted local changes are ignored
-   - Ensures reproducible builds
+    - Git repository access via JGit
+    - Reads committed versions: `git show HEAD:.pipelines/default.yaml`
+    - Only considers committed files
+    - Uncommitted local changes are ignored
+    - Ensures reproducible builds
 
-This separation ensures developers can validate configurations quickly while guaranteeing that actual execution uses only committed, version-controlled code.
+This separation ensures developers can validate configurations quickly while guaranteeing that actual execution uses
+only committed, version-controlled code.
 
 ---
 
@@ -293,11 +306,12 @@ This separation ensures developers can validate configurations quickly while gua
 
 **Routing Table:**
 
-
-| Endpoint                         | Routes To         | Target URL                                       | Purpose                  |
-| -------------------------------- | ----------------- | ------------------------------------------------ | ------------------------ |
-| `POST /api/v1/pipelines/execute` | Execution Service | `http://localhost:8081/api/v1/execution/execute` | Start pipeline execution |
-| `GET /api/v1/pipelines/report`   | Report Service    | `http://localhost:8082/api/v1/report`            | Query execution history  |
+| Endpoint                                               | Routes To         | Target URL                                               | Purpose                        |
+|--------------------------------------------------------|-------------------|----------------------------------------------------------|--------------------------------|
+| `POST /api/v1/pipelines/execute`                       | Execution Service | `http://execution-service:8081/api/v1/execution/execute` | Submit pipeline (202 Accepted) |
+| `GET /api/v1/pipelines/status?repo=...`                | Report Service    | `http://report-service:8082/api/v1/status`               | Active/recent run for repo     |
+| `GET /api/v1/pipelines/status/{pipeline}/runs/{runNo}` | Report Service    | `http://report-service:8082/api/v1/status/...`           | Live status for specific run   |
+| `GET /api/v1/pipelines/report/...`                     | Report Service    | `http://report-service:8082/api/v1/report/...`           | Query execution history        |
 
 **Configuration (application.yml):**
 
@@ -358,18 +372,27 @@ Report Service (Read-only)
 #### Internal Architecture
 
 ```
-Execution Service (Single Spring Boot WebFlux Application)
+Execution Service (Spring Boot WebFlux Application)
 │
-├── Controller Layer (REST API)
+├── Controller Layer (REST API — fast path)
 │   └── ExecutionController
 │       ├── POST /api/v1/execution/execute
-│       ├── Accepts PipelineExecutionRequest (validated with @Valid)
-│       ├── Offloads blocking JGit clone to Schedulers.boundedElastic()
-│       └── Returns Mono<ResponseEntity<PipelineExecutionResponse>>
+│       ├── Validates YAML, initialises DB records (PENDING), publishes to RabbitMQ
+│       └── Returns 202 Accepted immediately with run number
+│
+├── Messaging Layer (async consumer)
+│   ├── RabbitMQConfig
+│   │   ├── Declares durable DirectExchange: pipeline.execution.exchange
+│   │   ├── Declares durable Queue: pipeline.execution.queue
+│   │   └── Configures Jackson2JsonMessageConverter
+│   └── PipelineExecutionConsumer
+│       ├── Listens on pipeline.execution.queue
+│       ├── Clones workspace, re-parses YAML, drives ExecutionService
+│       └── Marks run FAILED if consumer throws unexpectedly
 │
 ├── Service Layer (Business Logic)
 │   ├── ExecutionService
-│   │   ├── Orchestrates the full pipeline run reactively
+│   │   ├── Orchestrates sequential job execution
 │   │   ├── Delegates DB writes to ExecutionPersistenceService
 │   │   └── Offloads blocking Docker execution to Schedulers.boundedElastic()
 │   ├── ExecutionPersistenceService
@@ -378,7 +401,7 @@ Execution Service (Single Spring Boot WebFlux Application)
 │   │   └── Fail-open: DB errors produce warnings but never abort execution
 │   └── WorkspaceService
 │       ├── Clone repository via JGit (blocking — called on boundedElastic)
-│       └── Cleanup workspace after execution (doFinally hook)
+│       └── Cleanup workspace after execution (finally block)
 │
 ├── Executor
 │   └── DockerExecutor
@@ -386,72 +409,78 @@ Execution Service (Single Spring Boot WebFlux Application)
 │       └── Called on boundedElastic thread inside ExecutionService
 │
 └── Repository Layer (Reactive Data Access — R2DBC)
-    ├── PipelineRepository  (CRUD on pipelines)
-    ├── PipelineRunRepository  (CRUD on pipeline_runs)
-    ├── StageRunRepository     (CRUD on stage_runs)
-    └── JobRunRepository       (CRUD on job_runs)
+    ├── PipelineRepository      (CRUD on pipelines)
+    ├── PipelineRunRepository   (CRUD on pipeline_runs)
+    ├── StageRunRepository      (CRUD on stage_runs)
+    └── JobRunRepository        (CRUD on job_runs)
 
 External Dependencies:
-└── pipeline-lib (Shared Library JAR)
-    ├── PipelineService         (createExecutionPlan)
-    ├── YamlParser
-    ├── CycleDetector
-    └── ExecutionPlanGenerator
+├── pipeline-lib (Shared Library JAR)
+│   ├── PipelineService         (createExecutionPlan)
+│   ├── YamlParser
+│   ├── CycleDetector
+│   └── ExecutionPlanGenerator
+└── RabbitMQ (message broker)
+    └── pipeline.execution.queue (durable, survives broker restarts)
 ```
 
 ---
 
 #### Execution Flow
 
-The service executes pipelines **synchronously within a bounded-elastic thread**, holding the HTTP connection open until the pipeline completes and returning the full result in a single response.
+The service uses an **async publish-subscribe pattern** via RabbitMQ. The HTTP handler returns immediately; a separate consumer drives actual execution.
 
 ```
+── SUBMISSION (HTTP handler — fast path) ──────────────────────────────────────
 POST /api/v1/execution/execute
   │
   ├─ [event-loop] Validate request (@Valid)
-  ├─ [boundedElastic] WorkspaceService.prepareWorkspace()   ← blocking JGit clone
-  ├─ [event-loop] PipelineService.createExecutionPlan()     ← parse YAML
+  ├─ [event-loop] PipelineService.validatePipeline()        ← parse + validate YAML
+  ├─ R2DBC: upsertPipeline
+  ├─ R2DBC: createPipelineRun  (status = PENDING)
+  ├─ R2DBC: preCreateStagesAndJobs  (all rows as PENDING)
+  ├─ RabbitMQ: publish PipelineExecutionMessage
   │
-  ├─ [reactive chain] ExecutionService.executeSequential()
-  │     ├─ R2DBC: upsertPipeline
-  │     ├─ R2DBC: createPipelineRun  (status = RUNNING)
-  │     ├─ R2DBC: preCreateStagesAndJobs  (all rows as PENDING)
-  │     │
-  │     └─ [boundedElastic] executeWithWorkspace()          ← blocking Docker loop
-  │           ├─ For each stage:
-  │           │     ├─ .block() markStageRunning
-  │           │     ├─ For each job:
-  │           │     │     ├─ Dependency check (canRun)
-  │           │     │     ├─ .block() markJobRunning
-  │           │     │     ├─ DockerExecutor.executeJob()    ← blocking
-  │           │     │     └─ .block() updateJobRun
-  │           │     └─ .block() updateStageRun
-  │           └─ Fail-fast: subsequent jobs → SKIPPED if any job fails
-  │
-  ├─ R2DBC: updatePipelineRun  (final status)
-  ├─ [doFinally] WorkspaceService.cleanupWorkspace()
-  │
-  └─ ResponseEntity<PipelineExecutionResponse>
-        ├─ 201 Created  + status=SUCCESS           (all jobs passed)
-        ├─ 201 Created  + status=FAILED            (job-level failure)
-        ├─ 400 Bad Request + status=VALIDATION_FAILED  (invalid YAML)
-        └─ 500 Internal Server Error               (unexpected crash)
-```
+  └─ 202 Accepted  + runNumber                              ← returns immediately
 
-**Why `.block()` is safe inside `executeWithWorkspace`:**
-The entire method runs on a `Schedulers.boundedElastic()` thread, so blocking that thread never stalls the R2DBC event loop.
+── ASYNC CONSUMER (RabbitMQ listener — independent thread) ────────────────────
+PipelineExecutionConsumer.consume(PipelineExecutionMessage)
+  │
+  ├─ R2DBC: updatePipelineRun  (status = RUNNING)
+  ├─ [boundedElastic] WorkspaceService.prepareWorkspace()   ← blocking JGit clone
+  ├─ PipelineService.createExecutionPlan()                  ← re-parse YAML
+  │
+  └─ ExecutionService.executeFromMessage()
+        ├─ For each stage:
+        │     ├─ markStageRunning
+        │     ├─ For each job:
+        │     │     ├─ Dependency check (canRun)
+        │     │     ├─ markJobRunning
+        │     │     ├─ DockerExecutor.executeJob()          ← blocking
+        │     │     └─ updateJobRun (SUCCESS / FAILED / SKIPPED)
+        │     └─ updateStageRun
+        │
+        ├─ R2DBC: updatePipelineRun  (SUCCESS / FAILED)
+        └─ [finally] WorkspaceService.cleanupWorkspace()
+
+  Error guard: if consumer throws, run is marked FAILED — never left in PENDING/RUNNING
+```
 
 ---
 
 #### Fail-fast Behaviour
 
-If any job fails, all subsequent jobs within the pipeline are marked `SKIPPED`. Execution does not abort mid-loop — every job always produces a result entry. Skipped jobs transition directly `PENDING → FAILED` without a `RUNNING` transition.
+If any job fails, all subsequent jobs within the pipeline are marked `SKIPPED`. Execution does not abort mid-loop —
+every job always produces a result entry. Skipped jobs transition directly `PENDING → FAILED` without a `RUNNING`
+transition.
 
 ---
 
 #### Fail-open DB Writes
 
-All database operations are delegated to `ExecutionPersistenceService`, which catches every exception internally. A DB outage produces warning logs but never interrupts pipeline execution. When the DB is unavailable the pipeline still runs and the returned `ExecutionResult` carries `runNumber=0`.
+All database operations are delegated to `ExecutionPersistenceService`, which catches every exception internally. A DB
+outage produces warning logs but never interrupts pipeline execution. When the DB is unavailable the pipeline still runs
+and the returned `ExecutionResult` carries `runNumber=0`.
 
 ---
 
@@ -474,22 +503,22 @@ pipeline-lib (JAR, no Spring context)
   └── PipelineServiceFactory.create()        (called in ExecutionController constructor)
 ```
 
-No task queue. No background worker. No separate worker thread pool. The HTTP request thread (on `boundedElastic`) drives the entire pipeline from clone to final DB write.
+The HTTP handler publishes to RabbitMQ and returns immediately. The consumer drives the entire pipeline from clone to final DB write on an independent thread.
 
 ---
 
 #### Thread Model
 
-
-| Operation                                      | Thread                                         |
-| ---------------------------------------------- | ---------------------------------------------- |
-| HTTP request handling                          | Netty event-loop (non-blocking)                |
-| JGit clone (`prepareWorkspace`)                | `boundedElastic`                               |
-| YAML parsing (`createExecutionPlan`)           | `boundedElastic` (inherits from `subscribeOn`) |
-| R2DBC queries (`upsertPipeline`, etc.)         | R2DBC connection pool thread                   |
-| Docker execution loop (`executeWithWorkspace`) | `boundedElastic`                               |
-| `.block()` calls inside Docker loop            | `boundedElastic` (safe)                        |
-| Workspace cleanup (`doFinally`)                | whichever thread signals termination           |
+| Operation                                    | Thread                              |
+|----------------------------------------------|-------------------------------------|
+| HTTP request handling (submission)           | Netty event-loop (non-blocking)     |
+| YAML validation + DB init + publish          | Netty event-loop / R2DBC pool       |
+| RabbitMQ consumer dispatch                   | Spring AMQP listener thread pool    |
+| JGit clone (`prepareWorkspace`)              | `boundedElastic`                    |
+| YAML parsing (`createExecutionPlan`)         | Consumer thread                     |
+| R2DBC queries (status updates)              | R2DBC connection pool thread        |
+| Docker execution loop                        | `boundedElastic`                    |
+| Workspace cleanup                            | `finally` block on consumer thread  |
 
 ---
 
@@ -513,36 +542,36 @@ No task queue. No background worker. No separate worker thread pool. The HTTP re
 
 **Response:** `PipelineExecutionResponse`
 
+| HTTP Status                 | `status` field      | Condition                          |
+|-----------------------------|---------------------|------------------------------------|
+| `202 Accepted`              | `PENDING`           | Queued successfully                |
+| `400 Bad Request`           | `VALIDATION_FAILED` | Pipeline YAML invalid              |
+| `500 Internal Server Error` | `FAILED`            | Unexpected runtime error           |
 
-| HTTP Status                 | `status` field      | Condition                |
-| --------------------------- | ------------------- | ------------------------ |
-| `201 Created`               | `SUCCESS`           | All jobs passed          |
-| `201 Created`               | `FAILED`            | One or more jobs failed  |
-| `400 Bad Request`           | `VALIDATION_FAILED` | Pipeline YAML invalid    |
-| `500 Internal Server Error` | `FAILED`            | Unexpected runtime error |
-
-> Both `SUCCESS` and `FAILED` outcomes return `201` because a `pipeline_runs` record was created in either case.
+> Use `GET /api/v1/status/{pipeline}/runs/{runNo}` (Report Service) to poll for `RUNNING`, `SUCCESS`, or `FAILED`.
 
 ---
 
 #### Key Functions
 
-- **`ExecutionController`**: Validates incoming request, orchestrates the workspace lifecycle (clone → execute → cleanup), and maps results to HTTP responses. Blocking I/O is always offloaded to `boundedElastic`.
-- **`ExecutionService`**: Drives the reactive DB setup chain, hands off to `executeWithWorkspace` on `boundedElastic`, and finalises the pipeline run record.
+- **`ExecutionController`**: Validates YAML, initialises DB records as PENDING, publishes `PipelineExecutionMessage` to RabbitMQ, returns 202 immediately.
+- **`PipelineExecutionConsumer`**: RabbitMQ listener that drives the full execution lifecycle asynchronously. Marks run FAILED if it throws unexpectedly.
+- **`RabbitMQConfig`**: Declares the durable exchange, queue, and binding; configures JSON message conversion.
+- **`ExecutionService`**: Orchestrates sequential job execution; delegates all DB writes to `ExecutionPersistenceService`.
 - **`ExecutionPersistenceService`**: All DB interactions. Fail-open design ensures a DB outage degrades gracefully rather than aborting execution.
-- **`WorkspaceService`**: Clones the repository via JGit into a temporary directory; cleans it up via `doFinally`.
-- **`DockerExecutor`**: Synchronous Docker API wrapper. Executed inside `executeWithWorkspace` on `boundedElastic`.
+- **`WorkspaceService`**: Clones the repository via JGit into a temporary directory; cleans it up in a `finally` block.
+- **`DockerExecutor`**: Synchronous Docker API wrapper. Executed on `boundedElastic`.
 - **`pipeline-lib`**: Parses the pipeline YAML into an `ExecutionPlan`. Used via `PipelineServiceFactory.create()` — no Spring context required.
 
 ---
 
 #### Scaling Characteristics
 
-- **Stateless**: No local state; safe to run multiple instances behind a load balancer
-- **Synchronous execution model**: Each HTTP request occupies one `boundedElastic` thread for the full duration of the pipeline run
-- **Bounded concurrency**: Spring WebFlux's `boundedElastic` scheduler limits the number of concurrent blocking threads, providing natural back-pressure
+- **Stateless**: No local state; safe to run multiple instances consuming from the same RabbitMQ queue
+- **Async execution model**: HTTP handler returns immediately; execution is fully decoupled from the submission request
+- **Horizontal scaling**: Multiple service instances each consume messages independently from RabbitMQ
+- **Back-pressure**: RabbitMQ prefetch=1 limits each consumer to one in-flight pipeline at a time
 - **I/O-bound**: Dominated by Docker pull/run times; DB and filesystem overhead is negligible
-- **Horizontal scaling**: Multiple service instances each handle independent pipeline runs
 
 ---
 
@@ -605,22 +634,28 @@ Report Service
 
 **Key Functions:**
 
-- **REST API Controller**: Receives report queries from CLI via API Gateway and delegates to `ReportService`. All endpoints are reactive and return `Mono<ResponseEntity<T>>`.
-- **ReportService**: Resolves the full resource hierarchy top-down using reactive repository calls, emitting `ResourceNotFoundException` if any level is missing. Assembles results into nested DTO objects and formats timestamps as ISO 8601 strings.
-- **Repository Layer**: Extends `ReactiveCrudRepository` (R2DBC). Spring Data derives all query implementations from method names — no manual SQL needed.
+- **REST API Controller**: Receives report queries from CLI via API Gateway and delegates to `ReportService`. All
+  endpoints are reactive and return `Mono<ResponseEntity<T>>`.
+- **ReportService**: Resolves the full resource hierarchy top-down using reactive repository calls, emitting
+  `ResourceNotFoundException` if any level is missing. Assembles results into nested DTO objects and formats timestamps
+  as ISO 8601 strings.
+- **Repository Layer**: Extends `ReactiveCrudRepository` (R2DBC). Spring Data derives all query implementations from
+  method names — no manual SQL needed.
 
 **API Endpoints:**
 
+| Method | Endpoint                                                                     | Response DTO             | Purpose                                 |
+|--------|------------------------------------------------------------------------------|--------------------------|-----------------------------------------|
+| GET    | `/api/v1/status?repo={repoUrl}`                                              | `StatusResponse`         | Active/most recent run for a repository |
+| GET    | `/api/v1/status/{pipeline}/runs/{runNo}`                                     | `StatusResponse`         | Live per-stage/job status for a run     |
+| GET    | `/api/v1/report/pipelines/{pipeline}`                                        | `PipelineReportResponse` | All runs for a pipeline                 |
+| GET    | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}`                           | `RunDetailResponse`      | Run details with stages                 |
+| GET    | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}`            | `StageDetailResponse`    | Stage details with jobs                 |
+| GET    | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}` | `JobDetailResponse`      | Job details                             |
+| GET    | `/api/v1/report/health`                                                      | `String`                 | Health check                            |
 
-| Method | Endpoint                                                                     | Response DTO             | Purpose                 |
-| ------ | ---------------------------------------------------------------------------- | ------------------------ | ----------------------- |
-| GET    | `/api/v1/report/pipelines/{pipeline}`                                        | `PipelineReportResponse` | All runs for a pipeline |
-| GET    | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}`                           | `RunDetailResponse`      | Run details with stages |
-| GET    | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}`            | `StageDetailResponse`    | Stage details with jobs |
-| GET    | `/api/v1/report/pipelines/{pipeline}/runs/{runNo}/stages/{stage}/jobs/{job}` | `JobDetailResponse`      | Job details             |
-| GET    | `/api/v1/report/health`                                                      | `String`                 | Health check            |
-
-All endpoints return JSON. The CLI is responsible for formatting responses as YAML for display. HTTP 404 is returned with a descriptive message when any resource in the hierarchy is not found.
+All endpoints return JSON. The CLI is responsible for formatting responses as YAML for display. HTTP 404 is returned
+with a descriptive message when any resource in the hierarchy is not found.
 
 **Resource Lookup Chain:**
 
@@ -631,11 +666,13 @@ All endpoints return JSON. The CLI is responsible for formatting responses as YA
 3. `StageRunRepository.findByPipelineRunIdAndStageName(id, name)` → `StageRun` → `stage_run_id`
 4. `JobRunRepository.findByStageRunIdAndJobName(id, name)` → `JobRun`
 
-If any step returns empty, a `ResourceNotFoundException` is emitted with a message identifying exactly which resource was missing (e.g. `"Stage 'build' not found in run 1 of pipeline 'default'"`).
+If any step returns empty, a `ResourceNotFoundException` is emitted with a message identifying exactly which resource
+was missing (e.g. `"Stage 'build' not found in run 1 of pipeline 'default'"`).
 
 **DTO Response Structure:**
 
-JSON field names use hyphens (`run-no`, `git-repo`, `git-branch`, `git-hash`) via `@JsonProperty` to match the project specification's report output format.
+JSON field names use hyphens (`run-no`, `git-repo`, `git-branch`, `git-hash`) via `@JsonProperty` to match the project
+specification's report output format.
 
 ```
 PipelineReportResponse
@@ -658,7 +695,9 @@ JobDetailResponse
 
 **Why R2DBC instead of JPA:**
 
-The Report Service uses Spring WebFlux for fully reactive, non-blocking request handling. R2DBC provides a matching non-blocking database driver, ensuring no thread-blocking occurs anywhere in the request path — from HTTP handler to database query.
+The Report Service uses Spring WebFlux for fully reactive, non-blocking request handling. R2DBC provides a matching
+non-blocking database driver, ensuring no thread-blocking occurs anywhere in the request path — from HTTP handler to
+database query.
 
 **Why Read-Only Access:**
 
@@ -684,72 +723,73 @@ The Report Service uses Spring WebFlux for fully reactive, non-blocking request 
 
 ```mermaid
 erDiagram
-    PIPELINES ||--o{ PIPELINE_RUNS : has
-    PIPELINE_RUNS ||--o{ STAGE_RUNS : contains
-    STAGE_RUNS ||--o{ JOB_RUNS : contains
+PIPELINES ||--o{ PIPELINE_RUNS : has
+PIPELINE_RUNS ||--o{ STAGE_RUNS : contains
+STAGE_RUNS ||--o{ JOB_RUNS : contains
 
-    PIPELINES {
-        bigserial id PK
-        varchar repo_id "SHA-256 of repository URL (64 chars)"
-        varchar pipeline_name
-        varchar git_repo "original URL for human readability"
-        timestamptz created_at
-        timestamptz updated_at
-    }
+PIPELINES {
+    bigserial   id            PK
+    varchar     repo_id          "SHA-256 of repository URL (64 chars)"
+    varchar     pipeline_name
+    varchar     git_repo         "original URL for human readability"
+    timestamptz created_at
+    timestamptz updated_at
+}
 
-    PIPELINE_RUNS {
-        bigserial id PK
-        bigint pipeline_id FK
-        int run_no "assigned by DB trigger, scoped per pipeline"
-        varchar status
-        varchar git_branch
-        varchar git_hash "40-char SHA-1"
-        timestamptz start_time
-        timestamptz end_time
-        timestamptz created_at
-        timestamptz updated_at
-    }
+PIPELINE_RUNS {
+    bigserial   id          PK
+    bigint      pipeline_id FK
+    int         run_no         "assigned by DB trigger, scoped per pipeline"
+    varchar     status
+    varchar     git_branch
+    varchar     git_hash       "40-char SHA-1"
+    timestamptz start_time
+    timestamptz end_time
+    timestamptz created_at
+    timestamptz updated_at
+}
 
-    STAGE_RUNS {
-        bigserial id PK
-        bigint pipeline_run_id FK
-        varchar stage_name
-        varchar status
-        timestamptz start_time
-        timestamptz end_time
-        timestamptz created_at
-        timestamptz updated_at
-    }
+STAGE_RUNS {
+    bigserial   id              PK
+    bigint      pipeline_run_id FK
+    varchar     stage_name
+    varchar     status
+    timestamptz start_time
+    timestamptz end_time
+    timestamptz created_at
+    timestamptz updated_at
+}
 
-    JOB_RUNS {
-        bigserial id PK
-        bigint stage_run_id FK
-        varchar job_name
-        varchar status
-        timestamptz start_time
-        timestamptz end_time
-        timestamptz created_at
-        timestamptz updated_at
-    }
+JOB_RUNS {
+    bigserial   id           PK
+    bigint      stage_run_id FK
+    varchar     job_name
+    varchar     status
+    timestamptz start_time
+    timestamptz end_time
+    timestamptz created_at
+    timestamptz updated_at
+}
 ```
 
 ### Status Values
 
-The `status` column is stored as `VARCHAR(50)` across all three run tables. Validation is enforced at the application layer.
-
+The `status` column is stored as `VARCHAR(50)` across all three run tables. Validation is enforced at the application
+layer.
 
 | Value               | Used By                             | Meaning                                    |
-| ------------------- | ----------------------------------- | ------------------------------------------ |
+|---------------------|-------------------------------------|--------------------------------------------|
 | `PENDING`           | stage_runs, job_runs                | Row pre-created; execution not started yet |
 | `RUNNING`           | pipeline_runs, stage_runs, job_runs | Currently executing                        |
 | `SUCCESS`           | pipeline_runs, stage_runs, job_runs | Completed successfully                     |
 | `FAILED`            | pipeline_runs, stage_runs, job_runs | Failed or skipped due to prior failure     |
-| `VALIDATION_FAILED` | API response only                   | Invalid YAML — never written to DB        |
+| `VALIDATION_FAILED` | API response only                   | Invalid YAML — never written to DB         |
 
 **Notes:**
 
 - `pipeline_runs` rows are inserted directly as `RUNNING` (never `PENDING`)
-- `stage_runs` and `job_runs` are pre-created as `PENDING` before execution begins, so the full plan is immediately visible in reports
+- `stage_runs` and `job_runs` are pre-created as `PENDING` before execution begins, so the full plan is immediately
+  visible in reports
 - Skipped jobs transition directly `PENDING → FAILED`, bypassing `RUNNING`
 
 ### Database Schema
@@ -759,139 +799,153 @@ The schema is managed by Flyway migration `V1__init_schema.sql`.
 ```sql
 -- TABLE: pipelines
 -- One row per (repo + pipeline name). repo_id is SHA-256 of git_repo URL.
-CREATE TABLE pipelines (
-   id            BIGSERIAL     PRIMARY KEY,
-   repo_id       VARCHAR(64)      NOT NULL,
-   pipeline_name VARCHAR(255)  NOT NULL,
-   git_repo      VARCHAR(1024) NOT NULL,
-   created_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
-   updated_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+CREATE TABLE pipelines
+(
+    id            BIGSERIAL PRIMARY KEY,
+    repo_id       VARCHAR(64)   NOT NULL,
+    pipeline_name VARCHAR(255)  NOT NULL,
+    git_repo      VARCHAR(1024) NOT NULL,
+    created_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
 
-   CONSTRAINT uq_repo_pipeline UNIQUE (repo_id, pipeline_name)
+    CONSTRAINT uq_repo_pipeline UNIQUE (repo_id, pipeline_name)
 );
 
-CREATE INDEX idx_pipelines_repo_id       ON pipelines (repo_id);
+CREATE INDEX idx_pipelines_repo_id ON pipelines (repo_id);
 CREATE INDEX idx_pipelines_pipeline_name ON pipelines (pipeline_name);
 
 
 -- TABLE: pipeline_runs
 -- One row per pipeline execution. run_no auto-incremented per pipeline by trigger.
-CREATE TABLE pipeline_runs (
-   id            BIGSERIAL        PRIMARY KEY,
-   pipeline_id   BIGINT           NOT NULL
-       REFERENCES pipelines (id) ON DELETE CASCADE,
-   run_no        INTEGER          NOT NULL,
-   status        VARCHAR(50)      NOT NULL DEFAULT 'RUNNING',
-   git_branch    VARCHAR(255)     NOT NULL,
-   git_hash      VARCHAR(40)      NOT NULL,
-   start_time    TIMESTAMPTZ      NOT NULL,
-   end_time      TIMESTAMPTZ,
-   created_at    TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
-   updated_at    TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
+CREATE TABLE pipeline_runs
+(
+    id          BIGSERIAL PRIMARY KEY,
+    pipeline_id BIGINT       NOT NULL
+        REFERENCES pipelines (id) ON DELETE CASCADE,
+    run_no      INTEGER      NOT NULL,
+    status      VARCHAR(50)  NOT NULL DEFAULT 'RUNNING',
+    git_branch  VARCHAR(255) NOT NULL,
+    git_hash    VARCHAR(40)  NOT NULL,
+    start_time  TIMESTAMPTZ  NOT NULL,
+    end_time    TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
 
-   CONSTRAINT uq_pipeline_run_no UNIQUE (pipeline_id, run_no),
-   CONSTRAINT chk_pipeline_end_after_start
-       CHECK (end_time IS NULL OR end_time >= start_time)
+    CONSTRAINT uq_pipeline_run_no UNIQUE (pipeline_id, run_no),
+    CONSTRAINT chk_pipeline_end_after_start
+        CHECK (end_time IS NULL OR end_time >= start_time)
 );
 
-CREATE INDEX idx_pipeline_runs_pipeline_id  ON pipeline_runs (pipeline_id);
-CREATE INDEX idx_pipeline_runs_status       ON pipeline_runs (status);
-CREATE INDEX idx_pipeline_runs_start_time   ON pipeline_runs (start_time DESC);
-CREATE INDEX idx_pipeline_runs_git_hash     ON pipeline_runs (git_hash);
+CREATE INDEX idx_pipeline_runs_pipeline_id ON pipeline_runs (pipeline_id);
+CREATE INDEX idx_pipeline_runs_status ON pipeline_runs (status);
+CREATE INDEX idx_pipeline_runs_start_time ON pipeline_runs (start_time DESC);
+CREATE INDEX idx_pipeline_runs_git_hash ON pipeline_runs (git_hash);
 
 
 -- TRIGGER: auto-increment run_no per pipeline_id (with row-level lock to prevent races)
-CREATE OR REPLACE FUNCTION trg_pipeline_runs_set_run_no()
+CREATE
+OR REPLACE FUNCTION trg_pipeline_runs_set_run_no()
     RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
-    PERFORM id
+    PERFORM
+id
     FROM    pipeline_runs
     WHERE   pipeline_id = NEW.pipeline_id
     ORDER BY run_no DESC
     LIMIT 1
-        FOR UPDATE;
+        FOR
+UPDATE;
 
-    SELECT COALESCE(MAX(run_no), 0) + 1
-    INTO   NEW.run_no
-    FROM   pipeline_runs
-    WHERE  pipeline_id = NEW.pipeline_id;
+SELECT COALESCE(MAX(run_no), 0) + 1
+INTO NEW.run_no
+FROM pipeline_runs
+WHERE pipeline_id = NEW.pipeline_id;
 
-    RETURN NEW;
+RETURN NEW;
 END;
 $$;
 
 CREATE TRIGGER set_pipeline_run_no
-    BEFORE INSERT ON pipeline_runs
+    BEFORE INSERT
+    ON pipeline_runs
     FOR EACH ROW EXECUTE FUNCTION trg_pipeline_runs_set_run_no();
 
 
 -- TABLE: stage_runs
 -- One row per stage within a pipeline run.
-CREATE TABLE stage_runs (
-    id               BIGSERIAL    PRIMARY KEY,
-    pipeline_run_id  BIGINT       NOT NULL
+CREATE TABLE stage_runs
+(
+    id              BIGSERIAL PRIMARY KEY,
+    pipeline_run_id BIGINT       NOT NULL
         REFERENCES pipeline_runs (id) ON DELETE CASCADE,
-    stage_name       VARCHAR(255) NOT NULL,
-    status           VARCHAR(50)  NOT NULL DEFAULT 'RUNNING',
-    start_time       TIMESTAMPTZ  NOT NULL,
-    end_time         TIMESTAMPTZ,
-    created_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    updated_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    stage_name      VARCHAR(255) NOT NULL,
+    status          VARCHAR(50)  NOT NULL DEFAULT 'RUNNING',
+    start_time      TIMESTAMPTZ  NOT NULL,
+    end_time        TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
 
     CONSTRAINT chk_stage_end_after_start
         CHECK (end_time IS NULL OR end_time >= start_time)
 );
 
 CREATE INDEX idx_stage_runs_pipeline_run_id ON stage_runs (pipeline_run_id);
-CREATE INDEX idx_stage_runs_status          ON stage_runs (status);
-CREATE INDEX idx_stage_runs_name            ON stage_runs (stage_name);
+CREATE INDEX idx_stage_runs_status ON stage_runs (status);
+CREATE INDEX idx_stage_runs_name ON stage_runs (stage_name);
 
 
 -- TABLE: job_runs
 -- One row per job within a stage run.
-CREATE TABLE job_runs (
-    id            BIGSERIAL    PRIMARY KEY,
-    stage_run_id  BIGINT       NOT NULL
+CREATE TABLE job_runs
+(
+    id           BIGSERIAL PRIMARY KEY,
+    stage_run_id BIGINT       NOT NULL
         REFERENCES stage_runs (id) ON DELETE CASCADE,
-    job_name      VARCHAR(255) NOT NULL,
-    status        VARCHAR(50)  NOT NULL DEFAULT 'RUNNING',
-    start_time    TIMESTAMPTZ  NOT NULL,
-    end_time      TIMESTAMPTZ,
-    created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    job_name     VARCHAR(255) NOT NULL,
+    status       VARCHAR(50)  NOT NULL DEFAULT 'RUNNING',
+    start_time   TIMESTAMPTZ  NOT NULL,
+    end_time     TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
 
     CONSTRAINT chk_job_end_after_start
         CHECK (end_time IS NULL OR end_time >= start_time)
 );
 
 CREATE INDEX idx_job_runs_stage_run_id ON job_runs (stage_run_id);
-CREATE INDEX idx_job_runs_status       ON job_runs (status);
-CREATE INDEX idx_job_runs_name         ON job_runs (job_name);
+CREATE INDEX idx_job_runs_status ON job_runs (status);
+CREATE INDEX idx_job_runs_name ON job_runs (job_name);
 
 
 -- TRIGGER: auto-update updated_at on every UPDATE (shared function across all tables)
-CREATE OR REPLACE FUNCTION trg_set_updated_at()
+CREATE
+OR REPLACE FUNCTION trg_set_updated_at()
     RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
+    NEW.updated_at
+= NOW();
+RETURN NEW;
 END;
 $$;
 
 CREATE TRIGGER set_updated_at_pipelines
-    BEFORE UPDATE ON pipelines
+    BEFORE UPDATE
+    ON pipelines
     FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
 
 CREATE TRIGGER set_updated_at_pipeline_runs
-    BEFORE UPDATE ON pipeline_runs
+    BEFORE UPDATE
+    ON pipeline_runs
     FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
 
 CREATE TRIGGER set_updated_at_stage_runs
-    BEFORE UPDATE ON stage_runs
+    BEFORE UPDATE
+    ON stage_runs
     FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
 
 CREATE TRIGGER set_updated_at_job_runs
-    BEFORE UPDATE ON job_runs
+    BEFORE UPDATE
+    ON job_runs
     FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
 ```
 
@@ -901,14 +955,14 @@ CREATE TRIGGER set_updated_at_job_runs
 
 ### File Access Patterns Summary
 
-
 | Operation          | Component                         | Access Method                            | Files Used               | Purpose                                            |
-| ------------------ | --------------------------------- | ---------------------------------------- | ------------------------ | -------------------------------------------------- |
+|--------------------|-----------------------------------|------------------------------------------|--------------------------|----------------------------------------------------|
 | `verify`           | CLI                               | Direct filesystem + pipeline-lib (local) | Local`.pipelines/*.yaml` | Fast validation, works offline, no network call    |
 | `dryrun`           | CLI                               | Direct filesystem + pipeline-lib (local) | Local`.pipelines/*.yaml` | Show execution plan, no execution, no network call |
 | `run` (validation) | CLI                               | Git commands                             | Check branch/commit only | Ensure correct Git state                           |
-| `run` (execution)  | Execution Service via API Gateway | JGit API                                 | `git show HEAD:path`     | Execute committed versions only                    |
-| `report`           | CLI via API Gateway               | HTTP → Report Service                   | DB records               | Query execution history                            |
+| `run` (execution)  | Execution Service via API Gateway | JGit API (async RabbitMQ consumer)       | `git show HEAD:path`     | Execute committed versions only                    |
+| `status`           | CLI via API Gateway               | HTTP → Report Service                    | DB records               | Poll live execution state (PENDING/RUNNING/etc.)   |
+| `report`           | CLI via API Gateway               | HTTP → Report Service                    | DB records               | Query execution history                            |
 
 **Key Principles:**
 
@@ -923,31 +977,31 @@ CREATE TRIGGER set_updated_at_job_runs
 
 ```mermaid
 sequenceDiagram
-    actor User
-    participant CLI
-    participant PipelineLib as pipeline-lib
-    participant FS as Local Filesystem
+actor User
+participant CLI
+participant PipelineLib as pipeline-lib
+participant FS as Local Filesystem
 
-    User->>CLI: cicd verify .pipelines/
+User ->> CLI: cicd verify .pipelines/
 
-    Note over CLI: Local operation - no network calls
-    CLI->>FS: List YAML files
-    FS-->>CLI: File list
+Note over CLI: Local operation - no network calls
+CLI ->> FS: List YAML files
+FS -->> CLI: File list
 
-    loop For each file
-        CLI->>FS: Read file content
-        FS-->>CLI: YAML content
-        CLI->>PipelineLib: Parse and validate
-        PipelineLib-->>CLI: ValidationResult
-    end
+loop For each file
+    CLI ->> FS: Read file content
+    FS -->> CLI: YAML content
+    CLI ->> PipelineLib: Parse and validate
+    PipelineLib -->> CLI: ValidationResult
+end
 
-    CLI->>CLI: Check uniqueness across files
+CLI ->> CLI: Check uniqueness across files
 
-    alt All Valid
-        CLI-->>User: All configurations valid
-    else Has Errors
-        CLI-->>User: Validation errors with details
-    end
+alt All Valid
+    CLI -->> User: All configurations valid
+else Has Errors
+    CLI -->> User: Validation errors with details
+end
 ```
 
 **Key Points:**
@@ -963,26 +1017,26 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    actor User
-    participant CLI
-    participant PipelineLib as pipeline-lib
-    participant FS as Local Filesystem
+actor User
+participant CLI
+participant PipelineLib as pipeline-lib
+participant FS as Local Filesystem
 
-    User->>CLI: cicd dryrun .pipelines/default.yaml
+User ->> CLI: cicd dryrun .pipelines/default.yaml
 
-    Note over CLI: Local operation - no network calls
-    CLI->>FS: Read file
-    FS-->>CLI: YAML content
+Note over CLI: Local operation - no network calls
+CLI ->> FS: Read file
+FS -->> CLI: YAML content
 
-    CLI->>PipelineLib: Parse and validate
-    PipelineLib-->>CLI: PipelineConfig
+CLI ->> PipelineLib: Parse and validate
+PipelineLib -->> CLI: PipelineConfig
 
-    CLI->>PipelineLib: Generate execution plan
-    PipelineLib-->>CLI: ExecutionPlan
+CLI ->> PipelineLib: Generate execution plan
+PipelineLib -->> CLI: ExecutionPlan
 
-    CLI->>CLI: Format as YAML
+CLI ->> CLI: Format as YAML
 
-    CLI-->>User: Display execution plan
+CLI -->> User: Display execution plan
 ```
 
 **Key Points:**
@@ -998,60 +1052,65 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    actor User
-    participant CLI
-    participant Gateway as API Gateway :8080
-    participant ExecService as Execution Service :8081
-    participant WS as WorkspaceService (JGit)
-    participant PL as pipeline-lib
-    participant Docker as Docker Engine
-    participant DB as PostgreSQL :5432
+actor User
+participant CLI
+participant Gateway as API Gateway :8080
+participant ExecService as Execution Service :8081
+participant MQ as RabbitMQ
+participant Consumer as PipelineExecutionConsumer
+participant WS as WorkspaceService (JGit)
+participant PL as pipeline-lib
+participant Docker as Docker Engine
+participant DB as PostgreSQL :5432
 
-    User->>CLI: cicd run --name default
+User ->> CLI: cicd run --name default
 
-    CLI->>Gateway: POST /api/v1/pipelines/execute
-    Gateway->>ExecService: POST /api/v1/execution/execute
+CLI ->> Gateway: POST /api/v1/pipelines/execute
+Gateway ->> ExecService: POST /api/v1/execution/execute
 
-    Note over ExecService,WS: boundedElastic thread
-    ExecService->>WS: prepareWorkspace(gitMetadata)
-    WS-->>ExecService: workspacePath
+Note over ExecService: Submission — fast path
+ExecService ->> PL: validatePipeline(pipelineFilePath)
+PL -->> ExecService: valid
 
-    ExecService->>PL: createExecutionPlan(pipelineFilePath)
-    PL-->>ExecService: ExecutionPlan
+ExecService ->> DB: upsertPipeline
+ExecService ->> DB: INSERT pipeline_run (PENDING)
+ExecService ->> DB: INSERT stage_runs + job_runs (PENDING)
+ExecService ->> MQ: publish PipelineExecutionMessage
 
-    ExecService->>DB: upsertPipeline
-    ExecService->>DB: INSERT pipeline_run (RUNNING)
-    ExecService->>DB: INSERT stage_runs + job_runs (PENDING)
+ExecService -->> Gateway: 202 Accepted + runNumber
+Gateway -->> CLI: 202 Accepted + runNumber
+CLI -->> User: Pipeline queued. Run #N — use 'cicd status' to track
 
-    Note over ExecService,Docker: boundedElastic thread — blocking Docker loop
-    loop For each stage
-        ExecService->>DB: UPDATE stage = RUNNING
-        loop For each job
-            ExecService->>DB: UPDATE job = RUNNING
-            ExecService->>Docker: executeJob()
-            Docker-->>ExecService: JobResult
-            ExecService->>DB: UPDATE job = SUCCESS / FAILED
-        end
-        ExecService->>DB: UPDATE stage = SUCCESS / FAILED
+Note over Consumer, Docker: Async consumer — independent thread
+MQ -->> Consumer: PipelineExecutionMessage
+Consumer ->> DB: UPDATE pipeline_run = RUNNING
+Consumer ->> WS: prepareWorkspace(gitMetadata)
+WS -->> Consumer: workspacePath
+Consumer ->> PL: createExecutionPlan(pipelineFilePath)
+PL -->> Consumer: ExecutionPlan
+
+loop For each stage
+    Consumer ->> DB: UPDATE stage = RUNNING
+    loop For each job
+        Consumer ->> DB: UPDATE job = RUNNING
+        Consumer ->> Docker: executeJob()
+        Docker -->> Consumer: JobResult
+        Consumer ->> DB: UPDATE job = SUCCESS / FAILED / SKIPPED
     end
+    Consumer ->> DB: UPDATE stage = SUCCESS / FAILED
+end
 
-    ExecService->>DB: UPDATE pipeline_run = SUCCESS / FAILED
-    ExecService->>WS: cleanupWorkspace()
-
-    ExecService-->>Gateway: PipelineExecutionResponse
-    Gateway-->>CLI: PipelineExecutionResponse
-    CLI-->>User: Pipeline completed (SUCCESS / FAILED)
+Consumer ->> DB: UPDATE pipeline_run = SUCCESS / FAILED
+Consumer ->> WS: cleanupWorkspace()
 ```
 
 **Key Points:**
 
-- **Remote operation**: Goes through API Gateway
-- **Synchronous**: API holds the connection open; returns the full result when the pipeline completes
-- **No task queue**: The `boundedElastic` thread drives the entire execution from clone to DB finalisation
-- **Pre-created rows**: All stage/job rows inserted as `PENDING` before execution begins — full plan is immediately visible in reports
+- **Async**: `run` returns immediately with a run number; execution happens in the background via RabbitMQ
+- **Pre-created rows**: All stage/job rows inserted as `PENDING` before publishing — full plan immediately visible in `status`
 - **Fail-fast**: First failing job causes all subsequent jobs to be `SKIPPED`
-- **Fail-open DB**: A DB outage never aborts execution; `runNumber=0` signals degraded mode
-- **Workspace cleanup**: Always runs via `doFinally`, even on error or cancellation
+- **Fail-open DB**: A DB outage never aborts execution
+- **Workspace cleanup**: Always runs in `finally`, even on error
 
 ---
 
@@ -1059,25 +1118,25 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    actor User
-    participant CLI
-    participant Gateway as API Gateway :8080
-    participant Report as Report Service :8082
-    participant DB as PostgreSQL :5432
+actor User
+participant CLI
+participant Gateway as API Gateway :8080
+participant Report as Report Service :8082
+participant DB as PostgreSQL :5432
 
-    User->>CLI: cicd report --pipeline default --run 1
-    CLI->>Gateway: GET /api/v1/pipelines/reports?pipeline=default&run=1
-    Gateway->>Report: GET /api/v1/report/pipelines/default/runs/1
+User ->> CLI: cicd report --pipeline default --run 1
+CLI ->> Gateway: GET /api/v1/pipelines/reports?pipeline=default&run=1
+Gateway ->> Report: GET /api/v1/report/pipelines/default/runs/1
 
-    Report->>DB: SELECT pipeline WHERE name='default'
-    DB-->>Report: pipeline_id
-    Report->>DB: SELECT pipeline_run WHERE pipeline_id AND run_no=1
-    DB-->>Report: pipeline_run + stage_runs + job_runs
+Report ->> DB: SELECT pipeline WHERE name='default'
+DB -->> Report: pipeline_id
+Report ->> DB: SELECT pipeline_run WHERE pipeline_id AND run_no=1
+DB -->> Report: pipeline_run + stage_runs + job_runs
 
-    Report->>Report: Assemble nested DTO
-    Report-->>Gateway: RunDetailResponse (JSON)
-    Gateway-->>CLI: RunDetailResponse (JSON)
-    CLI-->>User: Display run detail
+Report ->> Report: Assemble nested DTO
+Report -->> Gateway: RunDetailResponse (JSON)
+Gateway -->> CLI: RunDetailResponse (JSON)
+CLI -->> User: Display run detail
 ```
 
 **Key Points:**
@@ -1093,7 +1152,8 @@ sequenceDiagram
 
 ### Validation Architecture
 
-Configuration validation is handled by the **pipeline-lib** module — an **external shared library** used by both CLI and Execution Service.
+Configuration validation is handled by the **pipeline-lib** module — an **external shared library** used by both CLI and
+Execution Service.
 
 ```
 pipeline-lib (External Shared Library JAR)
@@ -1113,7 +1173,8 @@ pipeline-lib (External Shared Library JAR)
 **Usage:**
 
 - **CLI**: Calls pipeline-lib directly for `verify` and `dryrun` commands (local, no network)
-- **Execution Service**: Uses `PipelineServiceFactory.create()` at construction time for runtime validation before execution
+- **Execution Service**: Uses `PipelineServiceFactory.create()` at construction time for runtime validation before
+  execution
 
 **Packaging:**
 
@@ -1136,9 +1197,8 @@ pipeline-lib (External Shared Library JAR)
 
 ### Exit Codes
 
-
 | Code | Meaning                        |
-| ---- | ------------------------------ |
+|------|--------------------------------|
 | 0    | Success                        |
 | 1    | Configuration validation error |
 | 2    | Runtime execution error        |
@@ -1198,7 +1258,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: cicd
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d cicd"]
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d cicd" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -1249,12 +1309,26 @@ services:
 
 ### Phase 2: Remote Deployment
 
-Services deployed to cloud infrastructure:
+Services deployed to cloud infrastructure via **Docker Compose** or **Kubernetes (Helm)**.
 
+**Components:**
 - API Gateway: Load balanced, HTTPS
-- Execution Service: Multiple instances behind a load balancer; each instance handles independent pipeline runs on its own `boundedElastic` thread pool
+- Execution Service: Multiple instances consuming from shared RabbitMQ queue
 - Report Service: Auto-scaling group; can use read replicas for queries
-- PostgreSQL: Managed database (AWS RDS, GCP Cloud SQL)
+- PostgreSQL: Managed database (AWS RDS, GCP Cloud SQL) or StatefulSet in K8s
+- RabbitMQ: Managed broker or StatefulSet in K8s (durable exchange + queue)
+
+**Kubernetes deployment (Helm — recommended):**
+```bash
+helm install cicd ./helm/cicd-system
+```
+
+**Kubernetes deployment (raw manifests):**
+```bash
+kubectl apply -R -f k8s/
+```
+
+See the **[Kubernetes & Helm Guide](../k8s-and-helm-guide.md)** for full instructions.
 
 **Scaling Example:**
 
@@ -1262,10 +1336,11 @@ Services deployed to cloud infrastructure:
 Load Balancer (API Gateway :443)
     ↓
 Execution Service Instance 1 :8081  ─┐
-Execution Service Instance 2 :8081  ─┼─→ PostgreSQL (Shared)
-Execution Service Instance 3 :8081  ─┘
-                                       ↑
-                              Report Service :8082 (Read Replicas)
+Execution Service Instance 2 :8081  ─┼─→ RabbitMQ ─→ consumers execute pipelines
+Execution Service Instance 3 :8081  ─┘       ↓
+                                         PostgreSQL (Shared)
+                                              ↑
+                                   Report Service :8082 (Read Replicas)
 ```
 
 Each Execution Service instance:
@@ -1315,7 +1390,8 @@ Data Access Pattern:
 
 **2. Synchronous Execution Model**
 
-The pipeline is executed synchronously on a `boundedElastic` thread. The HTTP connection stays open until completion and the full result is returned in the response — no task queue, no polling.
+The pipeline is executed synchronously on a `boundedElastic` thread. The HTTP connection stays open until completion and
+the full result is returned in the response — no task queue, no polling.
 
 ```
 Execution Service (Single Spring Boot WebFlux Application)
@@ -1367,19 +1443,19 @@ Execution Service (Single Spring Boot WebFlux Application)
 
 1. **Database Access**:
 
-   - Execution Service: Write access (INSERT/UPDATE) via R2DBC
-   - Report Service: Read-only access (SELECT) via R2DBC
-   - Both services share the same PostgreSQL instance
+    - Execution Service: Write access (INSERT/UPDATE) via R2DBC
+    - Report Service: Read-only access (SELECT) via R2DBC
+    - Both services share the same PostgreSQL instance
 2. **Thread Safety**:
 
-   - Blocking operations (JGit, Docker) always run on `boundedElastic`
-   - `.block()` is only called from `boundedElastic` threads — never from the event loop
-   - `ExecutionService` is stateless; concurrent calls are safe
+    - Blocking operations (JGit, Docker) always run on `boundedElastic`
+    - `.block()` is only called from `boundedElastic` threads — never from the event loop
+    - `ExecutionService` is stateless; concurrent calls are safe
 3. **Service Communication**:
 
-   - CLI → verify/dryrun: Direct pipeline-lib call (no network)
-   - CLI → run/report: HTTP REST via API Gateway
-   - All DB access: Direct R2DBC (no inter-service HTTP for data)
+    - CLI → verify/dryrun: Direct pipeline-lib call (no network)
+    - CLI → run/report: HTTP REST via API Gateway
+    - All DB access: Direct R2DBC (no inter-service HTTP for data)
 
 ---
 

@@ -8,15 +8,17 @@ This guide is for evaluators and developers who want to build and run the CI/CD 
 
 Install the following tools before proceeding.
 
-| Tool | Minimum Version | Notes |
-|------|----------------|-------|
-| **Java** | 21 | JDK required (not just JRE) |
-| **Git** | Any recent | Required to clone and for CLI operation |
-| **Docker** | 20+ | Daemon must be running; Docker Compose v2 included |
-| **Gradle** | 8.x | The Gradle wrapper (`./gradlew`) is included — no separate install needed |
-| **PostgreSQL** | 15+ | Run via Docker (recommended) or native install |
-| **kubectl** | Latest | Required for Kubernetes deployment (optional) |
-| **minikube** | Latest | Local Kubernetes cluster (optional) |
+
+| Tool           | Minimum Version | Notes                                                                      |
+| -------------- | --------------- | -------------------------------------------------------------------------- |
+| **Java**       | 21              | JDK required (not just JRE)                                                |
+| **Git**        | Any recent      | Required to clone and for CLI operation                                    |
+| **Docker**     | 20+             | Daemon must be running; Docker Compose v2 included                         |
+| **Gradle**     | 8.x             | The Gradle wrapper (`./gradlew`) is included — no separate install needed |
+| **PostgreSQL** | 15+             | Run via Docker (recommended) or native install                             |
+| **kubectl**    | Latest          | Required for Kubernetes deployment (optional)                              |
+| **minikube**   | Latest          | Local Kubernetes cluster (optional)                                        |
+| **Helm**       | 3.12+           | Required for Helm-based K8s deployment (optional)                          |
 
 Verify your environment:
 
@@ -28,6 +30,7 @@ docker compose version
 ./gradlew --version   # uses the wrapper in the repo
 kubectl version --client   # if using Kubernetes
 minikube version           # if using Kubernetes
+helm version               # if using Helm
 ```
 
 ---
@@ -103,71 +106,64 @@ Each Spring Boot service has a bootJar task that produces a runnable JAR:
 
 ## Running Services
 
-### Start Infrastructure (PostgreSQL)
+There are three ways to run the system. Choose one based on your goal:
 
-The Execution Service requires PostgreSQL. The easiest way to start just the infrastructure dependencies is:
+| Option | Best for |
+|--------|----------|
+| [Option 1: Local (from source)](#option-1-local-from-source) | Active development, debugging |
+| [Option 2: Docker Compose](#option-2-docker-compose) | Quick full-stack testing with pre-built images |
+| [Option 3: Kubernetes + Helm](#option-3-kubernetes--helm) | Production-like deployment |
 
-```bash
-docker compose up -d postgres
-```
+---
 
-Wait for PostgreSQL to be healthy before starting any services:
+### Option 1: Local (from source)
 
-```bash
-docker compose ps
-# postgres container should show "healthy"
-```
+Run each service directly via Gradle. Requires PostgreSQL and RabbitMQ to be running first.
 
-Alternatively, run a standalone PostgreSQL container:
+#### Step 1 — Start Infrastructure
 
-```bash
-docker run -d \
-  --name cicd-postgres \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=cicd \
-  -e POSTGRES_DB=cicd \
-  -p 5432:5432 \
-  postgres:17
-```
+See the **[Docker Compose Guide — Start Infrastructure Only](docker-guide.md#start-infrastructure-only-developer-use)** for instructions on starting PostgreSQL and RabbitMQ.
 
-### Environment Variables
+#### Step 2 — Environment Variables
 
 Each service reads configuration from environment variables with sensible defaults. Override these when connecting to non-default hosts or credentials.
 
 **Execution Service** (`execution-service`, port 8081):
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `DB_HOST` | `localhost` | PostgreSQL host |
-| `DB_PORT` | `5432` | PostgreSQL port |
-| `DB_NAME` | `cicd` | Database name |
-| `DB_USER` | `postgres` | Database user |
-| `DB_PASSWORD` | `cicd` | Database password |
+| Variable        | Default     | Description        |
+| --------------- | ----------- | ------------------ |
+| `DB_HOST`       | `localhost` | PostgreSQL host    |
+| `DB_PORT`       | `5432`      | PostgreSQL port    |
+| `DB_NAME`       | `cicd`      | Database name      |
+| `DB_USER`       | `postgres`  | Database user      |
+| `DB_PASSWORD`   | `cicd`      | Database password  |
+| `RABBITMQ_HOST` | `localhost` | RabbitMQ host      |
+| `RABBITMQ_PORT` | `5672`      | RabbitMQ AMQP port |
 
 **Report Service** (`report-service`, port 8082):
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `DB_HOST` | `localhost` | PostgreSQL host |
-| `DB_PORT` | `5432` | PostgreSQL port |
-| `DB_NAME` | `cicd` | Database name |
-| `DB_USER` | `postgres` | Database user |
-| `DB_PASSWORD` | `cicd` | Database password |
+| Variable      | Default     | Description       |
+| ------------- | ----------- | ----------------- |
+| `DB_HOST`     | `localhost` | PostgreSQL host   |
+| `DB_PORT`     | `5432`      | PostgreSQL port   |
+| `DB_NAME`     | `cicd`      | Database name     |
+| `DB_USER`     | `postgres`  | Database user     |
+| `DB_PASSWORD` | `cicd`      | Database password |
 
 **API Gateway** (`api-gateway`, port 8080):
 
-| Variable | Default | Description |
-|----------|---------|-------------|
+| Variable                | Default                 | Description                |
+| ----------------------- | ----------------------- | -------------------------- |
 | `EXECUTION_SERVICE_URL` | `http://localhost:8081` | Execution Service base URL |
-| `REPORT_SERVICE_URL` | `http://localhost:8082` | Report Service base URL |
+| `REPORT_SERVICE_URL`    | `http://localhost:8082` | Report Service base URL    |
 
 **CLI**:
 
-| Variable | Default | Description |
-|----------|---------|-------------|
+| Variable                | Default                 | Description          |
+| ----------------------- | ----------------------- | -------------------- |
 | `CICD_GATEWAY_BASE_URL` | `http://localhost:8080` | API Gateway base URL |
 
-### Startup Order
+#### Step 3 — Start Services
 
 Services must start in this order because each depends on the one before it:
 
@@ -178,13 +174,15 @@ PostgreSQL → Report Service → Execution Service → API Gateway
 Open four terminals and run one command in each.
 
 **Terminal 1 — Start Report Service** (requires PostgreSQL):
+
 ```bash
 ./gradlew :report-service:bootRun
 # Runs on http://localhost:8082
 # Wait until you see: "Started ReportServiceApplication"
 ```
 
-**Terminal 2 — Start Execution Service** (requires PostgreSQL):
+**Terminal 2 — Start Execution Service** (requires PostgreSQL + RabbitMQ):
+
 ```bash
 ./gradlew :execution-service:bootRun
 # Runs on http://localhost:8081
@@ -192,6 +190,7 @@ Open four terminals and run one command in each.
 ```
 
 **Terminal 3 — Start API Gateway** (requires Execution Service and Report Service):
+
 ```bash
 ./gradlew :api-gateway:bootRun
 # Runs on http://localhost:8080
@@ -199,43 +198,24 @@ Open four terminals and run one command in each.
 ```
 
 **Terminal 4 — Use the CLI**:
+
 ```bash
 ./gradlew :cli:installCli
 export PATH="$PWD/cli/build/install/cicd:$PATH"
 cicd --help
 ```
 
-### Kubernetes (Minikube) Usage
+---
 
-Start Minikube and deploy the manifests:
+### Option 2: Docker Compose
 
-```bash
-minikube start
-kubectl apply -R -f k8s/
-kubectl get pods -w
-```
+See the **[Docker Compose Guide](docker-guide.md)** for full instructions on running all services via Docker Compose, including image download, startup, verification, and stopping.
 
-Then use the port-forward helper to keep the API Gateway reachable on a stable local port
-and to set the CLI base URL:
+---
 
-```bash
-source k8s/port-forward-api-gateway.sh
-```
+### Option 3: Kubernetes + Helm
 
-This forwards `svc/api-gateway` to `localhost:8080` and exports
-`CICD_GATEWAY_BASE_URL=http://localhost:8080` in your current shell.
-
-If you publish multi-arch Docker images (amd64/arm64) to the registry, Kubernetes can pull
-them directly and you can skip any local image build step.
-
-### Running with Docker Compose (All Services)
-
-To run all services including the pre-built Docker images:
-
-```bash
-docker compose up -d
-docker compose ps   # verify all containers are running/healthy
-```
+See the **[Kubernetes & Helm Guide](k8s-and-helm-guide.md)** for full instructions covering Helm deployment, raw manifest deployment, CLI connection, and Helm values reference.
 
 ---
 
@@ -330,19 +310,21 @@ Run these commands after starting all services to confirm everything is working 
 
 ### Services Health
 
-| Command | Expected Output |
-|---------|----------------|
-| `docker compose ps` | All containers show `running` or `healthy` |
-| `curl http://localhost:8080/api/v1/pipelines/health` | `API Gateway is healthy` |
-| `curl http://localhost:8081/actuator/health` | `{"status":"UP",...}` |
-| `curl http://localhost:8082/actuator/health` | `{"status":"UP",...}` |
+
+| Command                                              | Expected Output                           |
+| ---------------------------------------------------- | ----------------------------------------- |
+| `docker compose ps`                                  | All containers show`running` or `healthy` |
+| `curl http://localhost:8080/api/v1/pipelines/health` | `API Gateway is healthy`                  |
+| `curl http://localhost:8081/actuator/health`         | `{"status":"UP",...}`                     |
+| `curl http://localhost:8082/actuator/health`         | `{"status":"UP",...}`                     |
 
 ### CLI Health
 
-| Command | Expected Output |
-|---------|----------------|
-| `cicd --version` | Version string, e.g. `cicd 0.0.1-SNAPSHOT` |
-| `cicd --help` | Usage text listing `verify`, `dryrun`, `run`, `report` subcommands |
+
+| Command          | Expected Output                                                   |
+| ---------------- | ----------------------------------------------------------------- |
+| `cicd --version` | Version string, e.g.`cicd 0.0.1-SNAPSHOT`                         |
+| `cicd --help`    | Usage text listing`verify`, `dryrun`, `run`, `report` subcommands |
 
 ### Full Verification Script
 
@@ -409,12 +391,13 @@ cicd report --pipeline good-pipeline
 
 This is the most common startup failure. Each service has a fixed default port:
 
-| Service | Default Port |
-|---------|-------------|
-| PostgreSQL | 5432 |
-| Execution Service | 8081 |
-| Report Service | 8082 |
-| API Gateway | 8080 |
+
+| Service           | Default Port |
+| ----------------- | ------------ |
+| PostgreSQL        | 5432         |
+| Execution Service | 8081         |
+| Report Service    | 8082         |
+| API Gateway       | 8080         |
 
 Find and stop the conflicting process:
 
@@ -444,40 +427,9 @@ export REPORT_SERVICE_URL=http://localhost:9092
 export CICD_GATEWAY_BASE_URL=http://localhost:9090
 ```
 
-### Service Fails to Connect to PostgreSQL
+### Service Fails to Connect to PostgreSQL / Docker Daemon Not Running
 
-Ensure PostgreSQL is running and healthy before starting any service:
-
-```bash
-docker compose ps postgres
-# Should show "healthy"
-
-# Or check directly
-pg_isready -h localhost -p 5432 -U postgres
-```
-
-If using the Docker container, wait for the healthcheck to pass. Default credentials are `postgres` / `cicd` on database `cicd`.
-
-### Docker Daemon Not Running
-
-The Execution Service needs access to the Docker socket to run pipeline jobs in containers.
-
-```bash
-# Linux — start Docker daemon
-sudo systemctl start docker
-
-# macOS / Windows — start Docker Desktop from the application menu
-
-# Verify
-docker ps
-```
-
-On Linux, if you see "permission denied" accessing the socket, add your user to the `docker` group and log out/in:
-
-```bash
-sudo usermod -aG docker $USER
-newgrp docker
-```
+See the **[Docker Compose Guide — Troubleshooting](docker-guide.md#troubleshooting)** for steps to diagnose PostgreSQL connection failures and Docker daemon issues.
 
 ### Git Repository Error When Running CLI
 

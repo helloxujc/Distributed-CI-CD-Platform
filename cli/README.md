@@ -11,7 +11,8 @@ The CLI operates in two modes:
 - `dryrun` - Generates execution plan previews
 
 **Remote Operations** - Commands that communicate with the API Gateway via HTTP:
-- `run` - Executes pipelines remotely
+- `run` - Submits pipeline for execution (returns immediately — non-blocking)
+- `status` - Polls live or most recent execution status
 - `report` - Retrieves execution reports and history
 
 ### Purpose
@@ -32,7 +33,8 @@ src/main/java/edu/northeastern/cs7580/cicd/cli/
 ├── commands/
 │   ├── VerifyCommand.java              # Pipeline validation
 │   ├── DryrunCommand.java              # Execution preview
-│   ├── RunCommand.java                 # Local/remote execution
+│   ├── RunCommand.java                 # Pipeline execution (async submit)
+│   ├── StatusCommand.java              # Execution status polling
 │   └── ReportCommand.java              # Execution reports
 ├── cores/
 │   ├── RepoRootDetector.java           # Git repository detection
@@ -72,8 +74,13 @@ src/main/java/edu/northeastern/cs7580/cicd/cli/
 1. Detect Git repository root
 2. Validate Git state (branch/commit matching)
 3. Read pipeline configuration
-4. Send HTTP request to API Gateway
-5. Display execution response
+4. Send HTTP POST to API Gateway — returns immediately with run number (202 Accepted)
+5. Display execution ID and run number; use `status` to track progress
+
+**Remote Commands** (`status`):
+1. Build status URL from provided options
+2. Send HTTP GET to API Gateway status endpoint
+3. Print YAML-formatted live or most recent execution state
 
 **Remote Commands** (`report`):
 1. Build API Gateway URL from provided options
@@ -197,6 +204,30 @@ cicd run --name default --branch main --commit abc123
 - `3` - Git repository error (branch/commit mismatch)
 - `10` - Invalid CLI arguments
 
+### status
+
+Queries the live or most recent execution status for a pipeline run. Because `run` returns immediately (non-blocking), use `status` to track progress.
+
+**Usage**:
+```bash
+# Active/most recent run for a repository
+cicd status --repo https://github.com/org/repo.git
+
+# Specific run by pipeline name and run number
+cicd status --pipeline default --run 1
+```
+
+**Options**:
+- `--repo` - Git repository URL (mutually exclusive with `--pipeline`)
+- `--pipeline` - Pipeline name (mutually exclusive with `--repo`)
+- `--run` - Run number; requires `--pipeline`
+
+**Exit Codes**:
+- `0` - Status retrieved successfully
+- `1` - Pipeline or run not found (HTTP 404)
+- `2` - API Gateway unreachable
+- `10` - Invalid CLI arguments
+
 ### report
 
 Retrieves execution reports and history from the API Gateway.
@@ -266,6 +297,10 @@ cicd run --name default
 
 # Using system property
 java -Dcicd.gateway.baseUrl=http://api-gateway:8080 -jar cli.jar run --name default
+
+# Kubernetes deployment (use the LoadBalancer external IP or ingress host)
+export CICD_GATEWAY_BASE_URL=http://<api-gateway-external-ip>:8080
+cicd run --name default
 ```
 
 ### Default Paths
@@ -440,6 +475,18 @@ cicd run --name default --branch main --commit abc123
 ```bash
 # Execute using local repository path
 cicd run --local --name default
+```
+
+**Async Execution (run + status)**:
+```bash
+# Submit pipeline — returns immediately with run number
+cicd run --name default
+
+# Poll status until complete
+cicd status --pipeline default --run 1
+
+# Or check by repo URL
+cicd status --repo https://github.com/org/repo.git
 ```
 
 **Viewing Reports**:

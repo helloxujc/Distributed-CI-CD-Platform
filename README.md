@@ -121,13 +121,31 @@ cicd run --name default --local
 ```
 
 **Key Capabilities:**
+- Submits pipeline to Execution Service and returns immediately (non-blocking, 202 Accepted)
 - Execute pipelines using Docker containers via Execution Service
 - Support for specific Git branches and commits with validation
-- Sequential job execution with fail-fast behavior
+- Asynchronous job execution via RabbitMQ message queue
 - Real-time execution tracking with unique execution IDs
 - Git state validation (branch/commit matching)
 - Workspace preparation with repository cloning
 - Comprehensive error handling and reporting
+
+### Execution Status (`status` command)
+
+Query the live or most recent execution status of a pipeline:
+
+```bash
+# Active/most recent run for a repository
+cicd status --repo https://github.com/org/repo.git
+
+# Specific run by pipeline name and run number
+cicd status --pipeline default --run 1
+```
+
+**Returned Information:**
+- Per-stage and per-job execution status (`PENDING`, `RUNNING`, `SUCCESS`, `FAILED`, `SKIPPED`)
+- Live state while a pipeline is actively running
+- Most recent completed run if no pipeline is currently running
 
 ### Pipeline Reporting (`report` command)
 
@@ -156,31 +174,43 @@ cicd report --pipeline default --run 1 --stage build --job compile
 
 ### Microservices Architecture
 
-The system operates as a distributed architecture with four main components:
+The system operates as a distributed architecture with the following components:
 
 **CLI (Command-Line Interface)**
 - Local operations: `verify`, `dryrun` (direct pipeline library usage)
-- Remote operations: `run`, `report` (HTTP communication with API Gateway)
+- Remote operations: `run`, `status`, `report` (HTTP communication with API Gateway)
 - Git state validation and repository detection
 - Pipeline configuration management
 
 **API Gateway Service**
 - Unified entry point for all CLI requests (port 8080)
-- Request routing to backend services
+- Request routing to Execution and Report services
 - Input validation and error translation
-- Reactive, non-blocking HTTP communication with Spring WebFlux
+- Circuit breaker and retry support via Resilience4j
+- Reactive, non-blocking with Spring Cloud Gateway WebFlux
 
 **Execution Service**
-- Pipeline orchestration and job execution (port 8081)
-- Git workspace preparation (clone, checkout)
-- Docker-based container execution
-- Sequential job processing with fail-fast behavior (overridden per job with `failures: true`)
-- Execution history persistence to PostgreSQL
+- Accepts pipeline execution requests and returns 202 Accepted immediately (port 8081)
+- Validates YAML and initializes DB records (`PENDING`) before publishing
+- Publishes execution messages to RabbitMQ for asynchronous processing
+- Consumer clones workspace, executes jobs sequentially via Docker, updates DB state
+- Fail-fast behavior per run (overridden per job with `failures: true`)
+- Execution history persistence to PostgreSQL via R2DBC
 
 **Report Service**
 - Query and serve pipeline execution history (port 8082)
+- Live status queries (returns `RUNNING`/`PENDING` states for active pipelines)
 - Per-pipeline, per-run, per-stage, and per-job reporting
 - PostgreSQL-backed execution record retrieval
+
+**RabbitMQ**
+- Decouples pipeline submission from execution (durable topic exchange)
+- Enables async processing with configurable concurrency and retry backoff
+- Survives broker restarts via durable queue configuration
+
+**PostgreSQL**
+- Source of truth for all execution state
+- Schema managed via Flyway migrations
 
 ## Pipeline Configuration Format
 
@@ -315,7 +345,7 @@ The system uses a microservices architecture with clear separation of concerns:
 **CLI Module** - Local command-line interface
 - Path: `cli/`
 - Direct pipeline library integration for validation and dry run
-- HTTP client for remote execution and reporting via API Gateway
+- HTTP client for remote execution, status queries, and reporting via API Gateway
 - Git state validation and repository management
 
 **Pipeline Library** - Core validation and planning logic
@@ -376,9 +406,11 @@ This architecture enables:
 
 ### Execution Architecture
 
-The execution system implements sequential job processing with fail-fast behavior:
+The execution system uses an asynchronous publish-subscribe architecture via RabbitMQ:
 
 **Components:**
+- `ExecutionController`: Accepts HTTP requests, validates YAML, initializes DB, publishes to RabbitMQ, returns 202
+- `PipelineExecutionConsumer`: RabbitMQ listener that performs actual pipeline execution asynchronously
 - `ExecutionService`: Orchestrates pipeline execution with topological job ordering
 - `ExecutionPersistenceService`: Writes execution records to PostgreSQL via R2DBC (fail-open)
 - `WorkspaceService`: Prepares Git workspaces (clone, checkout) for execution
@@ -387,15 +419,15 @@ The execution system implements sequential job processing with fail-fast behavio
 - `JobResult`: Tracks individual job execution (status, output, exit code, time)
 
 **Process:**
-1. Validate pipeline configuration
-2. Create execution plan with dependency-ordered jobs
-3. Prepare workspace (clone repository, checkout commit)
-4. Pre-create all stage/job DB records as `PENDING`
-5. Execute jobs sequentially in Docker containers
-6. Stop on first failure (fail-fast), unless job has `failures: true`
-7. Mark remaining jobs as SKIPPED
-8. Clean up workspace and containers
-9. Return aggregated results with DB-assigned run number
+1. HTTP POST received — validate YAML, initialize DB records as `PENDING`, publish `PipelineExecutionMessage` to RabbitMQ
+2. Return `202 Accepted` immediately with assigned run number
+3. Consumer picks message from queue asynchronously
+4. Clone workspace and re-parse pipeline YAML
+5. Mark run as `RUNNING` in DB
+6. Execute jobs sequentially in Docker containers in dependency order
+7. Stop on first failure (fail-fast), unless job has `failures: true`
+8. Mark remaining jobs as `SKIPPED`
+9. Clean up workspace; mark run as `SUCCESS` or `FAILED`
 
 ### CLI Framework
 
@@ -793,6 +825,26 @@ Exit code: `1`
 - **Non-developers** (no Java required): follow the **[Non-Developer Guide](dev-docs/nondeveloper-guide.md)** — install Docker, download the release, and run.
 - **Developers** (building from source): follow the **[Developer Guide](dev-docs/developer-guide.md)** — prerequisites, build commands, service startup, and testing.
 
+### Deployment Options
+
+**Docker Compose (local/development)**:
+```bash
+docker-compose up -d
+```
+Starts PostgreSQL, RabbitMQ, API Gateway, Execution Service, and Report Service.
+
+**Kubernetes**:
+```bash
+kubectl apply -f k8s/
+```
+Applies all manifests (PostgreSQL, RabbitMQ, API Gateway, Execution Service, Report Service) as Deployments/StatefulSets with PersistentVolumes.
+
+**Helm**:
+```bash
+helm install cicd-system helm/cicd-system/
+```
+Deploys the full system via the Helm chart with configurable `values.yaml`.
+
 ### Project Requirements
 
 - CLI must run from Git repository root (directory containing `.git/`)
@@ -847,13 +899,19 @@ See the **[Developer Guide](dev-docs/developer-guide.md)** for build commands, r
 ### Microservices Stack
 
 - **Spring Boot**: Application framework for services
-- **Spring Web**: REST API support (API Gateway)
+- **Spring Cloud Gateway**: Reactive API gateway and request routing (API Gateway)
 - **Spring WebFlux**: Reactive web framework (Execution Service, Report Service)
 - **Spring Data R2DBC**: Reactive repository layer for PostgreSQL persistence
 - **Jackson**: JSON serialization for HTTP communication
+- **RabbitMQ (AMQP)**: Async message queue for decoupled pipeline execution
+- **Resilience4j**: Circuit breaker and retry support (API Gateway)
+- **Flyway**: Database schema migrations
 - **Docker Java**: Docker API client library
 - **JGit**: Git repository operations
 - **PostgreSQL**: Execution history persistence
+- **Docker**: Container runtime for isolated job execution
+- **Kubernetes**: Container orchestration platform for service deployment
+- **Helm**: Kubernetes package manager for templated service deployment
 
 ### Testing
 
@@ -862,74 +920,6 @@ See the **[Developer Guide](dev-docs/developer-guide.md)** for build commands, r
 - **Mockito**: Mocking framework
 - **BATS**: Bash Automated Testing System for integration tests
 - **Spring Test**: Spring Boot test support
-
-## Sprint Progress
-
-### Sprint 1 - Validation Foundation ✅
-
-**Completed:**
-- ✅ Initial design plan for the project
-- ✅ Tech stacks to be used for the project
-- ✅ YAML parser with position tracking
-- ✅ Four-stage validation pipeline
-- ✅ Comprehensive error collection system
-- ✅ IDE-friendly error formatting
-- ✅ CLI framework and `verify` command
-- ✅ Repository structure enforcement
-- ✅ Complete test suite with comprehensive coverage
-
-**Key Achievements:**
-- Multi-error reporting in single validation pass
-- Precise file:line:column error locations
-- Circular dependency detection with full cycle paths
-- Type safety validation for YAML fields
-
-### Sprint 2 - Dry Run Implementation ✅
-
-**Completed:**
-- ✅ `dryrun` command implementation
-- ✅ Execution plan builder with dependency resolution
-- ✅ Topological sorting for job ordering within stages
-- ✅ YAML-based execution plan formatter
-- ✅ Integration with validation system
-- ✅ Comprehensive unit and integration tests
-
-**Key Achievements:**
-- Jobs ordered by dependencies within each stage
-- Clean YAML output format showing execution plan
-- Reuses validation infrastructure for consistency
-- Stage-by-stage execution preview
-
-### Sprint 3 - Microservices Architecture ✅
-
-**Completed:**
-- ✅ `run` command in CLI with Git state validation
-- ✅ API Gateway service with Spring WebFlux
-- ✅ Execution Service with Docker integration
-- ✅ Git workspace management (clone, checkout)
-- ✅ Sequential job execution with fail-fast behavior
-- ✅ HTTP communication between services
-- ✅ Comprehensive error handling and logging
-- ✅ Service health endpoints
-- ✅ Execution history persistence to PostgreSQL
-
-**Key Achievements:**
-- Transitioned from monolithic to microservices architecture
-- Remote pipeline execution via HTTP API
-- Docker-based job isolation and execution
-- Branch/commit validation for execution safety
-- Real-time execution tracking with unique IDs
-- Workspace preparation with automatic cleanup
-- Full execution history stored at pipeline, stage, and job level
-
-### Sprint 4 - Reporting & Persistence ✅
-
-**Completed:**
-- ✅ Report Service implementation
-- ✅ PostgreSQL database integration
-- ✅ Execution history storage and retrieval
-- ✅ `report` command in CLI
-- ✅ Query execution history by pipeline/run/stage/job
 
 ## Configuration Examples
 

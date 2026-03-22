@@ -9,9 +9,10 @@ As part of the microservices architecture, the Report Service decouples executio
 ### Purpose
 
 - **Execution History**: Query past pipeline runs with status, timestamps, and Git metadata
+- **Live Status**: Expose real-time execution state (`PENDING`, `RUNNING`) for the `cicd status` subcommand
 - **Hierarchical Reports**: Drill down from pipeline → run → stage → job
 - **Reactive I/O**: Non-blocking database access via R2DBC for high concurrency
-- **CLI Support**: Provides the data backing the `cicd report` subcommand
+- **CLI Support**: Provides the data backing the `cicd report` and `cicd status` subcommands
 
 ## Architecture
 
@@ -21,7 +22,8 @@ As part of the microservices architecture, the Report Service decouples executio
 src/main/java/edu/northeastern/cs7580/cicd/reportservice/
 ├── ReportServiceApplication.java       # Spring Boot entry point
 ├── controller/
-│   └── ReportController.java           # REST API endpoints
+│   ├── ReportController.java           # Report REST endpoints
+│   └── StatusController.java           # Live status endpoints
 ├── service/
 │   └── ReportService.java              # Report assembly logic
 ├── repository/
@@ -204,6 +206,22 @@ Returns details of a specific job within a stage.
 
 ---
 
+### Get Execution Status (by repo)
+
+**Endpoint**: `GET /api/v1/status?repo={repoUrl}`
+
+Returns the active or most recent run for the given repository URL. Used by `cicd status --repo`.
+
+---
+
+### Get Execution Status (by run)
+
+**Endpoint**: `GET /api/v1/status/{pipeline}/runs/{runNo}`
+
+Returns the current status of a specific run, including per-stage and per-job state. Returns live `RUNNING`/`PENDING` states while the pipeline is executing. Used by `cicd status --pipeline --run`.
+
+---
+
 ### Health Check
 
 **Endpoint**: `GET /api/v1/report/health`
@@ -332,7 +350,7 @@ curl http://localhost:8082/api/v1/report/pipelines/default/runs/1/stages/build/j
 
 ### Core Dependencies
 
-- **Spring Boot** 3.x: Application framework
+- **Spring Boot** 4.x: Application framework
 - **Spring WebFlux**: Reactive web framework for non-blocking I/O
 - **Spring Data R2DBC**: Reactive database access
 - **PostgreSQL R2DBC driver**: Reactive PostgreSQL connectivity

@@ -23,7 +23,8 @@ src/main/java/edu/northeastern/cs7580/cicd/apigateway/
 ├── ApiGatewayApplication.java          # Spring Boot entry point
 ├── controller/
 │   ├── PipelineController.java         # Execution REST endpoints
-│   └── ReportController.java           # Report REST endpoints
+│   ├── ReportController.java           # Report REST endpoints
+│   └── StatusController.java           # Status proxy endpoints
 ├── service/
 │   ├── ExecutionServiceClient.java     # Execution Service communication
 │   └── ReportServiceClient.java        # Report Service communication
@@ -65,27 +66,18 @@ Initiates a pipeline execution by forwarding the request to the Execution Servic
 }
 ```
 
-**Response** (HTTP 201 — success):
+**Response** (HTTP 202 — queued):
 ```json
 {
   "executionId": "uuid-string",
   "pipelineName": "default",
   "runNumber": 42,
-  "status": "SUCCESS",
-  "message": "Pipeline completed successfully. All 3 jobs passed."
+  "status": "PENDING",
+  "message": "Pipeline queued for execution"
 }
 ```
 
-**Response** (HTTP 201 — failed):
-```json
-{
-  "executionId": "uuid-string",
-  "pipelineName": "default",
-  "runNumber": 42,
-  "status": "FAILED",
-  "message": "Pipeline failed at job 'test'"
-}
-```
+Use `GET /api/v1/pipelines/status/{pipeline}/runs/{runNo}` to track progress.
 
 **Response** (HTTP 400 — validation error):
 ```json
@@ -94,6 +86,22 @@ Initiates a pipeline execution by forwarding the request to the Execution Servic
   "message": "Pipeline validation failed: Circular dependency detected"
 }
 ```
+
+---
+
+### Get Execution Status (by repo)
+
+**Endpoint**: `GET /api/v1/pipelines/status?repo={repoUrl}`
+
+Proxies to Report Service. Returns active or most recent run for the repository.
+
+---
+
+### Get Execution Status (by run)
+
+**Endpoint**: `GET /api/v1/pipelines/status/{pipeline}/runs/{runNo}`
+
+Proxies to Report Service. Returns live per-stage and per-job status for a specific run.
 
 ---
 
@@ -295,9 +303,11 @@ curl http://localhost:8080/api/v1/pipelines/report/pipelines/default/runs/1/stag
 
 ### Core Dependencies
 
-- **Spring Boot** 3.x: Application framework
+- **Spring Boot** 4.x: Application framework
+- **Spring Cloud Gateway**: Reactive API gateway and request routing
 - **Spring WebFlux**: Reactive web framework for non-blocking I/O
 - **Spring Validation**: Request validation with Jakarta Bean Validation
+- **Resilience4j**: Circuit breaker and retry support for backend service calls
 - **Lombok**: Reduce boilerplate code
 - **SLF4J + Logback**: Logging infrastructure
 
