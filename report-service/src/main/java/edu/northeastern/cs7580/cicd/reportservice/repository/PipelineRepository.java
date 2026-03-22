@@ -4,6 +4,7 @@ import edu.northeastern.cs7580.cicd.reportservice.entity.Pipeline;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 /**
  * Reactive repository for querying {@link Pipeline} records from the
@@ -33,4 +34,12 @@ public interface PipelineRepository
    * @return a {@link Flux} of matching pipelines
    */
   Flux<Pipeline> findByPipelineName(String pipelineName);
+
+  /**
+   * Finds all pipelines associated with the given repository URL.
+   *
+   * @param gitRepo the repository URL stored in the {@code git_repo} column
+   * @return a {@link Flux} of matching pipelines
+   */
+  Flux<Pipeline> findByGitRepo(String gitRepo);
 }

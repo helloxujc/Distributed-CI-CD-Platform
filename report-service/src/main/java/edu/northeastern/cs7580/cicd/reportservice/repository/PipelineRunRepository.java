@@ -40,4 +40,22 @@ public interface PipelineRunRepository
    * @return a {@link Mono} containing the matching run, or empty if not found
    */
   Mono<PipelineRun> findByPipelineIdAndRunNo(Long pipelineId, int runNo);
+
+  /**
+   * Finds the most recent run for a pipeline, ordered by run number descending.
+   *
+   * @param pipelineId the ID of the parent pipeline
+   * @return a {@link Mono} containing the most recent run, or empty if none exists
+   */
+  Mono<PipelineRun> findFirstByPipelineIdOrderByRunNoDesc(Long pipelineId);
+
+  /**
+   * Finds the most recent run in a given status for a pipeline.
+   *
+   * @param pipelineId the ID of the parent pipeline
+   * @param status     the status to filter on (e.g. {@code "RUNNING"})
+   * @return a {@link Mono} containing the matching run, or empty if none exists
+   */
+  Mono<PipelineRun> findFirstByPipelineIdAndStatusOrderByRunNoDesc(
+      Long pipelineId, String status);
 }
