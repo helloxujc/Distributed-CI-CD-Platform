@@ -854,6 +854,8 @@ See the **[Developer Guide](dev-docs/developer-guide.md)** for build commands, r
 - **Docker Java**: Docker API client library
 - **JGit**: Git repository operations
 - **PostgreSQL**: Execution history persistence
+- **Docker**: Container runtime for isolated job execution
+- **Kubernetes**: Container orchestration platform for service deployment
 
 ### Testing
 
@@ -862,74 +864,6 @@ See the **[Developer Guide](dev-docs/developer-guide.md)** for build commands, r
 - **Mockito**: Mocking framework
 - **BATS**: Bash Automated Testing System for integration tests
 - **Spring Test**: Spring Boot test support
-
-## Sprint Progress
-
-### Sprint 1 - Validation Foundation ✅
-
-**Completed:**
-- ✅ Initial design plan for the project
-- ✅ Tech stacks to be used for the project
-- ✅ YAML parser with position tracking
-- ✅ Four-stage validation pipeline
-- ✅ Comprehensive error collection system
-- ✅ IDE-friendly error formatting
-- ✅ CLI framework and `verify` command
-- ✅ Repository structure enforcement
-- ✅ Complete test suite with comprehensive coverage
-
-**Key Achievements:**
-- Multi-error reporting in single validation pass
-- Precise file:line:column error locations
-- Circular dependency detection with full cycle paths
-- Type safety validation for YAML fields
-
-### Sprint 2 - Dry Run Implementation ✅
-
-**Completed:**
-- ✅ `dryrun` command implementation
-- ✅ Execution plan builder with dependency resolution
-- ✅ Topological sorting for job ordering within stages
-- ✅ YAML-based execution plan formatter
-- ✅ Integration with validation system
-- ✅ Comprehensive unit and integration tests
-
-**Key Achievements:**
-- Jobs ordered by dependencies within each stage
-- Clean YAML output format showing execution plan
-- Reuses validation infrastructure for consistency
-- Stage-by-stage execution preview
-
-### Sprint 3 - Microservices Architecture ✅
-
-**Completed:**
-- ✅ `run` command in CLI with Git state validation
-- ✅ API Gateway service with Spring WebFlux
-- ✅ Execution Service with Docker integration
-- ✅ Git workspace management (clone, checkout)
-- ✅ Sequential job execution with fail-fast behavior
-- ✅ HTTP communication between services
-- ✅ Comprehensive error handling and logging
-- ✅ Service health endpoints
-- ✅ Execution history persistence to PostgreSQL
-
-**Key Achievements:**
-- Transitioned from monolithic to microservices architecture
-- Remote pipeline execution via HTTP API
-- Docker-based job isolation and execution
-- Branch/commit validation for execution safety
-- Real-time execution tracking with unique IDs
-- Workspace preparation with automatic cleanup
-- Full execution history stored at pipeline, stage, and job level
-
-### Sprint 4 - Reporting & Persistence ✅
-
-**Completed:**
-- ✅ Report Service implementation
-- ✅ PostgreSQL database integration
-- ✅ Execution history storage and retrieval
-- ✅ `report` command in CLI
-- ✅ Query execution history by pipeline/run/stage/job
 
 ## Configuration Examples
 
