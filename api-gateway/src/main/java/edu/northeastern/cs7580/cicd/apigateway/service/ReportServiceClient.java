@@ -177,4 +177,43 @@ public class ReportServiceClient {
         .bodyToMono(String.class)
         .timeout(Duration.ofSeconds(30));
   }
+
+  /**
+   * Retrieves the status of the active or most recently completed run for
+   * the given repository URL.
+   *
+   * @param repoUrl the repository URL to query
+   * @return a {@link Mono} emitting the raw JSON status response
+   */
+  public Mono<String> getStatusByRepo(String repoUrl) {
+    log.debug("Fetching status for repo: {}", repoUrl);
+
+    return webClient.get()
+        .uri(uriBuilder -> uriBuilder
+            .path("/api/v1/status")
+            .queryParam("repo", repoUrl)
+            .build())
+        .accept(MediaType.APPLICATION_JSON)
+        .retrieve()
+        .bodyToMono(String.class)
+        .timeout(Duration.ofSeconds(30));
+  }
+
+  /**
+   * Retrieves the status of a specific run of the named pipeline.
+   *
+   * @param pipeline the pipeline name
+   * @param runNo    the run number
+   * @return a {@link Mono} emitting the raw JSON status response
+   */
+  public Mono<String> getStatusByRun(String pipeline, int runNo) {
+    log.debug("Fetching status for pipeline: {}, run: {}", pipeline, runNo);
+
+    return webClient.get()
+        .uri("/api/v1/status/{pipeline}/runs/{runNo}", pipeline, runNo)
+        .accept(MediaType.APPLICATION_JSON)
+        .retrieve()
+        .bodyToMono(String.class)
+        .timeout(Duration.ofSeconds(30));
+  }
 }

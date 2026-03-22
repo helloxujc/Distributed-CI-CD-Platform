@@ -7,6 +7,9 @@ import edu.northeastern.cs7580.cicd.reportservice.dto.RunDetailResponse;
 import edu.northeastern.cs7580.cicd.reportservice.dto.RunSummary;
 import edu.northeastern.cs7580.cicd.reportservice.dto.StageDetailResponse;
 import edu.northeastern.cs7580.cicd.reportservice.dto.StageSummary;
+import edu.northeastern.cs7580.cicd.reportservice.dto.StatusJobDto;
+import edu.northeastern.cs7580.cicd.reportservice.dto.StatusResponse;
+import edu.northeastern.cs7580.cicd.reportservice.dto.StatusStageDto;
 import edu.northeastern.cs7580.cicd.reportservice.entity.JobRun;
 import edu.northeastern.cs7580.cicd.reportservice.entity.Pipeline;
 import edu.northeastern.cs7580.cicd.reportservice.entity.PipelineRun;
@@ -18,6 +21,8 @@ import edu.northeastern.cs7580.cicd.reportservice.repository.PipelineRunReposito
 import edu.northeastern.cs7580.cicd.reportservice.repository.StageRunRepository;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -227,6 +232,83 @@ public class ReportService {
                                 .build())
                             .build())
                         .build()))));
+  }
+
+  /**
+   * Returns the status of the active (RUNNING) or most recently started run
+   * for any pipeline associated with the given repository URL.
+   *
+   * <p>If multiple pipelines share the same repo, the RUNNING run is preferred.
+   * When no run is active, the run with the latest start time is returned.
+   *
+   * @param gitRepo the repository URL stored in the {@code git_repo} column
+   * @return a {@link Mono} containing the status response
+   * @throws ResourceNotFoundException if no pipeline or run is found for the repo
+   */
+  public Mono<StatusResponse> getStatusByRepo(String gitRepo) {
+    return pipelineRepository.findByGitRepo(gitRepo)
+        .switchIfEmpty(Mono.error(new ResourceNotFoundException(
+            "No pipeline found for repo: " + gitRepo)))
+        .flatMap(pipeline ->
+            pipelineRunRepository
+                .findFirstByPipelineIdOrderByRunNoDesc(pipeline.getId())
+                .map(run -> Map.entry(pipeline, run))
+        )
+        .collectList()
+        .flatMap(entries -> {
+          if (entries.isEmpty()) {
+            return Mono.error(new ResourceNotFoundException(
+                "No runs found for repo: " + gitRepo));
+          }
+          Map.Entry<Pipeline, PipelineRun> chosen = entries.stream()
+              .filter(e -> "RUNNING".equalsIgnoreCase(e.getValue().getStatus()))
+              .findFirst()
+              .orElseGet(() -> entries.stream()
+                  .max(Comparator.comparing(
+                      e -> e.getValue().getStartTime(),
+                      Comparator.nullsFirst(Comparator.naturalOrder())))
+                  .orElseThrow());
+          return buildStatusHierarchy(chosen.getKey(), chosen.getValue());
+        });
+  }
+
+  /**
+   * Returns the status of a specific run of the named pipeline, including
+   * the full stage and job hierarchy.
+   *
+   * @param pipelineName the pipeline name
+   * @param runNo        the run number
+   * @return a {@link Mono} containing the status response
+   * @throws ResourceNotFoundException if the pipeline or run is not found
+   */
+  public Mono<StatusResponse> getStatusByRun(String pipelineName, int runNo) {
+    return findPipeline(pipelineName)
+        .flatMap(pipeline -> findPipelineRun(pipeline.getId(), runNo, pipelineName)
+            .flatMap(run -> buildStatusHierarchy(pipeline, run)));
+  }
+
+  private Mono<StatusResponse> buildStatusHierarchy(Pipeline pipeline, PipelineRun run) {
+    return stageRunRepository.findByPipelineRunId(run.getId())
+        .flatMap(stage ->
+            jobRunRepository.findByStageRunId(stage.getId())
+                .map(job -> StatusJobDto.builder()
+                    .name(job.getJobName())
+                    .status(job.getStatus())
+                    .build())
+                .collectList()
+                .map(jobs -> StatusStageDto.builder()
+                    .name(stage.getStageName())
+                    .status(stage.getStatus())
+                    .jobs(jobs)
+                    .build())
+        )
+        .collectList()
+        .map(stages -> StatusResponse.builder()
+            .pipelineName(pipeline.getPipelineName())
+            .runNo(run.getRunNo())
+            .status(run.getStatus())
+            .stages(stages)
+            .build());
   }
 
   private Mono<Pipeline> findPipeline(String pipelineName) {
