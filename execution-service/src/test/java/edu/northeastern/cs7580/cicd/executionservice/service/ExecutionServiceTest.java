@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -439,6 +440,83 @@ class ExecutionServiceTest {
 
     verify(dockerExecutor, never()).executeJob(eq(job3), any());
     verify(persistenceService).updateStageRun(eq(20L), eq(ExecutionStatus.FAILED));
+  }
+
+  // -------------------------------------------------------------------------
+  // RUNNING status tracking
+  // -------------------------------------------------------------------------
+
+  @Test
+  void executeSequential_successfulJob_marksStageAndJobRunning() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
+
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
+
+    verify(persistenceService).markStageRunning(eq(20L));
+    verify(persistenceService).markJobRunning(eq(30L));
+  }
+
+  @Test
+  void executeSequential_skippedStage_doesNotMarkStageRunning() {
+    StageExecution stage2 = mock(StageExecution.class);
+    Job job2 = mock(Job.class);
+
+    when(plan.getStages()).thenReturn(List.of(stage, stage2));
+    when(stage.getStageName()).thenReturn("build");
+    when(stage.getJobs()).thenReturn(List.of(job));
+    when(stage2.getStageName()).thenReturn("deploy");
+    when(stage2.getJobs()).thenReturn(List.of(job2));
+
+    when(persistenceService.upsertPipeline(anyString(), any())).thenReturn(Mono.just(1L));
+    when(persistenceService.createPipelineRun(anyLong(), any(), any()))
+        .thenReturn(Mono.just(PIPELINE_RUN));
+    when(persistenceService.preCreateStagesAndJobs(anyLong(), any()))
+        .thenReturn(Mono.just(Map.of(
+            "build", Map.of("__stageRunId__", 20L, "compile", 30L),
+            "deploy", Map.of("__stageRunId__", 21L, "release", 31L)
+        )));
+    when(persistenceService.markStageRunning(anyLong())).thenReturn(Mono.empty());
+    when(persistenceService.markJobRunning(anyLong())).thenReturn(Mono.empty());
+    when(persistenceService.updateJobRun(anyLong(), any())).thenReturn(Mono.empty());
+    when(persistenceService.updateStageRun(anyLong(), any())).thenReturn(Mono.empty());
+    when(persistenceService.updatePipelineRun(anyLong(), any())).thenReturn(Mono.empty());
+
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(job.isFailures()).thenReturn(false);
+    when(job2.getName()).thenReturn("release");
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
+
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
+
+    verify(persistenceService).markStageRunning(eq(20L));
+    verify(persistenceService, never()).markStageRunning(eq(21L));
+  }
+
+  @Test
+  void executeSequential_skippedJob_doesNotMarkJobRunning() {
+    Job job1 = mock(Job.class);
+    Job job2 = mock(Job.class);
+
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job1, job2));
+    when(job1.getName()).thenReturn("compile");
+    when(job1.getNeeds()).thenReturn(null);
+    when(job1.isFailures()).thenReturn(false);
+    when(job2.getName()).thenReturn("test");
+    when(job2.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
+
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
+
+    verify(persistenceService).markJobRunning(eq(30L));
+    verify(persistenceService, never()).markJobRunning(eq(31L));
   }
 
   private void setupPersistence() {
