@@ -422,4 +422,211 @@ class ReportServiceTest {
         })
         .verifyComplete();
   }
+
+  // ── Status method tests ────────────────────────────────────────────────────
+
+  @Test
+  void getStatusByRepo_noPipelineFound_throwsException() {
+    when(pipelineRepository.findByGitRepo("git@github.com:user/repo.git"))
+        .thenReturn(Flux.empty());
+
+    StepVerifier.create(
+        reportService.getStatusByRepo("git@github.com:user/repo.git"))
+        .expectErrorMatches(ex ->
+            ex instanceof ResourceNotFoundException
+                && ex.getMessage().contains("No pipeline found for repo"))
+        .verify();
+  }
+
+  @Test
+  void getStatusByRepo_noRunsFound_throwsException() {
+    when(pipelineRepository.findByGitRepo("git@github.com:user/repo.git"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findFirstByPipelineIdOrderByRunNoDesc(1L))
+        .thenReturn(Mono.empty());
+
+    StepVerifier.create(
+        reportService.getStatusByRepo("git@github.com:user/repo.git"))
+        .expectErrorMatches(ex ->
+            ex instanceof ResourceNotFoundException
+                && ex.getMessage().contains("No runs found for repo"))
+        .verify();
+  }
+
+  @Test
+  void getStatusByRepo_runningRunExists_returnsRunningRun() {
+    PipelineRun runningRun = PipelineRun.builder()
+        .id(10L)
+        .pipelineId(1L)
+        .runNo(2)
+        .status("RUNNING")
+        .gitBranch("main")
+        .gitHash("abc123")
+        .startTime(pipelineRun.getStartTime().plusHours(1))
+        .endTime(null)
+        .build();
+
+    when(pipelineRepository.findByGitRepo("git@github.com:user/repo.git"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findFirstByPipelineIdOrderByRunNoDesc(1L))
+        .thenReturn(Mono.just(runningRun));
+    when(stageRunRepository.findByPipelineRunId(10L))
+        .thenReturn(Flux.just(stageRun));
+    when(jobRunRepository.findByStageRunId(100L))
+        .thenReturn(Flux.just(jobRun));
+
+    StepVerifier.create(
+        reportService.getStatusByRepo("git@github.com:user/repo.git"))
+        .assertNext(response -> {
+          assertEquals("default", response.getPipelineName());
+          assertEquals(2, response.getRunNo());
+          assertEquals("RUNNING", response.getStatus());
+          assertEquals(1, response.getStages().size());
+          assertEquals("build", response.getStages().get(0).getName());
+          assertEquals(1, response.getStages().get(0).getJobs().size());
+          assertEquals("compile",
+              response.getStages().get(0).getJobs().get(0).getName());
+        })
+        .verifyComplete();
+  }
+
+  @Test
+  void getStatusByRepo_noRunningRun_returnsMostRecentByStartTime() {
+    Pipeline pipeline2 = Pipeline.builder()
+        .id(2L)
+        .repoId("a1b2c3d4e5f6")
+        .pipelineName("pipeline2")
+        .gitRepo("git@github.com:user/repo.git")
+        .build();
+
+    PipelineRun laterRun = PipelineRun.builder()
+        .id(20L)
+        .pipelineId(2L)
+        .runNo(1)
+        .status("SUCCESS")
+        .gitBranch("main")
+        .gitHash("def456")
+        .startTime(pipelineRun.getStartTime().plusHours(2))
+        .endTime(pipelineRun.getEndTime().plusHours(2))
+        .build();
+
+    StageRun stageRun2 = StageRun.builder()
+        .id(200L)
+        .pipelineRunId(20L)
+        .stageName("test")
+        .status("SUCCESS")
+        .startTime(laterRun.getStartTime())
+        .endTime(laterRun.getEndTime())
+        .build();
+
+    when(pipelineRepository.findByGitRepo("git@github.com:user/repo.git"))
+        .thenReturn(Flux.just(pipeline, pipeline2));
+    when(pipelineRunRepository.findFirstByPipelineIdOrderByRunNoDesc(1L))
+        .thenReturn(Mono.just(pipelineRun));
+    when(pipelineRunRepository.findFirstByPipelineIdOrderByRunNoDesc(2L))
+        .thenReturn(Mono.just(laterRun));
+    when(stageRunRepository.findByPipelineRunId(20L))
+        .thenReturn(Flux.just(stageRun2));
+    when(jobRunRepository.findByStageRunId(200L))
+        .thenReturn(Flux.empty());
+
+    StepVerifier.create(
+        reportService.getStatusByRepo("git@github.com:user/repo.git"))
+        .assertNext(response -> {
+          assertEquals("pipeline2", response.getPipelineName());
+          assertEquals(1, response.getRunNo());
+        })
+        .verifyComplete();
+  }
+
+  @Test
+  void getStatusByRepo_nullStartTime_handledByComparator() {
+    Pipeline pipeline2 = Pipeline.builder()
+        .id(2L)
+        .repoId("a1b2c3d4e5f6")
+        .pipelineName("pipeline2")
+        .gitRepo("git@github.com:user/repo.git")
+        .build();
+
+    PipelineRun nullStartRun = PipelineRun.builder()
+        .id(11L)
+        .pipelineId(2L)
+        .runNo(1)
+        .status("SUCCESS")
+        .gitBranch("main")
+        .gitHash("def456")
+        .startTime(null)
+        .endTime(null)
+        .build();
+
+    when(pipelineRepository.findByGitRepo("git@github.com:user/repo.git"))
+        .thenReturn(Flux.just(pipeline, pipeline2));
+    when(pipelineRunRepository.findFirstByPipelineIdOrderByRunNoDesc(1L))
+        .thenReturn(Mono.just(pipelineRun));
+    when(pipelineRunRepository.findFirstByPipelineIdOrderByRunNoDesc(2L))
+        .thenReturn(Mono.just(nullStartRun));
+    when(stageRunRepository.findByPipelineRunId(10L))
+        .thenReturn(Flux.just(stageRun));
+    when(jobRunRepository.findByStageRunId(100L))
+        .thenReturn(Flux.just(jobRun));
+
+    StepVerifier.create(
+        reportService.getStatusByRepo("git@github.com:user/repo.git"))
+        .assertNext(response -> {
+          // pipeline1 has non-null startTime → selected as max
+          assertEquals("default", response.getPipelineName());
+        })
+        .verifyComplete();
+  }
+
+  @Test
+  void getStatusByRun_success_returnsStatusWithStagesAndJobs() {
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
+        .thenReturn(Mono.just(pipelineRun));
+    when(stageRunRepository.findByPipelineRunId(10L))
+        .thenReturn(Flux.just(stageRun));
+    when(jobRunRepository.findByStageRunId(100L))
+        .thenReturn(Flux.just(jobRun));
+
+    StepVerifier.create(reportService.getStatusByRun("default", 1))
+        .assertNext(response -> {
+          assertEquals("default", response.getPipelineName());
+          assertEquals(1, response.getRunNo());
+          assertEquals("success", response.getStatus());
+          assertEquals(1, response.getStages().size());
+          assertEquals("build", response.getStages().get(0).getName());
+          assertEquals(1, response.getStages().get(0).getJobs().size());
+          assertEquals("compile",
+              response.getStages().get(0).getJobs().get(0).getName());
+        })
+        .verifyComplete();
+  }
+
+  @Test
+  void getStatusByRun_pipelineNotFound_throwsException() {
+    when(pipelineRepository.findByPipelineName("nonexistent"))
+        .thenReturn(Flux.empty());
+
+    StepVerifier.create(reportService.getStatusByRun("nonexistent", 1))
+        .expectErrorMatches(ex ->
+            ex instanceof ResourceNotFoundException
+                && ex.getMessage().contains("nonexistent"))
+        .verify();
+  }
+
+  @Test
+  void getStatusByRun_runNotFound_throwsException() {
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 99))
+        .thenReturn(Mono.empty());
+
+    StepVerifier.create(reportService.getStatusByRun("default", 99))
+        .expectErrorMatches(ex ->
+            ex instanceof ResourceNotFoundException
+                && ex.getMessage().contains("Run 99"))
+        .verify();
+  }
 }
