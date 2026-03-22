@@ -13,6 +13,7 @@ import edu.northeastern.cs7580.cicd.cli.core.RepoRootDetector;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.eclipse.jgit.api.Git;
@@ -175,7 +176,7 @@ class RunCommandHttpTest {
 
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     PrintStream originalOut = System.out;
-    System.setOut(new PrintStream(out));
+    System.setOut(new PrintStream(out, false, StandardCharsets.UTF_8));
     try {
       int exitCode = new CommandLine(cmd).execute("--name", "default");
       assertEquals(ExitCodes.OK, exitCode);
@@ -183,7 +184,7 @@ class RunCommandHttpTest {
       System.setOut(originalOut);
     }
 
-    assertTrue(out.toString().contains("CI run: 5"));
+    assertTrue(out.toString(StandardCharsets.UTF_8).contains("CI run: 5"));
   }
 
   @Test
@@ -196,7 +197,7 @@ class RunCommandHttpTest {
 
     ByteArrayOutputStream err = new ByteArrayOutputStream();
     PrintStream originalErr = System.err;
-    System.setErr(new PrintStream(err));
+    System.setErr(new PrintStream(err, false, StandardCharsets.UTF_8));
     try {
       int exitCode = new CommandLine(cmd).execute("--name", "default");
       assertEquals(ExitCodes.CONFIG_VALIDATION_ERROR, exitCode);
@@ -204,7 +205,7 @@ class RunCommandHttpTest {
       System.setErr(originalErr);
     }
 
-    assertTrue(err.toString().contains("Pipeline validation failed"));
+    assertTrue(err.toString(StandardCharsets.UTF_8).contains("Pipeline validation failed"));
   }
 
   @Test
@@ -218,7 +219,7 @@ class RunCommandHttpTest {
 
     ByteArrayOutputStream err = new ByteArrayOutputStream();
     PrintStream originalErr = System.err;
-    System.setErr(new PrintStream(err));
+    System.setErr(new PrintStream(err, false, StandardCharsets.UTF_8));
     try {
       int exitCode = new CommandLine(cmd).execute("--name", "default");
       assertEquals(ExitCodes.RUNTIME_EXECUTION_ERROR, exitCode);
@@ -226,7 +227,7 @@ class RunCommandHttpTest {
       System.setErr(originalErr);
     }
 
-    assertTrue(err.toString().contains("Please file an issue"));
+    assertTrue(err.toString(StandardCharsets.UTF_8).contains("Please file an issue"));
   }
 
   /**
