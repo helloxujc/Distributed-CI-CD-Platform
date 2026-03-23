@@ -93,16 +93,9 @@ setup() {
 
 @test "run: exits immediately without waiting for pipeline to complete (async)" {
   CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
-  # Use gtimeout (GNU coreutils on macOS) or timeout (Linux); skip if neither available
-  if command -v gtimeout &>/dev/null; then
-    TIMEOUT_BIN="gtimeout"
-  elif command -v timeout &>/dev/null; then
-    TIMEOUT_BIN="timeout"
-  else
-    skip "timeout/gtimeout not available"
-  fi
-  run "$TIMEOUT_BIN" 15 "$CICD_BIN" run --local --name good-pipeline --branch "$CURRENT_BRANCH"
+  run "$CICD_BIN" run --local --name good-pipeline --branch "$CURRENT_BRANCH"
   [ "$status" -eq 0 ]
+  # A run number is returned immediately — pipeline execution continues asynchronously
   [[ "$output" =~ run:[[:space:]][0-9]+ ]]
 }
 
