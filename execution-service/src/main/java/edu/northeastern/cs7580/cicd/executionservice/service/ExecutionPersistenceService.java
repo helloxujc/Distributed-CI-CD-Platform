@@ -16,7 +16,6 @@ import java.security.MessageDigest;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -139,7 +138,6 @@ public class ExecutionPersistenceService {
     }
 
     OffsetDateTime now = OffsetDateTime.now();
-    String traceId = UUID.randomUUID().toString().replace("-", "");
     PipelineRunEntity entity = PipelineRunEntity.builder()
         .pipelineId(pipelineId)
         .status(initialStatus.name())
@@ -148,7 +146,6 @@ public class ExecutionPersistenceService {
         .startTime(now)
         .createdAt(now)
         .updatedAt(now)
-        .traceId(traceId)
         .build();
 
     return pipelineRunRepo.save(entity)
@@ -203,6 +200,35 @@ public class ExecutionPersistenceService {
     return pipelineRunRepo.deleteById(runId)
         .onErrorResume(e -> {
           log.warn("DB: failed to rollback pipeline_run id={} — {}", runId, e.getMessage());
+          return Mono.empty();
+        });
+  }
+
+  /**
+   * Updates the {@code trace_id} column on a {@code pipeline_runs} row with the
+   * real OpenTelemetry trace ID captured from the root span.
+   *
+   * <p>Called by the consumer immediately after starting the root span so that
+   * the OTel trace ID replaces the placeholder set at run-creation time.</p>
+   *
+   * @param runId   surrogate ID of the row to update; {@code null} is a no-op
+   * @param traceId 32-character lowercase hex OTel trace ID
+   * @return {@code Mono} completing when the update finishes; errors are swallowed
+   */
+  public Mono<Void> updateTraceId(Long runId, String traceId) {
+    if (runId == null) {
+      return Mono.empty();
+    }
+    return pipelineRunRepo.findById(runId)
+        .flatMap(entity -> {
+          entity.setTraceId(traceId);
+          entity.setUpdatedAt(OffsetDateTime.now());
+          return pipelineRunRepo.save(entity);
+        })
+        .then()
+        .onErrorResume(e -> {
+          log.warn("DB: failed to update trace_id for pipeline_run id={} — {}", runId,
+              e.getMessage());
           return Mono.empty();
         });
   }

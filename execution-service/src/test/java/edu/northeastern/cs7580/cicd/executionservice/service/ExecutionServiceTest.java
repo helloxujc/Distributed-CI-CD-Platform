@@ -19,6 +19,8 @@ import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -40,6 +42,9 @@ class ExecutionServiceTest {
 
   @Mock private DockerExecutor dockerExecutor;
   @Mock private ExecutionPersistenceService persistenceService;
+  @Mock private Tracer tracer;
+  @Mock private Span span;
+  @Mock private Tracer.SpanInScope spanInScope;
   @Mock private ExecutionPlan plan;
   @Mock private StageExecution stage;
   @Mock private Job job;
@@ -63,7 +68,14 @@ class ExecutionServiceTest {
 
   @BeforeEach
   void setUp() {
-    service = new ExecutionService(dockerExecutor, persistenceService);
+    service = new ExecutionService(dockerExecutor, persistenceService, tracer);
+
+    // Tracer stubs — span fluent API returns the same mock span
+    when(tracer.nextSpan()).thenReturn(span);
+    when(span.name(anyString())).thenReturn(span);
+    when(span.tag(anyString(), anyString())).thenReturn(span);
+    when(span.start()).thenReturn(span);
+    when(tracer.withSpan(span)).thenReturn(spanInScope);
   }
 
   @Test
@@ -517,6 +529,56 @@ class ExecutionServiceTest {
 
     verify(persistenceService).markJobRunning(eq(30L));
     verify(persistenceService, never()).markJobRunning(eq(31L));
+  }
+
+  // -------------------------------------------------------------------------
+  // Distributed tracing — stage and job spans
+  // -------------------------------------------------------------------------
+
+  @Test
+  void executeSequential_createsStageSpanWithStageName() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
+
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
+
+    verify(span).name("stage.execute");
+    verify(span).tag("stage.name", "build");
+  }
+
+  @Test
+  void executeSequential_createsJobSpanWithJobNameAndStatus() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
+
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
+
+    verify(span).name("job.execute");
+    verify(span).tag("job.name", "compile");
+    verify(span).tag("job.status", JobStatus.COMPLETED.name());
+  }
+
+  @Test
+  void executeSequential_failedJob_jobSpanTaggedWithFailedStatus() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(job.isFailures()).thenReturn(false);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
+
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
+
+    verify(span).tag("job.status", JobStatus.FAILED.name());
   }
 
   private void setupPersistence() {

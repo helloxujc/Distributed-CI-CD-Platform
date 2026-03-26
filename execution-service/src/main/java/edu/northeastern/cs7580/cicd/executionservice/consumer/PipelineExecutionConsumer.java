@@ -9,6 +9,8 @@ import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineServiceFactory;
 import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
 import java.nio.file.Path;
 import org.apache.logging.log4j.internal.annotation.SuppressFBWarnings;
 import org.slf4j.Logger;
@@ -52,8 +54,8 @@ import org.springframework.stereotype.Component;
  */
 @SuppressFBWarnings(
     value = "EI_EXPOSE_REP2",
-    justification = "ExecutionService, ExecutionPersistenceService, and WorkspaceService are "
-        + "Spring-managed singleton beans; storing the references is intentional and safe."
+    justification = "ExecutionService, ExecutionPersistenceService, WorkspaceService, and Tracer "
+        + "are Spring-managed singleton beans; storing the references is intentional and safe."
 )
 @Component
 public class PipelineExecutionConsumer {
@@ -68,6 +70,7 @@ public class PipelineExecutionConsumer {
   private final ExecutionPersistenceService persistenceService;
   private final WorkspaceService workspaceService;
   private final PipelineService pipelineService;
+  private final Tracer tracer;
 
   /**
    * Constructs a {@code PipelineExecutionConsumer} with the required collaborators.
@@ -75,35 +78,39 @@ public class PipelineExecutionConsumer {
    * @param executionService   orchestrates sequential pipeline execution
    * @param persistenceService writes and updates execution records in PostgreSQL
    * @param workspaceService   clones and cleans up Git workspaces
+   * @param tracer             Micrometer tracer for creating the root pipeline span
    */
   @Autowired
   public PipelineExecutionConsumer(ExecutionService executionService,
                                    ExecutionPersistenceService persistenceService,
-                                   WorkspaceService workspaceService) {
+                                   WorkspaceService workspaceService,
+                                   Tracer tracer) {
     this.executionService = executionService;
     this.persistenceService = persistenceService;
     this.workspaceService = workspaceService;
     this.pipelineService = PipelineServiceFactory.create();
+    this.tracer = tracer;
   }
 
   /**
-   * Package-protected constructor for unit testing, allowing a mock
-   * {@link PipelineService} to be injected without going through
-   * {@link PipelineServiceFactory}.
+   * Package-protected constructor for unit testing, allowing mock collaborators.
    *
    * @param executionService   orchestrates sequential pipeline execution
    * @param persistenceService writes and updates execution records in PostgreSQL
    * @param workspaceService   clones and cleans up Git workspaces
    * @param pipelineService    pipeline parsing service (typically a test double)
+   * @param tracer             Micrometer tracer (typically a test double)
    */
   PipelineExecutionConsumer(ExecutionService executionService,
                             ExecutionPersistenceService persistenceService,
                             WorkspaceService workspaceService,
-                            PipelineService pipelineService) {
+                            PipelineService pipelineService,
+                            Tracer tracer) {
     this.executionService = executionService;
     this.persistenceService = persistenceService;
     this.workspaceService = workspaceService;
     this.pipelineService = pipelineService;
+    this.tracer = tracer;
   }
 
   /**
@@ -123,38 +130,49 @@ public class PipelineExecutionConsumer {
 
     persistenceService.markPipelineRunRunning(message.getRunId()).block();
 
-    Path workspacePath = null;
-    try {
-      workspacePath = workspaceService.prepareWorkspace(message.getGitMetadata());
-      log.debug("Cloned workspace for runId={}: {}", message.getRunId(), workspacePath);
+    Span rootSpan = tracer.nextSpan()
+        .name("pipeline.execute")
+        .tag("pipeline.name", message.getPipelineName())
+        .tag("run.number", String.valueOf(message.getRunNo()));
 
-      ExecutionPlan plan = pipelineService.createExecutionPlan(
-          workspacePath.resolve(message.getPipelineFilePath()));
+    try (Tracer.SpanInScope scope = tracer.withSpan(rootSpan.start())) {
+      persistenceService.updateTraceId(message.getRunId(), rootSpan.context().traceId()).block();
 
-      executionService.executeFromMessage(
-          plan, workspacePath, message.getRunId(), message.getIdMap());
+      Path workspacePath = null;
+      try {
+        workspacePath = workspaceService.prepareWorkspace(message.getGitMetadata());
+        log.debug("Cloned workspace for runId={}: {}", message.getRunId(), workspacePath);
 
-      log.info("Completed pipeline run: runId={}, pipeline={}",
-          message.getRunId(), message.getPipelineName());
+        ExecutionPlan plan = pipelineService.createExecutionPlan(
+            workspacePath.resolve(message.getPipelineFilePath()));
 
-    } catch (ValidationException e) {
-      // YAML re-parse failed — should not happen since the HTTP endpoint already
-      // validated, but guard against workspace/file corruption edge cases.
-      log.error("Pipeline YAML re-parse failed for runId={}: {}",
-          message.getRunId(), e.getMessage());
-      persistenceService.markPipelineRunFailed(message.getRunId(), INTERNAL_ERROR_MESSAGE)
-          .block();
+        executionService.executeFromMessage(
+            plan, workspacePath, message.getRunId(), message.getIdMap());
 
-    } catch (Exception e) {
-      log.error("Unexpected error executing pipeline runId={}: {}",
-          message.getRunId(), e.getMessage(), e);
-      persistenceService.markPipelineRunFailed(message.getRunId(), INTERNAL_ERROR_MESSAGE)
-          .block();
+        log.info("Completed pipeline run: runId={}, pipeline={}",
+            message.getRunId(), message.getPipelineName());
 
-    } finally {
-      if (workspacePath != null) {
-        workspaceService.cleanupWorkspace(workspacePath);
+      } catch (ValidationException e) {
+        // YAML re-parse failed — should not happen since the HTTP endpoint already
+        // validated, but guard against workspace/file corruption edge cases.
+        log.error("Pipeline YAML re-parse failed for runId={}: {}",
+            message.getRunId(), e.getMessage());
+        persistenceService.markPipelineRunFailed(message.getRunId(), INTERNAL_ERROR_MESSAGE)
+            .block();
+
+      } catch (Exception e) {
+        log.error("Unexpected error executing pipeline runId={}: {}",
+            message.getRunId(), e.getMessage(), e);
+        persistenceService.markPipelineRunFailed(message.getRunId(), INTERNAL_ERROR_MESSAGE)
+            .block();
+
+      } finally {
+        if (workspacePath != null) {
+          workspaceService.cleanupWorkspace(workspacePath);
+        }
       }
+    } finally {
+      rootSpan.end();
     }
   }
 }
