@@ -264,6 +264,31 @@ setup_file() {
 }
 
 # ---------------------------------------------------------------------------
+# trace-id: present in --run output, absent in all-runs output
+# ---------------------------------------------------------------------------
+
+@test "report --pipeline --run: output contains trace-id field" {
+  run "$CICD_BIN" report --pipeline "$PIPELINE" --run 1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"trace-id:"* ]]
+}
+
+@test "report --pipeline --run: trace-id is a non-empty hex string" {
+  run "$CICD_BIN" report --pipeline "$PIPELINE" --run 1
+  [ "$status" -eq 0 ]
+  trace_id_line=$(echo "$output" | grep "trace-id:")
+  trace_id_value=$(echo "$trace_id_line" | sed 's/.*trace-id: *//')
+  [[ "$trace_id_value" =~ ^[0-9a-f]+$ ]]
+  [ "${#trace_id_value}" -gt 0 ]
+}
+
+@test "report --pipeline (all runs): output does not contain trace-id field" {
+  run "$CICD_BIN" report --pipeline "$PIPELINE"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"trace-id:"* ]]
+}
+
+# ---------------------------------------------------------------------------
 # Help
 # ---------------------------------------------------------------------------
 

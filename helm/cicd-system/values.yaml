@@ -22,12 +22,6 @@ rabbitmq:
     user: Z3Vlc3Q=           # base64: guest
     password: Z3Vlc3Q=       # base64: guest
 
-redis:
-  enabled: true
-  host: ""
-  port: 6379
-  storage: 1Gi
-
 apiGateway:
   service:
     type: LoadBalancer
@@ -71,10 +65,3 @@ resources:
       limits:
         cpu: "500m"
         memory: "512Mi"
-    redis:
-      requests:
-        cpu: "100m"
-        memory: "128Mi"
-      limits:
-        cpu: "250m"
-        memory: "256Mi"

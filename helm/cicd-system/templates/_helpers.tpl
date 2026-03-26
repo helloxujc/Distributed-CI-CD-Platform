@@ -32,16 +32,3 @@ rabbitmq
 {{ .Values.rabbitmq.host }}
 {{- end -}}
 {{- end }}
-
-{{/*
-Resolves the Redis hostname.
-Returns "redis" when the in-cluster StatefulSet is enabled,
-otherwise falls back to the externally-supplied host value.
-*/}}
-{{- define "cicd-system.redisHost" -}}
-{{- if .Values.redis.enabled -}}
-redis
-{{- else -}}
-{{ .Values.redis.host }}
-{{- end -}}
-{{- end }}

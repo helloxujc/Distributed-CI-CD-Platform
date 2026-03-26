@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -138,6 +139,7 @@ public class ExecutionPersistenceService {
     }
 
     OffsetDateTime now = OffsetDateTime.now();
+    String traceId = UUID.randomUUID().toString().replace("-", "");
     PipelineRunEntity entity = PipelineRunEntity.builder()
         .pipelineId(pipelineId)
         .status(initialStatus.name())
@@ -146,6 +148,7 @@ public class ExecutionPersistenceService {
         .startTime(now)
         .createdAt(now)
         .updatedAt(now)
+        .traceId(traceId)
         .build();
 
     return pipelineRunRepo.save(entity)

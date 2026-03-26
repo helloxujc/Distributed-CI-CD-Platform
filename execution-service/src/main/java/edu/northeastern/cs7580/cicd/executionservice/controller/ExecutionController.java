@@ -165,27 +165,29 @@ public class ExecutionController {
           // Initialize DB records (PENDING run + all stage/job rows)
           return executionService.initializePipelineRun(
                   plan, gitMetadata, request.getPipelineName(), request.getPipelineFilePath())
-              .flatMap(message -> {
+              .flatMap(message -> Mono.fromCallable(() -> {
                 // Publish to RabbitMQ — roll back DB records if this fails
-                try {
-                  rabbitTemplate.convertAndSend(
-                      RabbitMQConfig.EXCHANGE_NAME,
-                      RabbitMQConfig.ROUTING_KEY,
-                      message);
-                  logger.info(
-                      "Enqueued pipeline run (ID: {}) run_no={} pipeline={}",
-                      executionId, message.getRunNo(), message.getPipelineName());
-                } catch (Exception e) {
+                rabbitTemplate.convertAndSend(
+                    RabbitMQConfig.EXCHANGE_NAME,
+                    RabbitMQConfig.ROUTING_KEY,
+                    message);
+                logger.info(
+                    "Enqueued pipeline run (ID: {}) run_no={} pipeline={}",
+                    executionId, message.getRunNo(), message.getPipelineName());
+                return message;
+              }).subscribeOn(Schedulers.boundedElastic())
+                .flatMap(enqueued -> {
+                  workspaceService.cleanupWorkspace(workspacePath);
+                  return Mono.just(acceptedResponse(executionId, request, enqueued));
+                })
+                .onErrorResume(e -> {
                   logger.error(
                       "Failed to publish to RabbitMQ (ID: {}), rolling back run record — {}",
                       executionId, e.getMessage());
-                  persistenceService.rollbackPipelineRun(message.getRunId()).block();
-                  return Mono.just(internalErrorResponse(executionId, request));
-                }
-
-                workspaceService.cleanupWorkspace(workspacePath);
-                return Mono.just(acceptedResponse(executionId, request, message));
-              })
+                  return persistenceService.rollbackPipelineRun(message.getRunId())
+                      .thenReturn(internalErrorResponse(executionId, request));
+                })
+              )
               .switchIfEmpty(Mono.fromCallable(() -> {
                 // initializePipelineRun emitted empty — DB setup failed
                 workspaceService.cleanupWorkspace(workspacePath);

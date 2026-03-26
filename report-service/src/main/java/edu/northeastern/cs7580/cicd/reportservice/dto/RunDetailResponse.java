@@ -1,5 +1,6 @@
 package edu.northeastern.cs7580.cicd.reportservice.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -50,6 +51,10 @@ public class RunDetailResponse {
     private Integer runNo;
 
     private String status;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty("trace-id")
+    private String traceId;
 
     private String start;
 

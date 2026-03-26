@@ -9,4 +9,3 @@ data:
   DB_PORT: "5432"
   DB_NAME: "cicd"
   RABBITMQ_HOST: "rabbitmq"
-  REDIS_HOST: "redis"

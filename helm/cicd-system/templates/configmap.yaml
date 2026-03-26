@@ -11,4 +11,3 @@ data:
   DB_PORT: {{ .Values.postgres.port | quote }}
   DB_NAME: {{ .Values.postgres.database | quote }}
   RABBITMQ_HOST: {{ include "cicd-system.rabbitmqHost" . | quote }}
-  REDIS_HOST: {{ include "cicd-system.redisHost" . | quote }}

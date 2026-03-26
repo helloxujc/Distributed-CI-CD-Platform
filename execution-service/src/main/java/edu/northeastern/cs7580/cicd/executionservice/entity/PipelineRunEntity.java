@@ -109,4 +109,12 @@ public class PipelineRunEntity {
    */
   @Column("error_message")
   private String errorMessage;
+
+  /**
+   * 32-character lowercase hex W3C trace ID assigned when this run was created.
+   * Allows operators to correlate a {@code cicd report --run N} result with the
+   * corresponding distributed trace in Tempo.
+   */
+  @Column("trace_id")
+  private String traceId;
 }

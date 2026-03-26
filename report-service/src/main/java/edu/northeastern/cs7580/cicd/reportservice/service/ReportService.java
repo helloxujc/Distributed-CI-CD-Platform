@@ -134,6 +134,7 @@ public class ReportService {
                         .name(pipelineName)
                         .runNo(run.getRunNo())
                         .status(run.getStatus())
+                        .traceId(run.getTraceId())
                         .start(formatTimestamp(run.getStartTime()))
                         .end(formatTimestamp(run.getEndTime()))
                         .stages(stages)
