@@ -27,6 +27,28 @@ apiGateway:
     type: LoadBalancer
     port: 8080
 
+otelCollector:
+  enabled: true
+
+prometheus:
+  enabled: true
+  storage: 5Gi
+
+loki:
+  enabled: true
+  storage: 5Gi
+
+tempo:
+  enabled: true
+  storage: 5Gi
+
+grafana:
+  enabled: true
+  storage: 1Gi
+  service:
+    type: LoadBalancer
+    port: 3000
+
 resources:
   stateless:
     apiGateway:
@@ -50,6 +72,20 @@ resources:
       limits:
         cpu: "500m"
         memory: "512Mi"
+    otelCollector:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+    grafana:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
   stateful:
     postgres:
       requests:
@@ -59,6 +95,27 @@ resources:
         cpu: "500m"
         memory: "512Mi"
     rabbitmq:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+    prometheus:
+      requests:
+        cpu: "100m"
+        memory: "512Mi"
+      limits:
+        cpu: "500m"
+        memory: "1Gi"
+    loki:
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+    tempo:
       requests:
         cpu: "100m"
         memory: "256Mi"
