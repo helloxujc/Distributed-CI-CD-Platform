@@ -173,6 +173,7 @@ class PipelineRunEntityTest {
     assertThat(entity.getEndTime()).isNull();
     assertThat(entity.getCreatedAt()).isNull();
     assertThat(entity.getUpdatedAt()).isNull();
+    assertThat(entity.getTraceId()).isNull();
   }
 
   @Test
@@ -180,7 +181,7 @@ class PipelineRunEntityTest {
     PipelineRunEntity entity = new PipelineRunEntity(
         1L, 10L, 3, ExecutionStatus.RUNNING.name(),
         "main", "abc123",
-        NOW, NOW.plusMinutes(5), NOW, NOW, null);
+        NOW, NOW.plusMinutes(5), NOW, NOW, null, "4bf92f3577b34da6a3ce929d0e0e4736");
 
     assertThat(entity.getId()).isEqualTo(1L);
     assertThat(entity.getPipelineId()).isEqualTo(10L);
@@ -189,6 +190,7 @@ class PipelineRunEntityTest {
     assertThat(entity.getGitBranch()).isEqualTo("main");
     assertThat(entity.getGitHash()).isEqualTo("abc123");
     assertThat(entity.getEndTime()).isEqualTo(NOW.plusMinutes(5));
+    assertThat(entity.getTraceId()).isEqualTo("4bf92f3577b34da6a3ce929d0e0e4736");
   }
 
   private PipelineRunEntity buildEntity(Long id, ExecutionStatus status) {
