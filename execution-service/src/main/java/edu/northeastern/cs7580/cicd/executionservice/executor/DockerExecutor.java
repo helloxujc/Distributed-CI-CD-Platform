@@ -29,6 +29,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
 /**
@@ -317,9 +318,12 @@ public class DockerExecutor {
   private record StepResult(String output, int exitCode) { }
 
   /**
-   * Collects Docker exec output frames into a single string.
+   * Collects Docker exec output frames into a string and streams each line to SLF4J
+   * in real-time with {@code source=container} MDC so Loki can distinguish container
+   * output from service logs. Any MDC fields set by the caller (pipeline, run_no,
+   * stage, job) are automatically included in every emitted log event.
    */
-  private static final class OutputCollector
+  private final class OutputCollector
       extends com.github.dockerjava.api.async.ResultCallbackTemplate<OutputCollector,
       com.github.dockerjava.api.model.Frame> {
 
@@ -330,7 +334,20 @@ public class DockerExecutor {
       if (frame == null || frame.getPayload() == null) {
         return;
       }
-      sb.append(new String(frame.getPayload(), StandardCharsets.UTF_8));
+      String text = new String(frame.getPayload(), StandardCharsets.UTF_8);
+      sb.append(text);
+
+      MDC.put("source", "container");
+      try {
+        String[] lines = text.split("\n", -1);
+        for (String line : lines) {
+          if (!line.isEmpty()) {
+            logger.info("{}", line);
+          }
+        }
+      } finally {
+        MDC.remove("source");
+      }
     }
 
     /**

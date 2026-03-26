@@ -22,6 +22,7 @@ import java.util.Map;
 import org.apache.logging.log4j.internal.annotation.SuppressFBWarnings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -138,7 +139,8 @@ public class ExecutionService {
                 .map(idMap -> new RunContext(pipelineRun, idMap))
         )
         .flatMap(ctx ->
-            Mono.fromCallable(() -> executeWithWorkspace(plan, workspacePath, ctx.idMap))
+            Mono.fromCallable(() -> executeWithWorkspace(plan, workspacePath, ctx.idMap,
+                    pipelineName, ctx.pipelineRun.getRunNo()))
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMap(result -> {
                   ExecutionStatus finalStatus = result.isSuccess()
@@ -154,7 +156,7 @@ public class ExecutionService {
                 })
         )
         .switchIfEmpty(Mono.fromCallable(
-                () -> executeWithWorkspace(plan, workspacePath, Map.of()))
+                () -> executeWithWorkspace(plan, workspacePath, Map.of(), pipelineName, 0))
             .subscribeOn(Schedulers.boundedElastic())
             .map(result -> ExecutionResult.builder()
                 .jobResults(result.getJobResults())
@@ -225,14 +227,18 @@ public class ExecutionService {
    * @param workspacePath path to the freshly-cloned repository workspace
    * @param runId         surrogate PK of the {@code pipeline_runs} row to update
    * @param idMap         pre-created stage/job DB ids from {@link #initializePipelineRun}
+   * @param pipelineName  logical name of the pipeline (used for MDC log fields)
+   * @param runNo         pipeline run number (used for MDC log fields)
    */
   public void executeFromMessage(ExecutionPlan plan,
                                  Path workspacePath,
                                  Long runId,
-                                 Map<String, Map<String, Long>> idMap) {
+                                 Map<String, Map<String, Long>> idMap,
+                                 String pipelineName,
+                                 int runNo) {
     persistenceService.markPipelineRunRunning(runId).block();
 
-    ExecutionResult result = executeWithWorkspace(plan, workspacePath, idMap);
+    ExecutionResult result = executeWithWorkspace(plan, workspacePath, idMap, pipelineName, runNo);
 
     ExecutionStatus finalStatus = result.isSuccess()
         ? ExecutionStatus.SUCCESS
@@ -266,7 +272,9 @@ public class ExecutionService {
    */
   private ExecutionResult executeWithWorkspace(ExecutionPlan plan,
                                                Path workspacePath,
-                                               Map<String, Map<String, Long>> idMap) {
+                                               Map<String, Map<String, Long>> idMap,
+                                               String pipelineName,
+                                               int runNo) {
     List<JobResult> jobResults = new ArrayList<>();
     Map<String, JobStatus> jobStatusMap = new HashMap<>();
     boolean pipelineFailed = false;
@@ -307,15 +315,26 @@ public class ExecutionService {
               jobResult = skippedResult(job.getName());
               log.info("Job '{}' skipped", job.getName());
             } else {
-              persistenceService.markJobRunning(jobRunId).block();
-              log.info("Executing job '{}'", job.getName());
-              jobResult = runInDocker(job, workspacePath);
-              log.info("Job '{}' finished: {}", job.getName(), jobResult.getStatus());
+              MDC.put("pipeline", pipelineName);
+              MDC.put("run_no", String.valueOf(runNo));
+              MDC.put("stage", stage.getStageName());
+              MDC.put("job", job.getName());
+              try {
+                persistenceService.markJobRunning(jobRunId).block();
+                log.info("Executing job '{}'", job.getName());
+                jobResult = runInDocker(job, workspacePath);
+                log.info("Job '{}' finished: {}", job.getName(), jobResult.getStatus());
 
-              if (jobResult.getStatus() == JobStatus.FAILED && !job.isFailures()) {
-                pipelineFailed = true;
-                stageFailed = true;
-                failedJobName = job.getName();
+                if (jobResult.getStatus() == JobStatus.FAILED && !job.isFailures()) {
+                  pipelineFailed = true;
+                  stageFailed = true;
+                  failedJobName = job.getName();
+                }
+              } finally {
+                MDC.remove("pipeline");
+                MDC.remove("run_no");
+                MDC.remove("stage");
+                MDC.remove("job");
               }
             }
 
