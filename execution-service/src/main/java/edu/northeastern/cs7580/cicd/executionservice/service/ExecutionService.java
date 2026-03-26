@@ -11,6 +11,8 @@ import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -66,8 +68,8 @@ import reactor.core.scheduler.Schedulers;
  */
 @SuppressFBWarnings(
     value = "EI_EXPOSE_REP2",
-    justification = "ExecutionPersistenceService is a Spring-managed singleton bean; "
-        + "storing the reference is intentional and safe."
+    justification = "ExecutionPersistenceService and Tracer are Spring-managed singleton beans; "
+        + "storing the references is intentional and safe."
 )
 @Service
 public class ExecutionService {
@@ -78,17 +80,21 @@ public class ExecutionService {
 
   private final DockerExecutor dockerExecutor;
   private final ExecutionPersistenceService persistenceService;
+  private final Tracer tracer;
 
   /**
    * Constructs an {@code ExecutionService} with the required collaborators.
    *
    * @param dockerExecutor     executes individual jobs inside Docker containers
    * @param persistenceService writes and updates execution records in PostgreSQL
+   * @param tracer             Micrometer tracer for creating stage and job spans
    */
   public ExecutionService(DockerExecutor dockerExecutor,
-                          ExecutionPersistenceService persistenceService) {
+                          ExecutionPersistenceService persistenceService,
+                          Tracer tracer) {
     this.dockerExecutor = dockerExecutor;
     this.persistenceService = persistenceService;
+    this.tracer = tracer;
   }
 
   /**
@@ -274,44 +280,64 @@ public class ExecutionService {
       boolean stageFailed = false;
       boolean stageSkipped = pipelineFailed;
 
-      if (!stageSkipped) {
-        persistenceService.markStageRunning(stageRunId).block();
-      }
+      Span stageSpan = tracer.nextSpan()
+          .name("stage.execute")
+          .tag("stage.name", stage.getStageName());
+      try (Tracer.SpanInScope stageScope = tracer.withSpan(stageSpan.start())) {
 
-      Map<String, Job> jobsByName = new HashMap<>();
-      for (Job job : stage.getJobs()) {
-        jobsByName.put(job.getName(), job);
-      }
-
-      for (Job job : stage.getJobs()) {
-        Long jobRunId = stageIds.get(job.getName());
-        JobResult jobResult;
-
-        if (pipelineFailed || !canRun(job, jobStatusMap, jobsByName)) {
-          jobResult = skippedResult(job.getName());
-          log.info("Job '{}' skipped", job.getName());
-        } else {
-          persistenceService.markJobRunning(jobRunId).block();
-          log.info("Executing job '{}'", job.getName());
-          jobResult = runInDocker(job, workspacePath);
-          log.info("Job '{}' finished: {}", job.getName(), jobResult.getStatus());
-
-          if (jobResult.getStatus() == JobStatus.FAILED && !job.isFailures()) {
-            pipelineFailed = true;
-            stageFailed = true;
-            failedJobName = job.getName();
-          }
+        if (!stageSkipped) {
+          persistenceService.markStageRunning(stageRunId).block();
         }
 
-        jobResults.add(jobResult);
-        jobStatusMap.put(job.getName(), jobResult.getStatus());
-        persistenceService.updateJobRun(jobRunId, toDbStatus(jobResult.getStatus())).block();
-      }
+        Map<String, Job> jobsByName = new HashMap<>();
+        for (Job job : stage.getJobs()) {
+          jobsByName.put(job.getName(), job);
+        }
 
-      ExecutionStatus stageStatus = (stageFailed || stageSkipped)
-          ? ExecutionStatus.FAILED
-          : ExecutionStatus.SUCCESS;
-      persistenceService.updateStageRun(stageRunId, stageStatus).block();
+        for (Job job : stage.getJobs()) {
+          Long jobRunId = stageIds.get(job.getName());
+          JobResult jobResult;
+
+          Span jobSpan = tracer.nextSpan()
+              .name("job.execute")
+              .tag("job.name", job.getName());
+          try (Tracer.SpanInScope jobScope = tracer.withSpan(jobSpan.start())) {
+
+            if (pipelineFailed || !canRun(job, jobStatusMap, jobsByName)) {
+              jobResult = skippedResult(job.getName());
+              log.info("Job '{}' skipped", job.getName());
+            } else {
+              persistenceService.markJobRunning(jobRunId).block();
+              log.info("Executing job '{}'", job.getName());
+              jobResult = runInDocker(job, workspacePath);
+              log.info("Job '{}' finished: {}", job.getName(), jobResult.getStatus());
+
+              if (jobResult.getStatus() == JobStatus.FAILED && !job.isFailures()) {
+                pipelineFailed = true;
+                stageFailed = true;
+                failedJobName = job.getName();
+              }
+            }
+
+            jobSpan.tag("job.status", jobResult.getStatus().name());
+          } finally {
+            jobSpan.end();
+          }
+
+          jobResults.add(jobResult);
+          jobStatusMap.put(job.getName(), jobResult.getStatus());
+          persistenceService.updateJobRun(jobRunId, toDbStatus(jobResult.getStatus())).block();
+        }
+
+        ExecutionStatus stageStatus = (stageFailed || stageSkipped)
+            ? ExecutionStatus.FAILED
+            : ExecutionStatus.SUCCESS;
+        persistenceService.updateStageRun(stageRunId, stageStatus).block();
+        stageSpan.tag("stage.status", stageStatus.name());
+
+      } finally {
+        stageSpan.end();
+      }
     }
 
     boolean success = !pipelineFailed;

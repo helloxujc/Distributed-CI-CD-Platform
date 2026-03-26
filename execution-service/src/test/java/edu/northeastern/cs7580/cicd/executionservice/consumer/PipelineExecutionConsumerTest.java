@@ -18,6 +18,9 @@ import edu.northeastern.cs7580.cicd.executionservice.service.WorkspaceService;
 import edu.northeastern.cs7580.cicd.pipelinelib.api.PipelineService;
 import edu.northeastern.cs7580.cicd.pipelinelib.exception.ValidationException;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.TraceContext;
+import io.micrometer.tracing.Tracer;
 import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +40,13 @@ class PipelineExecutionConsumerTest {
   @Mock private ExecutionPersistenceService persistenceService;
   @Mock private WorkspaceService workspaceService;
   @Mock private PipelineService pipelineService;
+  @Mock private Tracer tracer;
+  @Mock private Span span;
+  @Mock private Tracer.SpanInScope spanInScope;
+  @Mock private TraceContext traceContext;
   @Mock private ExecutionPlan plan;
+
+  private static final String FAKE_TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
 
   private PipelineExecutionConsumer consumer;
 
@@ -68,13 +77,23 @@ class PipelineExecutionConsumerTest {
   @BeforeEach
   void setUp() {
     consumer = new PipelineExecutionConsumer(
-        executionService, persistenceService, workspaceService, pipelineService);
+        executionService, persistenceService, workspaceService, pipelineService, tracer);
 
     // Default happy-path stubs
     when(persistenceService.markPipelineRunRunning(anyLong())).thenReturn(Mono.empty());
     when(persistenceService.markPipelineRunFailed(anyLong(), anyString())).thenReturn(Mono.empty());
+    when(persistenceService.updateTraceId(anyLong(), anyString())).thenReturn(Mono.empty());
     when(workspaceService.prepareWorkspace(any())).thenReturn(WORKSPACE);
     when(pipelineService.createExecutionPlan(any())).thenReturn(plan);
+
+    // Tracer stubs
+    when(tracer.nextSpan()).thenReturn(span);
+    when(span.name(anyString())).thenReturn(span);
+    when(span.tag(anyString(), anyString())).thenReturn(span);
+    when(span.start()).thenReturn(span);
+    when(tracer.withSpan(span)).thenReturn(spanInScope);
+    when(span.context()).thenReturn(traceContext);
+    when(traceContext.traceId()).thenReturn(FAKE_TRACE_ID);
   }
 
   // -------------------------------------------------------------------------
@@ -201,5 +220,54 @@ class PipelineExecutionConsumerTest {
     consumer.consume(MESSAGE);
 
     verify(executionService, never()).executeFromMessage(any(), any(), anyLong(), any());
+  }
+
+  // -------------------------------------------------------------------------
+  // Distributed tracing — root span
+  // -------------------------------------------------------------------------
+
+  @Test
+  void consume_createsRootSpanWithCorrectName() {
+    consumer.consume(MESSAGE);
+
+    verify(span).name("pipeline.execute");
+  }
+
+  @Test
+  void consume_rootSpan_hasPipelineNameAttribute() {
+    consumer.consume(MESSAGE);
+
+    verify(span).tag("pipeline.name", "CI");
+  }
+
+  @Test
+  void consume_rootSpan_hasRunNumberAttribute() {
+    consumer.consume(MESSAGE);
+
+    verify(span).tag("run.number", String.valueOf(RUN_NO));
+  }
+
+  @Test
+  void consume_persistsOtelTraceIdToDb() {
+    consumer.consume(MESSAGE);
+
+    verify(persistenceService).updateTraceId(RUN_ID, FAKE_TRACE_ID);
+  }
+
+  @Test
+  void consume_endsRootSpanAfterExecution() {
+    consumer.consume(MESSAGE);
+
+    verify(span).end();
+  }
+
+  @Test
+  void consume_endsRootSpanEvenOnExecutionException() {
+    doThrow(new RuntimeException("Docker daemon unreachable"))
+        .when(executionService).executeFromMessage(any(), any(), anyLong(), any());
+
+    consumer.consume(MESSAGE);
+
+    verify(span).end();
   }
 }
