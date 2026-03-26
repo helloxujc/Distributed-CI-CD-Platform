@@ -14,7 +14,6 @@ It covers full in-cluster deployment and how to connect the CLI (the only non-K8
 | Report Service | Stateless service | **Yes (required)** | Execution history queries |
 | PostgreSQL | Stateful database | **Yes (optional)** | Can be replaced by an external managed DB |
 | RabbitMQ | Stateful queue | **Yes (optional)** | Can be replaced by an external managed broker |
-| Redis | Stateful cache | **Yes (optional)** | Can be replaced by an external managed cache |
 | CLI | Command-line tool | **No** | Runs on the developer's host machine; communicates with the cluster over HTTP |
 
 **Why is the CLI excluded from K8s?**
@@ -62,8 +61,8 @@ sudo install minikube-linux-amd64 /usr/local/bin/minikube
 
 ## Full In-Cluster Deployment (Default)
 
-This configuration deploys all components — stateless services plus PostgreSQL, RabbitMQ, and
-Redis — entirely inside the cluster. This is the recommended starting point.
+This configuration deploys all components — stateless services plus PostgreSQL and RabbitMQ —
+entirely inside the cluster. This is the recommended starting point.
 
 ### Step 1 — Start your cluster
 

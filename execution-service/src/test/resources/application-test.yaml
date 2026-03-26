@@ -12,6 +12,3 @@ spring:
       simple:
         auto-startup: false
 
-  # Disable session store — avoids Redis connection on startup
-  session:
-    store-type: none

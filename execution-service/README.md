@@ -419,7 +419,7 @@ The service starts on http://localhost:8081 by default.
 Start with supporting services:
 
 ```bash
-# Start Postgres, Redis, RabbitMQ
+# Start Postgres, RabbitMQ
 docker-compose up -d
 
 # Start execution service
