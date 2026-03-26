@@ -73,6 +73,7 @@ class ReportServiceTest {
         .gitHash("c3aefdaaabbccddee11223344556677889900aab")
         .startTime(start)
         .endTime(end)
+        .traceId("4bf92f3577b34da6a3ce929d0e0e4736")
         .build();
 
     stageRun = StageRun.builder()
@@ -628,5 +629,50 @@ class ReportServiceTest {
             ex instanceof ResourceNotFoundException
                 && ex.getMessage().contains("Run 99"))
         .verify();
+  }
+
+  @Test
+  void getRunReport_traceId_isMappedToResponse() {
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
+        .thenReturn(Mono.just(pipelineRun));
+    when(stageRunRepository.findByPipelineRunId(10L))
+        .thenReturn(Flux.empty());
+
+    StepVerifier.create(reportService.getRunReport("default", 1))
+        .assertNext(response -> {
+          assertEquals("4bf92f3577b34da6a3ce929d0e0e4736",
+              response.getPipeline().getTraceId());
+        })
+        .verifyComplete();
+  }
+
+  @Test
+  void getRunReport_nullTraceId_isNullInResponse() {
+    PipelineRun runNoTrace = PipelineRun.builder()
+        .id(10L)
+        .pipelineId(1L)
+        .runNo(1)
+        .status("success")
+        .gitBranch("main")
+        .gitHash("c3aefdaaabbccddee11223344556677889900aab")
+        .startTime(pipelineRun.getStartTime())
+        .endTime(pipelineRun.getEndTime())
+        .traceId(null)
+        .build();
+
+    when(pipelineRepository.findByPipelineName("default"))
+        .thenReturn(Flux.just(pipeline));
+    when(pipelineRunRepository.findByPipelineIdAndRunNo(1L, 1))
+        .thenReturn(Mono.just(runNoTrace));
+    when(stageRunRepository.findByPipelineRunId(10L))
+        .thenReturn(Flux.empty());
+
+    StepVerifier.create(reportService.getRunReport("default", 1))
+        .assertNext(response -> {
+          assertNull(response.getPipeline().getTraceId());
+        })
+        .verifyComplete();
   }
 }

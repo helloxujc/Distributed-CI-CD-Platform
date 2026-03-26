@@ -67,4 +67,7 @@ public class PipelineRun {
 
   @Column("updated_at")
   private OffsetDateTime updatedAt;
+
+  @Column("trace_id")
+  private String traceId;
 }
