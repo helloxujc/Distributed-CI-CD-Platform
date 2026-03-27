@@ -89,19 +89,13 @@ management:
       export:
         otlp:
           endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/logs
   otlp:
     metrics:
       export:
         url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
         base-time-unit: seconds
 
-# Logging Configuration
-logging:
-  level:
-    root: INFO
-    org.springframework.web: INFO
-    org.flywaydb: DEBUG
-    edu.northeastern.cs7580.cicd: DEBUG
-  pattern:
-    console: "%d{HH:mm:ss} [p=%X{pipeline} run=%X{run_no} stage=%X{stage} job=%X{job} src=%X{source}] %msg%n"
-    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
