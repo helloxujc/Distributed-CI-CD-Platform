@@ -56,11 +56,9 @@ class ExecutionPersistenceServiceIntegrationTest {
     registry.add("spring.datasource.username", POSTGRES::getUsername);
     registry.add("spring.datasource.password", POSTGRES::getPassword);
 
-    registry.add("spring.r2dbc.url",
-        () -> String.format("r2dbc:postgresql://%s:%d/%s",
-            POSTGRES.getHost(),
-            POSTGRES.getMappedPort(5432),
-            POSTGRES.getDatabaseName()));
+    registry.add("spring.r2dbc.host", POSTGRES::getHost);
+    registry.add("spring.r2dbc.port", () -> POSTGRES.getMappedPort(5432));
+    registry.add("spring.r2dbc.database", POSTGRES::getDatabaseName);
     registry.add("spring.r2dbc.username", POSTGRES::getUsername);
     registry.add("spring.r2dbc.password", POSTGRES::getPassword);
 
