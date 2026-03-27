@@ -319,15 +319,23 @@ public class DockerExecutor {
 
   /**
    * Collects Docker exec output frames into a string and streams each line to SLF4J
-   * in real-time with {@code source=container} MDC so Loki can distinguish container
-   * output from service logs. Any MDC fields set by the caller (pipeline, run_no,
-   * stage, job) are automatically included in every emitted log event.
+   * in real-time. The MDC context from the calling thread (pipeline, run_no, stage,
+   * job) is captured at construction time and restored in {@code onNext()} so that
+   * every log event carries the full job context even though Docker SDK callbacks
+   * run on a separate thread. A {@code source=container} field is added to
+   * distinguish container output from service logs.
    */
   private final class OutputCollector
       extends com.github.dockerjava.api.async.ResultCallbackTemplate<OutputCollector,
       com.github.dockerjava.api.model.Frame> {
 
     private final StringBuilder sb = new StringBuilder();
+    private final java.util.Map<String, String> callerMdc;
+
+    OutputCollector() {
+      java.util.Map<String, String> ctx = MDC.getCopyOfContextMap();
+      this.callerMdc = (ctx != null) ? ctx : java.util.Collections.emptyMap();
+    }
 
     @Override
     public void onNext(com.github.dockerjava.api.model.Frame frame) {
@@ -337,6 +345,7 @@ public class DockerExecutor {
       String text = new String(frame.getPayload(), StandardCharsets.UTF_8);
       sb.append(text);
 
+      MDC.setContextMap(callerMdc);
       MDC.put("source", "container");
       try {
         String[] lines = text.split("\n", -1);
@@ -346,7 +355,7 @@ public class DockerExecutor {
           }
         }
       } finally {
-        MDC.remove("source");
+        MDC.clear();
       }
     }
 
