@@ -5,6 +5,12 @@ spring:
 server:
   port: 0  # Random port for tests
 
+management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
 logging:
   level:
     edu.northeastern.cs7580: DEBUG

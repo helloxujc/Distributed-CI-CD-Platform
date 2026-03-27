@@ -12,3 +12,9 @@ spring:
       simple:
         auto-startup: false
 
+management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
