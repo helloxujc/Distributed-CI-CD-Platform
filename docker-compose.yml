@@ -46,6 +46,9 @@ services:
     environment:
       - SERVICES_EXECUTION_URL=http://execution-service:8081
       - SERVICES_REPORT_URL=http://report-service:8082
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_SERVICE_NAME=api-gateway
+      - OTEL_METRICS_EXPORTER=otlp
     depends_on:
       - execution-service
       - report-service
@@ -63,6 +66,9 @@ services:
       - DB_USER=postgres
       - DB_PASSWORD=cicd
       - RABBITMQ_HOST=rabbitmq
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_SERVICE_NAME=execution-service
+      - OTEL_METRICS_EXPORTER=otlp
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /tmp:/tmp
@@ -83,6 +89,9 @@ services:
       - DB_NAME=cicd
       - DB_USER=postgres
       - DB_PASSWORD=cicd
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_SERVICE_NAME=report-service
+      - OTEL_METRICS_EXPORTER=otlp
     depends_on:
       postgres:
         condition: service_healthy
@@ -134,7 +143,7 @@ services:
 
   # Tempo
   tempo:
-    image: grafana/tempo:latest
+    image: grafana/tempo:2.7.1
     container_name: cicd-tempo
     command: ["-config.file=/etc/tempo/tempo-config.yaml"]
     volumes:

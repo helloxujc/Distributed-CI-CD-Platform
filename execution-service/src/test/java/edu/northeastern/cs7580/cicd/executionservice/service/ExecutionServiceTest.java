@@ -19,6 +19,10 @@ import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import java.nio.file.Path;
@@ -50,6 +54,7 @@ class ExecutionServiceTest {
   @Mock private Job job;
 
   private ExecutionService service;
+  private MeterRegistry meterRegistry;
 
   private static final Path WORKSPACE = Path.of("/tmp/workspace");
   private static final OffsetDateTime NOW = OffsetDateTime.now();
@@ -68,7 +73,8 @@ class ExecutionServiceTest {
 
   @BeforeEach
   void setUp() {
-    service = new ExecutionService(dockerExecutor, persistenceService, tracer);
+    meterRegistry = new SimpleMeterRegistry();
+    service = new ExecutionService(dockerExecutor, persistenceService, tracer, meterRegistry);
 
     // Tracer stubs — span fluent API returns the same mock span
     when(tracer.nextSpan()).thenReturn(span);
@@ -611,5 +617,201 @@ class ExecutionServiceTest {
         .exitCode(status == JobStatus.COMPLETED ? 0 : 1)
         .executionTime(Duration.ofSeconds(5))
         .build();
+  }
+
+  // -------------------------------------------------------------------------
+  // Metrics — pipeline counter and timer
+  // -------------------------------------------------------------------------
+
+  @Test
+  void executeFromMessage_pipelineSuccess_recordsSuccessCounter() {
+    setupExecuteFromMessage(JobStatus.COMPLETED);
+
+    service.executeFromMessage(plan, WORKSPACE, 10L, Map.of("build",
+        Map.of("__stageRunId__", 20L, "compile", 30L)), "my-pipeline", 3);
+
+    Counter counter = meterRegistry.find("cicd.pipeline.runs")
+        .tag("pipeline", "my-pipeline")
+        .tag("status", "success")
+        .counter();
+    assertThat(counter).isNotNull();
+    assertThat(counter.count()).isEqualTo(1.0);
+  }
+
+  @Test
+  void executeFromMessage_pipelineFailure_recordsFailureCounter() {
+    setupExecuteFromMessage(JobStatus.FAILED);
+
+    service.executeFromMessage(plan, WORKSPACE, 10L, Map.of("build",
+        Map.of("__stageRunId__", 20L, "compile", 30L)), "my-pipeline", 3);
+
+    Counter counter = meterRegistry.find("cicd.pipeline.runs")
+        .tag("pipeline", "my-pipeline")
+        .tag("status", "failure")
+        .counter();
+    assertThat(counter).isNotNull();
+    assertThat(counter.count()).isEqualTo(1.0);
+  }
+
+  @Test
+  void executeFromMessage_pipelineSuccess_recordsDurationTimer() {
+    setupExecuteFromMessage(JobStatus.COMPLETED);
+
+    service.executeFromMessage(plan, WORKSPACE, 10L, Map.of("build",
+        Map.of("__stageRunId__", 20L, "compile", 30L)), "my-pipeline", 3);
+
+    Timer timer = meterRegistry.find("cicd.pipeline.duration")
+        .tag("pipeline", "my-pipeline")
+        .timer();
+    assertThat(timer).isNotNull();
+    assertThat(timer.count()).isEqualTo(1L);
+  }
+
+  // -------------------------------------------------------------------------
+  // Metrics — job counter and timer
+  // -------------------------------------------------------------------------
+
+  @Test
+  void executeSequential_jobSuccess_recordsJobSuccessCounter() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.COMPLETED));
+
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
+
+    Counter counter = meterRegistry.find("cicd.job.runs")
+        .tag("pipeline", "my-pipeline")
+        .tag("stage", "build")
+        .tag("job", "compile")
+        .tag("status", "success")
+        .counter();
+    assertThat(counter).isNotNull();
+    assertThat(counter.count()).isEqualTo(1.0);
+  }
+
+  @Test
+  void executeSequential_jobFailure_recordsJobFailureCounter() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(job.isFailures()).thenReturn(false);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
+
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
+
+    Counter counter = meterRegistry.find("cicd.job.runs")
+        .tag("pipeline", "my-pipeline")
+        .tag("stage", "build")
+        .tag("job", "compile")
+        .tag("status", "failure")
+        .counter();
+    assertThat(counter).isNotNull();
+    assertThat(counter.count()).isEqualTo(1.0);
+  }
+
+  @Test
+  void executeSequential_jobSkipped_recordsSkippedCounter() {
+    Job job1 = org.mockito.Mockito.mock(Job.class);
+    Job job2 = org.mockito.Mockito.mock(Job.class);
+
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job1, job2));
+    when(job1.getName()).thenReturn("compile");
+    when(job1.getNeeds()).thenReturn(null);
+    when(job1.isFailures()).thenReturn(false);
+    when(job2.getName()).thenReturn("test");
+    when(job2.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
+
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
+
+    Counter counter = meterRegistry.find("cicd.job.runs")
+        .tag("pipeline", "my-pipeline")
+        .tag("stage", "build")
+        .tag("job", "test")
+        .tag("status", "skipped")
+        .counter();
+    assertThat(counter).isNotNull();
+    assertThat(counter.count()).isEqualTo(1.0);
+  }
+
+  @Test
+  void executeSequential_executedJob_recordsJobDurationTimer() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.COMPLETED));
+
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
+
+    Timer timer = meterRegistry.find("cicd.job.duration")
+        .tag("pipeline", "my-pipeline")
+        .tag("stage", "build")
+        .tag("job", "compile")
+        .timer();
+    assertThat(timer).isNotNull();
+    assertThat(timer.count()).isEqualTo(1L);
+  }
+
+  @Test
+  void executeSequential_skippedJob_doesNotRecordJobDurationTimer() {
+    Job job1 = org.mockito.Mockito.mock(Job.class);
+    Job job2 = org.mockito.Mockito.mock(Job.class);
+
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job1, job2));
+    when(job1.getName()).thenReturn("compile");
+    when(job1.getNeeds()).thenReturn(null);
+    when(job1.isFailures()).thenReturn(false);
+    when(job2.getName()).thenReturn("test");
+    when(job2.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
+
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
+
+    Timer timer = meterRegistry.find("cicd.job.duration")
+        .tag("job", "test")
+        .timer();
+    assertThat(timer).isNull();
+  }
+
+  // -------------------------------------------------------------------------
+  // Metrics — stage timer
+  // -------------------------------------------------------------------------
+
+  @Test
+  void executeSequential_executedStage_recordsStageDurationTimer() {
+    setupPersistence();
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.COMPLETED));
+
+    service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
+
+    Timer timer = meterRegistry.find("cicd.stage.duration")
+        .tag("pipeline", "my-pipeline")
+        .tag("stage", "build")
+        .timer();
+    assertThat(timer).isNotNull();
+    assertThat(timer.count()).isEqualTo(1L);
+  }
+
+  private void setupExecuteFromMessage(JobStatus jobStatus) {
+    when(persistenceService.markPipelineRunRunning(anyLong())).thenReturn(Mono.empty());
+    when(persistenceService.markStageRunning(anyLong())).thenReturn(Mono.empty());
+    when(persistenceService.markJobRunning(anyLong())).thenReturn(Mono.empty());
+    when(persistenceService.updateJobRun(anyLong(), any())).thenReturn(Mono.empty());
+    when(persistenceService.updateStageRun(anyLong(), any())).thenReturn(Mono.empty());
+    when(persistenceService.updatePipelineRun(anyLong(), any())).thenReturn(Mono.empty());
+    setupStageWithJobs("build", List.of(job));
+    when(job.getName()).thenReturn("compile");
+    when(job.getNeeds()).thenReturn(null);
+    when(job.isFailures()).thenReturn(jobStatus != JobStatus.FAILED);
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(jobStatus));
   }
 }

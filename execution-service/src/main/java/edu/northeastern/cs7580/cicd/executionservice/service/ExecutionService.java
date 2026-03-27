@@ -11,9 +11,13 @@ import edu.northeastern.cs7580.cicd.executionservice.model.JobStatus;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.ExecutionPlan;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.Job;
 import edu.northeastern.cs7580.cicd.pipelinelib.model.StageExecution;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import java.nio.file.Path;
+import java.util.concurrent.TimeUnit;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -82,6 +86,7 @@ public class ExecutionService {
   private final DockerExecutor dockerExecutor;
   private final ExecutionPersistenceService persistenceService;
   private final Tracer tracer;
+  private final MeterRegistry meterRegistry;
 
   /**
    * Constructs an {@code ExecutionService} with the required collaborators.
@@ -89,13 +94,16 @@ public class ExecutionService {
    * @param dockerExecutor     executes individual jobs inside Docker containers
    * @param persistenceService writes and updates execution records in PostgreSQL
    * @param tracer             Micrometer tracer for creating stage and job spans
+   * @param meterRegistry      Micrometer registry for recording pipeline, stage, and job metrics
    */
   public ExecutionService(DockerExecutor dockerExecutor,
                           ExecutionPersistenceService persistenceService,
-                          Tracer tracer) {
+                          Tracer tracer,
+                          MeterRegistry meterRegistry) {
     this.dockerExecutor = dockerExecutor;
     this.persistenceService = persistenceService;
     this.tracer = tracer;
+    this.meterRegistry = meterRegistry;
   }
 
   /**
@@ -238,12 +246,25 @@ public class ExecutionService {
                                  int runNo) {
     persistenceService.markPipelineRunRunning(runId).block();
 
+    long startNanos = System.nanoTime();
     ExecutionResult result = executeWithWorkspace(plan, workspacePath, idMap, pipelineName, runNo);
+    long durationNanos = System.nanoTime() - startNanos;
 
     ExecutionStatus finalStatus = result.isSuccess()
         ? ExecutionStatus.SUCCESS
         : ExecutionStatus.FAILED;
     persistenceService.updatePipelineRun(runId, finalStatus).block();
+
+    String statusLabel = result.isSuccess() ? "success" : "failure";
+    Counter.builder("cicd.pipeline.runs")
+        .tag("pipeline", pipelineName)
+        .tag("status", statusLabel)
+        .register(meterRegistry)
+        .increment();
+    Timer.builder("cicd.pipeline.duration")
+        .tag("pipeline", pipelineName)
+        .register(meterRegistry)
+        .record(durationNanos, TimeUnit.NANOSECONDS);
   }
 
   /**
@@ -287,6 +308,7 @@ public class ExecutionService {
       Long stageRunId = stageIds.get(STAGE_RUN_ID_KEY);
       boolean stageFailed = false;
       boolean stageSkipped = pipelineFailed;
+      long stageStartNanos = System.nanoTime();
 
       Span stageSpan = tracer.nextSpan()
           .name("stage.execute")
@@ -305,6 +327,7 @@ public class ExecutionService {
         for (Job job : stage.getJobs()) {
           Long jobRunId = stageIds.get(job.getName());
           JobResult jobResult;
+          long jobStartNanos = System.nanoTime();
 
           Span jobSpan = tracer.nextSpan()
               .name("job.execute")
@@ -346,12 +369,34 @@ public class ExecutionService {
           jobResults.add(jobResult);
           jobStatusMap.put(job.getName(), jobResult.getStatus());
           persistenceService.updateJobRun(jobRunId, toDbStatus(jobResult.getStatus())).block();
+          Counter.builder("cicd.job.runs")
+              .tag("pipeline", pipelineName)
+              .tag("stage", stage.getStageName())
+              .tag("job", job.getName())
+              .tag("status", toStatusLabel(jobResult.getStatus()))
+              .register(meterRegistry)
+              .increment();
+          if (jobResult.getStatus() != JobStatus.SKIPPED) {
+            Timer.builder("cicd.job.duration")
+                .tag("pipeline", pipelineName)
+                .tag("stage", stage.getStageName())
+                .tag("job", job.getName())
+                .register(meterRegistry)
+                .record(System.nanoTime() - jobStartNanos, TimeUnit.NANOSECONDS);
+          }
         }
 
         ExecutionStatus stageStatus = (stageFailed || stageSkipped)
             ? ExecutionStatus.FAILED
             : ExecutionStatus.SUCCESS;
         persistenceService.updateStageRun(stageRunId, stageStatus).block();
+        if (!stageSkipped) {
+          Timer.builder("cicd.stage.duration")
+              .tag("pipeline", pipelineName)
+              .tag("stage", stage.getStageName())
+              .register(meterRegistry)
+              .record(System.nanoTime() - stageStartNanos, TimeUnit.NANOSECONDS);
+        }
         stageSpan.tag("stage.status", stageStatus.name());
 
       } finally {
@@ -456,6 +501,22 @@ public class ExecutionService {
     return status == JobStatus.COMPLETED
         ? ExecutionStatus.SUCCESS
         : ExecutionStatus.FAILED;
+  }
+
+  /**
+   * Maps a {@link JobStatus} to a short label string for use as a metric tag.
+   *
+   * @param status the job status to convert
+   * @return {@code "success"}, {@code "failure"}, {@code "skipped"}, or the
+   *         lower-cased status name for any other value
+   */
+  private static String toStatusLabel(JobStatus status) {
+    return switch (status) {
+      case COMPLETED -> "success";
+      case FAILED -> "failure";
+      case SKIPPED -> "skipped";
+      default -> status.name().toLowerCase();
+    };
   }
 
   /**
