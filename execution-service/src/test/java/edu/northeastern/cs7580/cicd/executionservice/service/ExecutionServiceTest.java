@@ -677,7 +677,8 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
-    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.COMPLETED));
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
 
     service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
 
@@ -724,7 +725,8 @@ class ExecutionServiceTest {
     when(job1.isFailures()).thenReturn(false);
     when(job2.getName()).thenReturn("test");
     when(job2.getNeeds()).thenReturn(null);
-    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
+    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
 
     service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
 
@@ -744,7 +746,8 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
-    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.COMPLETED));
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
 
     service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
 
@@ -769,7 +772,8 @@ class ExecutionServiceTest {
     when(job1.isFailures()).thenReturn(false);
     when(job2.getName()).thenReturn("test");
     when(job2.getNeeds()).thenReturn(null);
-    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.FAILED));
+    when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.FAILED));
 
     service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
 
@@ -789,7 +793,8 @@ class ExecutionServiceTest {
     setupStageWithJobs("build", List.of(job));
     when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
-    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE))).thenReturn(jobResult(JobStatus.COMPLETED));
+    when(dockerExecutor.executeJob(eq(job), eq(WORKSPACE)))
+        .thenReturn(jobResult(JobStatus.COMPLETED));
 
     service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
 
