@@ -108,7 +108,7 @@ class ExecutionControllerTest {
   }
 
   @Test
-  void executePipeline_validRequest_publishesToRabbitMQ() {
+  void executePipeline_validRequest_publishesToRabbitMq() {
     stubHappyPath();
 
     client.post().uri("/api/v1/execution/execute")

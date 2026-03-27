@@ -151,7 +151,8 @@ class PipelineExecutionConsumerTest {
 
     consumer.consume(MESSAGE);
 
-    verify(executionService, never()).executeFromMessage(any(), any(), anyLong(), any(), anyString(), anyInt());
+    verify(executionService, never()).executeFromMessage(
+        any(), any(), anyLong(), any(), anyString(), anyInt());
   }
 
   @Test
@@ -171,7 +172,8 @@ class PipelineExecutionConsumerTest {
   @Test
   void consume_executeFromMessageThrows_marksRunFailed() {
     doThrow(new RuntimeException("Docker daemon unreachable"))
-        .when(executionService).executeFromMessage(any(), any(), anyLong(), any(), anyString(), anyInt());
+        .when(executionService).executeFromMessage(
+            any(), any(), anyLong(), any(), anyString(), anyInt());
 
     consumer.consume(MESSAGE);
 
@@ -181,7 +183,8 @@ class PipelineExecutionConsumerTest {
   @Test
   void consume_executeFromMessageThrows_stillCleansUpWorkspace() {
     doThrow(new RuntimeException("OOM"))
-        .when(executionService).executeFromMessage(any(), any(), anyLong(), any(), anyString(), anyInt());
+        .when(executionService).executeFromMessage(
+            any(), any(), anyLong(), any(), anyString(), anyInt());
 
     consumer.consume(MESSAGE);
 
@@ -220,7 +223,8 @@ class PipelineExecutionConsumerTest {
 
     consumer.consume(MESSAGE);
 
-    verify(executionService, never()).executeFromMessage(any(), any(), anyLong(), any(), anyString(), anyInt());
+    verify(executionService, never()).executeFromMessage(
+        any(), any(), anyLong(), any(), anyString(), anyInt());
   }
 
   // -------------------------------------------------------------------------
@@ -265,7 +269,8 @@ class PipelineExecutionConsumerTest {
   @Test
   void consume_endsRootSpanEvenOnExecutionException() {
     doThrow(new RuntimeException("Docker daemon unreachable"))
-        .when(executionService).executeFromMessage(any(), any(), anyLong(), any(), anyString(), anyInt());
+        .when(executionService).executeFromMessage(
+            any(), any(), anyLong(), any(), anyString(), anyInt());
 
     consumer.consume(MESSAGE);
 

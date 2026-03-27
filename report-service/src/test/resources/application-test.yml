@@ -4,6 +4,12 @@ spring:
       mode: always
       schema-locations: classpath:schema.sql
 
+management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
 logging:
   level:
     root: WARN

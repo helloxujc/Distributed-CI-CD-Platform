@@ -1,14 +1,13 @@
 spring:
-  r2dbc:
-    host: localhost
-    port: 5432
-    database: cicd
-    username: postgres
-    password: cicd
-
   # Disable RabbitMQ listener auto-startup
   rabbitmq:
     listener:
       simple:
         auto-startup: false
+
+management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
 
