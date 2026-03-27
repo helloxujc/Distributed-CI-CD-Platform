@@ -44,6 +44,7 @@ spec:
                 - postgres
             initialDelaySeconds: 10
             periodSeconds: 5
+            failureThreshold: 5
           livenessProbe:
             exec:
               command:
@@ -52,6 +53,7 @@ spec:
                 - postgres
             initialDelaySeconds: 30
             periodSeconds: 10
+            failureThreshold: 5
       volumes:
         - name: postgres-storage
           persistentVolumeClaim:

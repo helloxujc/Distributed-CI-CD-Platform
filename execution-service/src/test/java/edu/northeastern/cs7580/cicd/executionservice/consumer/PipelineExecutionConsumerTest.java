@@ -1,6 +1,7 @@
 package edu.northeastern.cs7580.cicd.executionservice.consumer;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -105,7 +106,7 @@ class PipelineExecutionConsumerTest {
     consumer.consume(MESSAGE);
 
     verify(persistenceService).markPipelineRunRunning(RUN_ID);
-    verify(executionService).executeFromMessage(plan, WORKSPACE, RUN_ID, ID_MAP);
+    verify(executionService).executeFromMessage(plan, WORKSPACE, RUN_ID, ID_MAP, "CI", RUN_NO);
   }
 
   @Test
@@ -150,7 +151,7 @@ class PipelineExecutionConsumerTest {
 
     consumer.consume(MESSAGE);
 
-    verify(executionService, never()).executeFromMessage(any(), any(), anyLong(), any());
+    verify(executionService, never()).executeFromMessage(any(), any(), anyLong(), any(), anyString(), anyInt());
   }
 
   @Test
@@ -170,7 +171,7 @@ class PipelineExecutionConsumerTest {
   @Test
   void consume_executeFromMessageThrows_marksRunFailed() {
     doThrow(new RuntimeException("Docker daemon unreachable"))
-        .when(executionService).executeFromMessage(any(), any(), anyLong(), any());
+        .when(executionService).executeFromMessage(any(), any(), anyLong(), any(), anyString(), anyInt());
 
     consumer.consume(MESSAGE);
 
@@ -180,7 +181,7 @@ class PipelineExecutionConsumerTest {
   @Test
   void consume_executeFromMessageThrows_stillCleansUpWorkspace() {
     doThrow(new RuntimeException("OOM"))
-        .when(executionService).executeFromMessage(any(), any(), anyLong(), any());
+        .when(executionService).executeFromMessage(any(), any(), anyLong(), any(), anyString(), anyInt());
 
     consumer.consume(MESSAGE);
 
@@ -219,7 +220,7 @@ class PipelineExecutionConsumerTest {
 
     consumer.consume(MESSAGE);
 
-    verify(executionService, never()).executeFromMessage(any(), any(), anyLong(), any());
+    verify(executionService, never()).executeFromMessage(any(), any(), anyLong(), any(), anyString(), anyInt());
   }
 
   // -------------------------------------------------------------------------
@@ -264,7 +265,7 @@ class PipelineExecutionConsumerTest {
   @Test
   void consume_endsRootSpanEvenOnExecutionException() {
     doThrow(new RuntimeException("Docker daemon unreachable"))
-        .when(executionService).executeFromMessage(any(), any(), anyLong(), any());
+        .when(executionService).executeFromMessage(any(), any(), anyLong(), any(), anyString(), anyInt());
 
     consumer.consume(MESSAGE);
 

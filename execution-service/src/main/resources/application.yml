@@ -96,5 +96,5 @@ logging:
     org.flywaydb: DEBUG
     edu.northeastern.cs7580.cicd: DEBUG
   pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+    console: "%d{HH:mm:ss} [p=%X{pipeline} run=%X{run_no} stage=%X{stage} job=%X{job} src=%X{source}] %msg%n"
     file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"

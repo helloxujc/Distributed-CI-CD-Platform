@@ -29,6 +29,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
 /**
@@ -317,20 +318,45 @@ public class DockerExecutor {
   private record StepResult(String output, int exitCode) { }
 
   /**
-   * Collects Docker exec output frames into a single string.
+   * Collects Docker exec output frames into a string and streams each line to SLF4J
+   * in real-time. The MDC context from the calling thread (pipeline, run_no, stage,
+   * job) is captured at construction time and restored in {@code onNext()} so that
+   * every log event carries the full job context even though Docker SDK callbacks
+   * run on a separate thread. A {@code source=container} field is added to
+   * distinguish container output from service logs.
    */
-  private static final class OutputCollector
+  private final class OutputCollector
       extends com.github.dockerjava.api.async.ResultCallbackTemplate<OutputCollector,
       com.github.dockerjava.api.model.Frame> {
 
     private final StringBuilder sb = new StringBuilder();
+    private final java.util.Map<String, String> callerMdc;
+
+    OutputCollector() {
+      java.util.Map<String, String> ctx = MDC.getCopyOfContextMap();
+      this.callerMdc = (ctx != null) ? ctx : java.util.Collections.emptyMap();
+    }
 
     @Override
     public void onNext(com.github.dockerjava.api.model.Frame frame) {
       if (frame == null || frame.getPayload() == null) {
         return;
       }
-      sb.append(new String(frame.getPayload(), StandardCharsets.UTF_8));
+      String text = new String(frame.getPayload(), StandardCharsets.UTF_8);
+      sb.append(text);
+
+      MDC.setContextMap(callerMdc);
+      MDC.put("source", "container");
+      try {
+        String[] lines = text.split("\n", -1);
+        for (String line : lines) {
+          if (!line.isEmpty()) {
+            logger.info("{}", line);
+          }
+        }
+      } finally {
+        MDC.clear();
+      }
     }
 
     /**

@@ -147,7 +147,8 @@ public class PipelineExecutionConsumer {
             workspacePath.resolve(message.getPipelineFilePath()));
 
         executionService.executeFromMessage(
-            plan, workspacePath, message.getRunId(), message.getIdMap());
+            plan, workspacePath, message.getRunId(), message.getIdMap(),
+            message.getPipelineName(), message.getRunNo());
 
         log.info("Completed pipeline run: runId={}, pipeline={}",
             message.getRunId(), message.getPipelineName());
