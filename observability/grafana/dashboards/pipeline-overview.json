@@ -321,7 +321,7 @@
         {
           "datasource": { "type": "loki", "uid": "loki" },
           "editorMode": "code",
-          "expr": "{service_name=\"execution-service\"} | pipeline != \"\" | run_no != \"\" | stage !~ \".+\" | job !~ \".+\"",
+          "expr": "{service_name=\"execution-service\"} | pipeline != \"\" | run_no != \"\"",
           "queryType": "instant",
           "refId": "A",
           "legendFormat": ""
