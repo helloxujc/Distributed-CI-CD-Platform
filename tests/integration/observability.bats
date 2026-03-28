@@ -54,7 +54,7 @@ setup_file() {
   CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
 
   local out
-  out=$("$CICD_BIN" run --local --name "$PIPELINE" --branch "$CURRENT_BRANCH" 2>&1) || true
+  out=$("$CICD_BIN" run --name "$PIPELINE" --branch "$CURRENT_BRANCH" 2>&1) || true
   local run_no
   run_no=$(echo "$out" | grep -oE '[0-9]+$' | tail -1)
   echo "$run_no" > "${BATS_FILE_TMPDIR}/obs_run_no"
