@@ -310,6 +310,8 @@ curl http://localhost:8080/api/v1/pipelines/report/pipelines/default/runs/1/stag
 - **Resilience4j**: Circuit breaker and retry support for backend service calls
 - **Lombok**: Reduce boilerplate code
 - **SLF4J + Logback**: Logging infrastructure
+- **OpenTelemetry Java Agent**: Distributed tracing and metrics instrumentation
+- **OTel Logback Appender**: Forwards structured logs via OTLP to the OTel Collector
 
 ### Testing
 
@@ -318,7 +320,11 @@ curl http://localhost:8080/api/v1/pipelines/report/pipelines/default/runs/1/stag
 - **MockWebServer**: Backend service mocking
 - **Reactor Test (StepVerifier)**: Testing reactive streams
 
-## Logging
+## Observability
+
+The API Gateway is instrumented with the OpenTelemetry Java agent. Traces originating from CLI requests are propagated downstream to the Execution Service and Report Service, enabling end-to-end trace correlation in Grafana Tempo.
+
+Structured logs are forwarded to Grafana Loki via the OTel Logback appender (`OtelLogbackInstaller`). Standard Spring Boot / JVM metrics are exported via OTLP to the OTel Collector and stored in Prometheus.
 
 **Log Levels**:
 - `INFO`: Incoming requests, successful routing, execution tracking

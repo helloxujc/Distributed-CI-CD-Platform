@@ -488,6 +488,8 @@ curl -X POST http://localhost:8081/api/v1/execution/execute \
 - **JGit**: Git operations (clone, checkout)
 - **Lombok**: Reduce boilerplate code
 - **SLF4J + Logback**: Logging infrastructure
+- **OpenTelemetry Java Agent**: Distributed tracing and metrics instrumentation
+- **OTel Logback Appender**: Forwards structured logs via OTLP to the OTel Collector
 
 ### Docker Integration
 
@@ -510,24 +512,29 @@ curl -X POST http://localhost:8081/api/v1/execution/execute \
 - **Mockito**: Mocking framework for unit tests
 - **TestContainers**: Real PostgreSQL instances for R2DBC integration tests
 
-## Logging
+## Observability
 
-The Execution Service implements comprehensive logging for observability:
+### Distributed Tracing
+
+The Execution Service is instrumented with the OpenTelemetry Java agent. Traces propagate end-to-end from the HTTP submission through the RabbitMQ consumer and into Docker container execution. Each pipeline run stores its `trace_id` in the database, which is surfaced in `cicd report` output for direct correlation in Grafana Tempo.
+
+### Metrics
+
+Custom OTel metrics are emitted per pipeline run, stage, and job:
+- Pipeline execution count and duration
+- Job success/failure rates
+- Stage execution times
+
+Metrics are exported via OTLP to the OTel Collector, which remote-writes to Prometheus.
+
+### Structured Logging
+
+Logs are forwarded to Grafana Loki via the OTel Logback appender (`OtelLogbackInstaller`). Container stdout/stderr is streamed from `DockerExecutor` to SLF4J with MDC fields (`pipeline`, `run_no`, `job`, `source=container`), making container output searchable in Loki alongside service logs.
 
 **Log Levels**:
 - `INFO`: Service startup, execution lifecycle, job completions
 - `DEBUG`: Detailed execution flow, Docker operations
 - `ERROR`: Failures, exceptions with stack traces
-
-**Key Log Messages**:
-- Service initialization with Docker client status
-- Incoming execution requests with metadata
-- Workspace preparation (clone, checkout)
-- Pipeline execution start with stage/job count
-- Individual job execution status
-- Docker operations (pull, create, exec, cleanup)
-- Pipeline completion with final status
-- Error conditions with detailed context
 
 **Example Log Output**:
 ```
@@ -556,15 +563,13 @@ curl http://localhost:8081/actuator/health
 curl http://localhost:8081/actuator/health/diskSpace
 ```
 
-### Metrics (Future)
+### Metrics
 
-Planned monitoring capabilities:
-- Execution rate and latency
-- Docker operation metrics
-- Workspace preparation times
-- Job success/failure rates
-- Resource utilization (CPU, memory, disk)
-- Container lifecycle metrics
+Metrics are exported via OTLP to the OTel Collector and stored in Prometheus:
+- Execution rate and latency per pipeline
+- Job success/failure counts by pipeline and stage
+- Workspace preparation and Docker pull times
+- Container lifecycle counts
 
 ## Security Considerations
 

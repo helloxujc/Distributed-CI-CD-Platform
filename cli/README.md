@@ -253,7 +253,7 @@ cicd report --pipeline default --run 1 --stage build --job compile
 - `--stage` - Stage name to report on. Requires `--run`
 - `--job` - Job name to report on. Requires `--stage`
 
-**Output**: YAML-formatted report printed to stdout. The level of detail depends on which options are provided — from a summary of all runs down to a single job.
+**Output**: YAML-formatted report printed to stdout. The level of detail depends on which options are provided — from a summary of all runs down to a single job. Run-level output includes a `trace-id` field that can be used to locate the end-to-end trace in Grafana Tempo.
 
 **API Gateway Endpoints**:
 
