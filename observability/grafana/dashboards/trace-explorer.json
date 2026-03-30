@@ -68,7 +68,7 @@
 
     {
       "datasource": { "type": "tempo", "uid": "tempo" },
-      "description": "Searches Tempo for traces from execution-service where the root span's run.number attribute matches the Run Number variable. Results show one row per trace. Click the Trace ID cell to open that trace in Tempo Explore, or copy the value into the Trace ID variable above to view it in the span hierarchy panel below.",
+      "description": "Searches Tempo for traces from execution-service where the root span's run.number attribute matches the Run Number variable. Results show one row per trace. Click '▼ Load Span Hierarchy' on any Trace ID to load it into the span hierarchy panel below. Click 'Open Full Trace in Tempo' to open it in Tempo Explore.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -91,6 +91,11 @@
               {
                 "id": "links",
                 "value": [
+                  {
+                    "title": "▼ Load Span Hierarchy",
+                    "url": "/d/trace-explorer?var-trace_id=${__data.fields.traceID}&from=${__from}&to=${__to}",
+                    "targetBlank": false
+                  },
                   {
                     "internal": {
                       "datasourceUid": "tempo",

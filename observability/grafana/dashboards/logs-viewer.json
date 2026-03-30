@@ -79,7 +79,7 @@
         "allValue": ".*",
         "current": {},
         "datasource": { "type": "prometheus", "uid": "prometheus" },
-        "definition": "label_values(cicd_job_duration_seconds{pipeline=\"$pipeline\", stage=\"$stage\"}, job)",
+        "definition": "label_values(cicd_job_duration_seconds{pipeline=\"$pipeline\", stage=\"$stage\"}, job_name)",
         "hide": 0,
         "includeAll": true,
         "label": "Job",
@@ -87,7 +87,7 @@
         "name": "job",
         "options": [],
         "query": {
-          "query": "label_values(cicd_job_duration_seconds{pipeline=\"$pipeline\", stage=\"$stage\"}, job)",
+          "query": "label_values(cicd_job_duration_seconds{pipeline=\"$pipeline\", stage=\"$stage\"}, job_name)",
           "refId": "StandardVariableQuery"
         },
         "refresh": 2,

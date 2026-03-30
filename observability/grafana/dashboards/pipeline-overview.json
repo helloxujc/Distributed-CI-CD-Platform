@@ -221,7 +221,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum by(pipeline) (rate(cicd_pipeline_duration_seconds_sum[$__rate_interval])) / sum by(pipeline) (rate(cicd_pipeline_duration_seconds_count[$__rate_interval]))",
+          "expr": "sum by(pipeline) (cicd_pipeline_duration_seconds_sum) / sum by(pipeline) (cicd_pipeline_duration_seconds_count)",
           "legendFormat": "{{pipeline}}",
           "refId": "A"
         }
@@ -359,11 +359,33 @@
       "type": "table",
       "transformations": [
         {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": false
+          }
+        },
+        {
           "id": "organize",
           "options": {
             "excludeByName": {
               "id": true,
-              "tsNs": true
+              "tsNs": true,
+              "labelTypes": true,
+              "detected_level": true,
+              "flags": true,
+              "observed_timestamp": true,
+              "scope_name": true,
+              "service_name": true,
+              "severity_number": true,
+              "severity_text": true,
+              "spanId": true,
+              "span_id": true,
+              "telemetry_sdk_language": true,
+              "telemetry_sdk_name": true,
+              "telemetry_sdk_version": true,
+              "traceId": true
             },
             "indexByName": {
               "Time": 0,
