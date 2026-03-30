@@ -685,7 +685,7 @@ class ExecutionServiceTest {
     Counter counter = meterRegistry.find("cicd.job.runs")
         .tag("pipeline", "my-pipeline")
         .tag("stage", "build")
-        .tag("job", "compile")
+        .tag("job_name", "compile")
         .tag("status", "success")
         .counter();
     assertThat(counter).isNotNull();
@@ -706,7 +706,7 @@ class ExecutionServiceTest {
     Counter counter = meterRegistry.find("cicd.job.runs")
         .tag("pipeline", "my-pipeline")
         .tag("stage", "build")
-        .tag("job", "compile")
+        .tag("job_name", "compile")
         .tag("status", "failure")
         .counter();
     assertThat(counter).isNotNull();
@@ -733,7 +733,7 @@ class ExecutionServiceTest {
     Counter counter = meterRegistry.find("cicd.job.runs")
         .tag("pipeline", "my-pipeline")
         .tag("stage", "build")
-        .tag("job", "test")
+        .tag("job_name", "test")
         .tag("status", "skipped")
         .counter();
     assertThat(counter).isNotNull();
@@ -754,7 +754,7 @@ class ExecutionServiceTest {
     Timer timer = meterRegistry.find("cicd.job.duration")
         .tag("pipeline", "my-pipeline")
         .tag("stage", "build")
-        .tag("job", "compile")
+        .tag("job_name", "compile")
         .timer();
     assertThat(timer).isNotNull();
     assertThat(timer.count()).isEqualTo(1L);
@@ -778,7 +778,7 @@ class ExecutionServiceTest {
     service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE).block();
 
     Timer timer = meterRegistry.find("cicd.job.duration")
-        .tag("job", "test")
+        .tag("job_name", "test")
         .timer();
     assertThat(timer).isNull();
   }
