@@ -1,7 +1,7 @@
 image:
   repository: cs7580cteamcicd
   tag: latest
-  pullPolicy: IfNotPresent
+  pullPolicy: Always
 
 postgres:
   enabled: true
