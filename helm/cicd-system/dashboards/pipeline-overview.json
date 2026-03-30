@@ -296,6 +296,34 @@
             ]
           },
           {
+            "matcher": { "id": "byName", "options": "branch" },
+            "properties": [
+              { "id": "custom.width", "value": 160 },
+              { "id": "displayName", "value": "Branch" }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "commit" },
+            "properties": [
+              { "id": "custom.width", "value": 100 },
+              { "id": "displayName", "value": "Commit" }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "status" },
+            "properties": [
+              { "id": "custom.width", "value": 90 },
+              { "id": "displayName", "value": "Status" }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "duration_ms" },
+            "properties": [
+              { "id": "custom.width", "value": 110 },
+              { "id": "displayName", "value": "Duration (ms)" }
+            ]
+          },
+          {
             "matcher": { "id": "byName", "options": "Line" },
             "properties": [
               { "id": "custom.width", "value": 400 },
@@ -321,7 +349,7 @@
         {
           "datasource": { "type": "loki", "uid": "loki" },
           "editorMode": "code",
-          "expr": "{service_name=\"execution-service\"} | pipeline != \"\" | run_no != \"\"",
+          "expr": "{service_name=\"cicd-execution-service\"} | pipeline != \"\" | run_no != \"\" | status != \"\" | duration_ms != \"\"",
           "queryType": "instant",
           "refId": "A",
           "legendFormat": ""
@@ -341,8 +369,12 @@
               "Time": 0,
               "pipeline": 1,
               "run_no": 2,
-              "trace_id": 3,
-              "Line": 4
+              "branch": 3,
+              "commit": 4,
+              "status": 5,
+              "duration_ms": 6,
+              "trace_id": 7,
+              "Line": 8
             },
             "renameByName": {}
           }
