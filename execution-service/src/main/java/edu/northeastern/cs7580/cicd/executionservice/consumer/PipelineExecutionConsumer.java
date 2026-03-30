@@ -13,6 +13,7 @@ import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import java.nio.file.Path;
 import org.apache.logging.log4j.internal.annotation.SuppressFBWarnings;
+import org.slf4j.MDC;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -138,6 +139,11 @@ public class PipelineExecutionConsumer {
     try (Tracer.SpanInScope scope = tracer.withSpan(rootSpan.start())) {
       persistenceService.updateTraceId(message.getRunId(), rootSpan.context().traceId()).block();
 
+      MDC.put("pipeline", message.getPipelineName());
+      MDC.put("run_no", String.valueOf(message.getRunNo()));
+      MDC.put("branch", message.getGitMetadata().getBranch());
+      MDC.put("commit", message.getGitMetadata().getCommitHash());
+
       Path workspacePath = null;
       try {
         workspacePath = workspaceService.prepareWorkspace(message.getGitMetadata());
@@ -168,6 +174,10 @@ public class PipelineExecutionConsumer {
             .block();
 
       } finally {
+        MDC.remove("pipeline");
+        MDC.remove("run_no");
+        MDC.remove("branch");
+        MDC.remove("commit");
         if (workspacePath != null) {
           workspaceService.cleanupWorkspace(workspacePath);
         }
