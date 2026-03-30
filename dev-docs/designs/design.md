@@ -5,11 +5,12 @@
 1. [Overview](#overview)
 2. [Architecture Overview](#architecture-overview)
 3. [System Components](#system-components)
-4. [Data Model](#data-model)
-5. [Key Workflows](#key-workflows)
-6. [Configuration Validation](#configuration-validation)
-7. [Error Handling](#error-handling)
-8. [Deployment Models](#deployment-models)
+4. [Observability Stack](#5-observability-stack)
+5. [Data Model](#data-model)
+6. [Key Workflows](#key-workflows)
+7. [Configuration Validation](#configuration-validation)
+8. [Error Handling](#error-handling)
+9. [Deployment Models](#deployment-models)
 
 ---
 
@@ -29,6 +30,7 @@ definitions, Docker container execution, and comprehensive reporting capabilitie
 - **Simple and maintainable**: Avoid unnecessary complexity
 - **Flexible reporting**: Track and query pipeline execution history
 - **Phase-based development**: Support both local and remote execution
+- **Observability**: Distributed tracing, metrics, and structured log aggregation across all services
 
 ### Architecture Philosophy
 
@@ -48,7 +50,7 @@ This system uses a **microservices architecture** where:
 **Development Phases:**
 
 - **Phase 1**: All microservices run locally (localhost, different ports)
-- **Phase 2**: All microservices run remotely (cloud/server, same architecture)
+- **Phase 2**: All microservices run remotely (cloud/server, same architecture) with full-stack observability (distributed tracing, metrics, structured log aggregation)
 
 **Note:** The CLI is considered a client tool and runs on the developer's machine in both phases.
 ---
@@ -57,14 +59,20 @@ This system uses a **microservices architecture** where:
 
 ### Port Allocation
 
-| Service           | Port  | Purpose                                     |
-|-------------------|-------|---------------------------------------------|
-| API Gateway       | 8080  | Main entry point for CLI                    |
-| Execution Service | 8081  | Pipeline execution and Docker orchestration |
-| Report Service    | 8082  | Query and report generation                 |
-| PostgreSQL        | 5432  | Persistent data storage                     |
-| RabbitMQ (AMQP)   | 5672  | Async message queue for pipeline execution  |
-| RabbitMQ Mgmt UI  | 15672 | RabbitMQ management console                 |
+| Service                  | Port  | Purpose                                     |
+|--------------------------|-------|---------------------------------------------|
+| API Gateway              | 8080  | Main entry point for CLI                    |
+| Execution Service        | 8081  | Pipeline execution and Docker orchestration |
+| Report Service           | 8082  | Query and report generation                 |
+| PostgreSQL               | 5432  | Persistent data storage                     |
+| RabbitMQ (AMQP)          | 5672  | Async message queue for pipeline execution  |
+| RabbitMQ Mgmt UI         | 15672 | RabbitMQ management console                 |
+| Grafana                  | 3000  | Unified observability dashboards            |
+| Prometheus               | 9090  | Metrics storage and query                   |
+| Loki                     | 3100  | Log aggregation                             |
+| Tempo                    | 3200  | Distributed trace storage                   |
+| OTel Collector (gRPC)    | 4317  | OTLP signal ingestion from services         |
+| OTel Collector (HTTP)    | 4318  | OTLP signal ingestion from services         |
 
 ### Phase 1: Local Microservices
 
@@ -717,6 +725,57 @@ database query.
 
 ---
 
+### 5. Observability Stack
+
+All three microservices (API Gateway, Execution Service, Report Service) are instrumented with OpenTelemetry and emit traces, metrics, and structured logs to a shared collector.
+
+**Signal flow:**
+
+```
+Services (OTel Java Agent + Logback Appender)
+    │  OTLP (gRPC :4317 / HTTP :4318)
+    ▼
+OpenTelemetry Collector
+    ├── traces  → Grafana Tempo  (:3200)
+    ├── metrics → Prometheus     (:9090)  (remote write)
+    └── logs    → Grafana Loki   (:3100)  (OTLP HTTP)
+                        ▲
+                        │  all three datasources
+                   Grafana (:3000)
+```
+
+**Distributed Tracing (Tempo)**
+
+- The OTel Java agent auto-instruments Spring WebFlux, RabbitMQ, and R2DBC
+- Trace context is propagated end-to-end from CLI request through RabbitMQ consumer into Docker job container logs (MDC)
+- Each pipeline run stores its `trace_id` in the `pipeline_runs` table (Flyway migration `V5__add_trace_id_to_pipeline_runs.sql`)
+- `cicd report` output includes `trace-id` so a run can be located directly in Tempo
+
+**Metrics (Prometheus)**
+
+- The Execution Service emits custom counters and timers per pipeline, stage, and job via the OTel Metrics API
+- API Gateway and Report Service expose standard Spring Boot / JVM metrics via Micrometer + OTel bridge
+- The OTel Collector remote-writes all metrics to Prometheus
+
+**Structured Logging (Loki)**
+
+- All services install an OTel Logback appender (`OtelLogbackInstaller`) at startup to forward structured JSON logs via OTLP
+- `DockerExecutor` streams container stdout/stderr to SLF4J with MDC fields (`pipeline`, `run_no`, `job`) so container logs land in Loki tagged `source=container`
+- Logs are queryable in Grafana by pipeline name, run number, job name, or log level
+
+**Grafana Dashboards** (`observability/grafana/dashboards/`)
+
+| Dashboard | File | Description |
+|-----------|------|-------------|
+| Pipeline Overview | `pipeline-overview.json` | Aggregated run counts, success/failure rates, duration trends |
+| Stage & Job Breakdown | `stage-job-breakdown.json` | Per-stage and per-job execution time and status |
+| Logs Viewer | `logs-viewer.json` | Full-text log search across services and containers |
+| Trace Explorer | `trace-explorer.json` | End-to-end trace search and waterfall view via Tempo |
+
+Datasources (Prometheus, Loki, Tempo) and dashboards are auto-provisioned via `observability/grafana/datasources/` and `observability/grafana/dashboards/` on container startup. No manual Grafana setup is required.
+
+---
+
 ## Data Model
 
 ### Entity Relationship Diagram
@@ -743,6 +802,7 @@ PIPELINE_RUNS {
     varchar     status
     varchar     git_branch
     varchar     git_hash       "40-char SHA-1"
+    varchar     trace_id       "OTel trace ID for Grafana Tempo correlation"
     timestamptz start_time
     timestamptz end_time
     timestamptz created_at

@@ -356,6 +356,8 @@ curl http://localhost:8082/api/v1/report/pipelines/default/runs/1/stages/build/j
 - **PostgreSQL R2DBC driver**: Reactive PostgreSQL connectivity
 - **Lombok**: Reduce boilerplate code
 - **SLF4J + Logback**: Logging infrastructure
+- **OpenTelemetry Java Agent**: Distributed tracing and metrics instrumentation
+- **OTel Logback Appender**: Forwards structured logs via OTLP to the OTel Collector
 
 ### Testing
 
@@ -364,7 +366,13 @@ curl http://localhost:8082/api/v1/report/pipelines/default/runs/1/stages/build/j
 - **Mockito**: Mocking framework for unit tests
 - **Reactor Test (StepVerifier)**: Testing reactive streams
 
-## Logging
+## Observability
+
+The Report Service is instrumented with the OpenTelemetry Java agent. Trace context propagated from the API Gateway is continued here, linking report queries back to the originating CLI request in Grafana Tempo.
+
+Structured logs are forwarded to Grafana Loki via the OTel Logback appender (`OtelLogbackInstaller`). Standard Spring Boot / JVM metrics are exported via OTLP to the OTel Collector and stored in Prometheus.
+
+Report responses include a `trace-id` field at the run level, sourced from the `trace_id` column written by the Execution Service. This allows a pipeline run to be located directly in Grafana Tempo.
 
 **Log Levels**:
 - `INFO`: Incoming report requests

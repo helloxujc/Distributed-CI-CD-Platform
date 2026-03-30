@@ -16,8 +16,8 @@ This system addresses the need for a flexible CI/CD solution that supports both 
 
 ### Development Phases
 
-**Phase 1**: All system components run locally on the developer's machine ✅  
-**Phase 2**: Distributed architecture with remote component execution and local CLI ✅
+**Phase 1**: All system components run locally on the developer's machine ✅
+**Phase 2**: Distributed architecture with remote component execution, local CLI, and full-stack observability (distributed tracing, metrics, structured log aggregation) ✅
 
 ## Current Features ✅
 
@@ -171,6 +171,48 @@ cicd report --pipeline default --run 1 --stage build --job compile
 - Run numbers and sequences
 - Stage and job execution details
 - Job output logs and exit codes
+- `trace-id` for correlating a run directly in Grafana Tempo
+
+### Observability
+
+The system ships with a full observability stack covering traces, metrics, and logs across all three microservices.
+
+**Distributed Tracing (OpenTelemetry + Tempo)**
+- All services (API Gateway, Execution Service, Report Service) are instrumented with the OpenTelemetry Java agent
+- Traces propagate end-to-end from CLI request through execution and into Docker job containers
+- `cicd report` output includes a `trace-id` field so any run can be correlated directly in Grafana Tempo
+
+**Metrics (OpenTelemetry + Prometheus)**
+- Services export OTLP metrics to the OTel Collector, which remote-writes to Prometheus
+- Execution Service emits custom counters and timers per pipeline run, stage, and job
+
+**Structured Logging (OTel Logback + Loki)**
+- All services use an OTel Logback appender to forward structured JSON logs via OTLP
+- Docker container stdout/stderr is streamed with MDC context (pipeline, run number, job name) and stored in Loki
+- Logs are queryable by `run_no`, `pipeline`, `job`, and `source=container`
+
+**Grafana Dashboards**
+Four pre-provisioned dashboards are available at `http://localhost:3000` (no login required):
+
+| Dashboard | Description |
+|-----------|-------------|
+| Pipeline Overview | Aggregated run counts, success/failure rates, and duration trends |
+| Stage & Job Breakdown | Per-stage and per-job execution time and status |
+| Logs Viewer | Structured log search across all services and container output |
+| Trace Explorer | End-to-end trace search and waterfall view via Tempo |
+
+**Observability Stack Ports**
+
+| Service | Port | Purpose |
+|---------|------|---------|
+| Grafana | 3000 | Unified observability UI |
+| Prometheus | 9090 | Metrics storage and query |
+| Loki | 3100 | Log aggregation |
+| Tempo | 3200 | Distributed trace storage |
+| OTel Collector (gRPC) | 4317 | OTLP ingestion from services |
+| OTel Collector (HTTP) | 4318 | OTLP ingestion from services |
+
+All observability services start automatically with `docker-compose up -d`.
 
 ### Microservices Architecture
 
@@ -202,6 +244,14 @@ The system operates as a distributed architecture with the following components:
 - Live status queries (returns `RUNNING`/`PENDING` states for active pipelines)
 - Per-pipeline, per-run, per-stage, and per-job reporting
 - PostgreSQL-backed execution record retrieval
+- Includes `trace-id` in run output for direct correlation in Grafana Tempo
+
+**Observability Stack**
+- **OpenTelemetry Collector** — Receives OTLP signals (traces, metrics, logs) from all services and routes them to Tempo, Prometheus, and Loki
+- **Prometheus** — Stores and queries metrics (port 9090); fed via OTel Collector remote write
+- **Loki** — Log aggregation (port 3100); receives structured service logs and container stdout/stderr
+- **Tempo** — Distributed trace backend (port 3200); stores end-to-end traces from all services
+- **Grafana** — Unified observability UI (port 3000) with four pre-provisioned dashboards
 
 **RabbitMQ**
 - Decouples pipeline submission from execution (durable topic exchange)
@@ -912,13 +962,19 @@ See the **[Developer Guide](dev-docs/developer-guide.md)** for build commands, r
 - **Docker**: Container runtime for isolated job execution
 - **Kubernetes**: Container orchestration platform for service deployment
 - **Helm**: Kubernetes package manager for templated service deployment
+- **OpenTelemetry (OTel Java Agent + Logback Appender)**: Distributed tracing, metrics, and structured log export across all services
+- **OpenTelemetry Collector**: OTLP signal ingestion and routing to backends
+- **Prometheus**: Metrics storage and query
+- **Grafana Loki**: Log aggregation (service logs + container stdout/stderr)
+- **Grafana Tempo**: Distributed trace backend
+- **Grafana**: Unified observability dashboards (Pipeline Overview, Stage/Job Breakdown, Logs Viewer, Trace Explorer)
 
 ### Testing
 
 - **JUnit 5**: Testing framework
 - **AssertJ**: Fluent assertions
 - **Mockito**: Mocking framework
-- **BATS**: Bash Automated Testing System for integration tests
+- **BATS**: Bash Automated Testing System for CLI and observability integration tests
 - **Spring Test**: Spring Boot test support
 
 ## Configuration Examples
@@ -1034,6 +1090,15 @@ jobs:
 - Error messages point to exact location in YAML
 - Format: `file:line:column: ERROR, message`
 - Many IDEs support clicking these to jump to location
+
+**Grafana shows no data after a pipeline run:**
+- Wait ~30 seconds for the OTel Collector to batch-flush telemetry and Prometheus to complete a scrape cycle
+- Verify the collector is running: `docker ps | grep otel-collector`
+- Check collector logs: `docker logs cicd-otel-collector`
+
+**`trace-id` missing from `cicd report` output:**
+- Trace ID is populated only after the execution-service processes the run; allow the run to reach a terminal state first
+- Ensure all services have `OTEL_EXPORTER_OTLP_ENDPOINT` configured (set automatically by `docker-compose up -d`)
 
 ## Contributing
 
