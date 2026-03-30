@@ -119,7 +119,7 @@
         {
           "datasource": { "type": "tempo", "uid": "tempo" },
           "queryType": "traceql",
-          "query": "{resource.service.name = \"execution-service\" && span.run.number =~ \"$run_no\"}",
+          "query": "{resource.service.name = \"cicd-execution-service\" && span.run.number =~ \"$run_no\"}",
           "limit": 20,
           "tableType": "traces",
           "refId": "A"

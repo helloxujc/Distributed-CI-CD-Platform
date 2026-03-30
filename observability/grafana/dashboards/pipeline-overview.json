@@ -349,7 +349,7 @@
         {
           "datasource": { "type": "loki", "uid": "loki" },
           "editorMode": "code",
-          "expr": "{service_name=\"execution-service\"} | pipeline != \"\" | run_no != \"\" | status != \"\" | duration_ms != \"\"",
+          "expr": "{service_name=\"cicd-execution-service\"} | pipeline != \"\" | run_no != \"\" | status != \"\" | duration_ms != \"\"",
           "queryType": "instant",
           "refId": "A",
           "legendFormat": ""

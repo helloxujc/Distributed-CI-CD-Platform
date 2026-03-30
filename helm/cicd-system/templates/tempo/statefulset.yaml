@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
         - name: tempo
-          image: grafana/tempo:latest
+          image: grafana/tempo:2.7.2
           args: ["-config.file=/etc/tempo/tempo-config.yaml"]
           ports:
             - name: http

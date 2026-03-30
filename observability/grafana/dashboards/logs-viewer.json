@@ -120,7 +120,7 @@
         {
           "datasource": { "type": "loki", "uid": "loki" },
           "editorMode": "code",
-          "expr": "{service_name=\"execution-service\"} | pipeline != \"\" | run_no != \"\" | pipeline =~ \"$pipeline\" | run_no =~ \"$run_no\" | stage =~ \"$stage\" | job =~ \"$job\"",
+          "expr": "{service_name=\"cicd-execution-service\"} | pipeline != \"\" | run_no != \"\" | pipeline =~ \"$pipeline\" | run_no =~ \"$run_no\" | stage =~ \"$stage\" | job =~ \"$job\"",
           "queryType": "range",
           "refId": "A",
           "legendFormat": ""

@@ -33,6 +33,8 @@ spec:
               mountPath: /etc/grafana/provisioning/datasources
             - name: dashboards-config
               mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboards-json
+              mountPath: /etc/grafana/provisioning/dashboards/json
             - name: grafana-storage
               mountPath: /var/lib/grafana
           resources:
@@ -62,6 +64,9 @@ spec:
             items:
               - key: dashboards.yaml
                 path: dashboards.yaml
+        - name: dashboards-json
+          configMap:
+            name: grafana-dashboards
         - name: grafana-storage
           persistentVolumeClaim:
             claimName: grafana-pvc
