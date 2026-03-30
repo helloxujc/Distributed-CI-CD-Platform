@@ -101,7 +101,7 @@ setup() {
   [[ "$output" != *'"result":[]'* ]]
   [[ "$output" == *'"pipeline":"good-pipeline"'* ]]
   [[ "$output" == *'"stage"'* ]]
-  [[ "$output" == *'"job"'* ]]
+  [[ "$output" == *'"job_name"'* ]]
   [[ "$output" == *'"status":"success"'* ]]
 }
 
