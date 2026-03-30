@@ -265,6 +265,17 @@ public class ExecutionService {
         .tag("pipeline", pipelineName)
         .register(meterRegistry)
         .record(durationNanos, TimeUnit.NANOSECONDS);
+
+    MDC.put("pipeline", pipelineName);
+    MDC.put("run_no", String.valueOf(runNo));
+    MDC.put("status", statusLabel);
+    MDC.put("duration_ms", String.valueOf(TimeUnit.NANOSECONDS.toMillis(durationNanos)));
+    log.info("Pipeline run completed: pipeline={}, runNo={}, status={}", pipelineName, runNo,
+        statusLabel);
+    MDC.remove("pipeline");
+    MDC.remove("run_no");
+    MDC.remove("status");
+    MDC.remove("duration_ms");
   }
 
   /**
@@ -373,6 +384,7 @@ public class ExecutionService {
               .tag("pipeline", pipelineName)
               .tag("stage", stage.getStageName())
               .tag("job", job.getName())
+              .tag("run_no", String.valueOf(runNo))
               .tag("status", toStatusLabel(jobResult.getStatus()))
               .register(meterRegistry)
               .increment();
@@ -381,6 +393,7 @@ public class ExecutionService {
                 .tag("pipeline", pipelineName)
                 .tag("stage", stage.getStageName())
                 .tag("job", job.getName())
+                .tag("run_no", String.valueOf(runNo))
                 .register(meterRegistry)
                 .record(System.nanoTime() - jobStartNanos, TimeUnit.NANOSECONDS);
           }
@@ -394,6 +407,7 @@ public class ExecutionService {
           Timer.builder("cicd.stage.duration")
               .tag("pipeline", pipelineName)
               .tag("stage", stage.getStageName())
+              .tag("run_no", String.valueOf(runNo))
               .register(meterRegistry)
               .record(System.nanoTime() - stageStartNanos, TimeUnit.NANOSECONDS);
         }
