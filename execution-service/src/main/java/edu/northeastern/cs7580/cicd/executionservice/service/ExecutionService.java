@@ -383,7 +383,7 @@ public class ExecutionService {
           Counter.builder("cicd.job.runs")
               .tag("pipeline", pipelineName)
               .tag("stage", stage.getStageName())
-              .tag("job", job.getName())
+              .tag("job_name", job.getName())
               .tag("run_no", String.valueOf(runNo))
               .tag("status", toStatusLabel(jobResult.getStatus()))
               .register(meterRegistry)
@@ -392,7 +392,7 @@ public class ExecutionService {
             Timer.builder("cicd.job.duration")
                 .tag("pipeline", pipelineName)
                 .tag("stage", stage.getStageName())
-                .tag("job", job.getName())
+                .tag("job_name", job.getName())
                 .tag("run_no", String.valueOf(runNo))
                 .register(meterRegistry)
                 .record(System.nanoTime() - jobStartNanos, TimeUnit.NANOSECONDS);

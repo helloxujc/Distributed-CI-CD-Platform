@@ -61,6 +61,7 @@
         "defaults": {
           "color": { "mode": "palette-classic" },
           "mappings": [],
+          "min": 0,
           "noValue": "No data",
           "thresholds": {
             "mode": "absolute",
@@ -94,7 +95,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum by(stage) (rate(cicd_stage_duration_seconds_sum{pipeline=\"$pipeline\", run_no=~\"$run_no\"}[$__rate_interval])) / sum by(stage) (rate(cicd_stage_duration_seconds_count{pipeline=\"$pipeline\", run_no=~\"$run_no\"}[$__rate_interval]))",
+          "expr": "sum by(stage) (cicd_stage_duration_seconds_sum{pipeline=\"$pipeline\", run_no=~\"$run_no\"}) / sum by(stage) (cicd_stage_duration_seconds_count{pipeline=\"$pipeline\", run_no=~\"$run_no\"})",
           "instant": true,
           "legendFormat": "{{stage}}",
           "refId": "A"
@@ -111,6 +112,7 @@
         "defaults": {
           "color": { "mode": "palette-classic" },
           "mappings": [],
+          "min": 0,
           "noValue": "No data",
           "thresholds": {
             "mode": "absolute",
@@ -144,9 +146,9 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum by(stage, job) (rate(cicd_job_duration_seconds_sum{pipeline=\"$pipeline\", run_no=~\"$run_no\"}[$__rate_interval])) / sum by(stage, job) (rate(cicd_job_duration_seconds_count{pipeline=\"$pipeline\", run_no=~\"$run_no\"}[$__rate_interval]))",
+          "expr": "sum by(stage, job_name) (cicd_job_duration_seconds_sum{pipeline=\"$pipeline\", run_no=~\"$run_no\"}) / sum by(stage, job_name) (cicd_job_duration_seconds_count{pipeline=\"$pipeline\", run_no=~\"$run_no\"})",
           "instant": true,
-          "legendFormat": "{{stage}} / {{job}}",
+          "legendFormat": "{{stage}} / {{job_name}}",
           "refId": "A"
         }
       ],
@@ -197,17 +199,17 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum by(stage, job) (cicd_job_runs_total{pipeline=\"$pipeline\", run_no=~\"$run_no\", status=\"success\"})",
+          "expr": "sum by(stage, job_name) (cicd_job_runs_total{pipeline=\"$pipeline\", run_no=~\"$run_no\", status=\"success\"})",
           "instant": true,
-          "legendFormat": "✓ {{stage}} / {{job}}",
+          "legendFormat": "✓ {{stage}} / {{job_name}}",
           "refId": "success"
         },
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum by(stage, job) (cicd_job_runs_total{pipeline=\"$pipeline\", run_no=~\"$run_no\", status=\"failure\"})",
+          "expr": "sum by(stage, job_name) (cicd_job_runs_total{pipeline=\"$pipeline\", run_no=~\"$run_no\", status=\"failure\"})",
           "instant": true,
-          "legendFormat": "✗ {{stage}} / {{job}}",
+          "legendFormat": "✗ {{stage}} / {{job_name}}",
           "refId": "failure"
         }
       ],
