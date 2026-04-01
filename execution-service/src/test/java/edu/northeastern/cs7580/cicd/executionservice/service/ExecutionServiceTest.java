@@ -74,7 +74,9 @@ class ExecutionServiceTest {
   @BeforeEach
   void setUp() {
     meterRegistry = new SimpleMeterRegistry();
-    service = new ExecutionService(dockerExecutor, persistenceService, tracer, meterRegistry);
+    ParallelStageExecutor parallelStageExecutor =
+        new ParallelStageExecutor(dockerExecutor, persistenceService, tracer, meterRegistry);
+    service = new ExecutionService(persistenceService, parallelStageExecutor, tracer, meterRegistry);
 
     // Tracer stubs — span fluent API returns the same mock span
     when(tracer.nextSpan()).thenReturn(span);
