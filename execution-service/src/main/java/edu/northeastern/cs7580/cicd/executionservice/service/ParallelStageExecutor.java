@@ -170,6 +170,8 @@ public class ParallelStageExecutor {
    */
   List<List<Job>> computeWaves(List<Job> stageJobs,
                                Map<String, List<String>> jobDependencies) {
+    Map<String, List<String>> deps =
+        (jobDependencies != null) ? jobDependencies : Collections.emptyMap();
     Map<String, Integer> waveIndex = new HashMap<>();
     Map<String, Job> jobsByName = new HashMap<>();
     for (Job job : stageJobs) {
@@ -177,7 +179,7 @@ public class ParallelStageExecutor {
     }
 
     for (Job job : stageJobs) {
-      assignWave(job.getName(), jobDependencies, jobsByName, waveIndex);
+      assignWave(job.getName(), deps, jobsByName, waveIndex);
     }
 
     int maxWave = waveIndex.values().stream().mapToInt(Integer::intValue).max().orElse(0);
