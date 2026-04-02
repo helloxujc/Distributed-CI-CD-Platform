@@ -39,7 +39,8 @@ import picocli.CommandLine;
  *   <li>{@link ExitCodes#OK} — status printed successfully</li>
  *   <li>{@link ExitCodes#INVALID_CLI_ARGUMENTS} — option validation failure</li>
  *   <li>{@link ExitCodes#CONFIG_VALIDATION_ERROR} — pipeline or run not found (HTTP 404)</li>
- *   <li>{@link ExitCodes#RUNTIME_EXECUTION_ERROR} — API Gateway unreachable or unexpected error</li>
+ *   <li>{@link ExitCodes#RUNTIME_EXECUTION_ERROR} — API Gateway unreachable or unexpected
+ *       error</li>
  * </ul>
  */
 @CommandLine.Command(
@@ -154,7 +155,9 @@ public final class StatusCommand implements Callable<Integer> {
   /**
    * Transforms the flat API response into a stage/job nested map for YAML rendering.
    *
-   * <p>Input (from JSON): {@code {pipeline-name, run-no, status, stages: [{name, status, jobs: [...]}]}}
+   * <p>Input (from JSON):
+   * {@code {pipeline-name, run-no, status, stages: [{name, status, jobs: [...]}]}}
+   *
    * <p>Output: {@code {build: {status: SUCCESS, compile: {status: SUCCESS}, ...}, ...}}
    */
   @SuppressWarnings("unchecked")

@@ -8,7 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import edu.northeastern.cs7580.cicd.executionservice.config.RabbitMQConfig;
+import edu.northeastern.cs7580.cicd.executionservice.config.RabbitMqConfig;
 import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionMessage;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionRequest;
@@ -117,8 +117,8 @@ class ExecutionControllerTest {
         .expectStatus().isEqualTo(HttpStatus.ACCEPTED);
 
     verify(rabbitTemplate).convertAndSend(
-        eq(RabbitMQConfig.EXCHANGE_NAME),
-        eq(RabbitMQConfig.ROUTING_KEY),
+        eq(RabbitMqConfig.EXCHANGE_NAME),
+        eq(RabbitMqConfig.ROUTING_KEY),
         eq(ENQUEUED_MESSAGE));
   }
 

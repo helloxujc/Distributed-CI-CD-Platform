@@ -17,14 +17,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class OtelLogbackInstaller implements InitializingBean {
 
-    private final OpenTelemetry openTelemetry;
+  private final OpenTelemetry openTelemetry;
 
-    public OtelLogbackInstaller(OpenTelemetry openTelemetry) {
-        this.openTelemetry = openTelemetry;
-    }
+  public OtelLogbackInstaller(OpenTelemetry openTelemetry) {
+    this.openTelemetry = openTelemetry;
+  }
 
-    @Override
-    public void afterPropertiesSet() {
-        OpenTelemetryAppender.install(openTelemetry);
-    }
+  @Override
+  public void afterPropertiesSet() {
+    OpenTelemetryAppender.install(openTelemetry);
+  }
 }

@@ -81,7 +81,8 @@ public class PipelineExecutionMessage {
 
   /**
    * Pre-created stage and job DB ids, produced by
-   * {@link edu.northeastern.cs7580.cicd.executionservice.service.ExecutionPersistenceService#preCreateStagesAndJobs}.
+   * {@link edu.northeastern.cs7580.cicd.executionservice.service.ExecutionPersistenceService
+   * #preCreateStagesAndJobs}.
    *
    * <p>Structure: {@code stageName → { "__stageRunId__" → stageId, jobName → jobId, … }}.
    * The consumer passes this map directly to the execution logic so it can UPDATE

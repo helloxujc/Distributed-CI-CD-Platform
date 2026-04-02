@@ -3,7 +3,6 @@ package edu.northeastern.cs7580.cicd.executionservice.service;
 import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionMessage;
 import edu.northeastern.cs7580.cicd.executionservice.entity.PipelineRunEntity;
-import edu.northeastern.cs7580.cicd.executionservice.executor.DockerExecutor;
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionResult;
 import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import edu.northeastern.cs7580.cicd.executionservice.model.JobResult;
@@ -17,12 +16,14 @@ import io.micrometer.core.instrument.Timer;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import java.nio.file.Path;
-import java.util.concurrent.TimeUnit;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.logging.log4j.internal.annotation.SuppressFBWarnings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,27 +33,28 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 /**
- * Orchestrates sequential pipeline execution and persists results to the database.
+ * Orchestrates parallel pipeline execution and persists results to the database.
  *
  * <p><b>Execution Flow:</b>
  * <ol>
  *   <li>Upsert the pipeline definition row in {@code pipelines}</li>
  *   <li>Insert a {@code pipeline_runs} row with {@code status=RUNNING}</li>
  *   <li>Pre-create all stage/job rows as {@code PENDING} (for immediate UI visibility)</li>
- *   <li>For each stage: transition {@code PENDING → RUNNING}, execute all jobs,
- *       then update to {@code SUCCESS} or {@code FAILED}</li>
- *   <li>For each job: transition {@code PENDING → RUNNING}, execute in Docker,
- *       then update to {@code SUCCESS} or {@code FAILED}; skipped jobs go
- *       directly from {@code PENDING} to {@code FAILED} without a {@code RUNNING}
- *       transition</li>
+ *   <li>For each stage: transition {@code PENDING → RUNNING}, delegate job execution
+ *       to {@link ParallelStageExecutor}, then update to {@code SUCCESS} or
+ *       {@code FAILED}</li>
+ *   <li>Within each stage, {@link ParallelStageExecutor} groups jobs into dependency
+ *       waves and runs each wave concurrently; skipped jobs go directly from
+ *       {@code PENDING} to {@code FAILED} without a {@code RUNNING} transition</li>
  *   <li>Update the {@code pipeline_runs} row with the final status and
  *       {@code end_time}</li>
  * </ol>
  *
- * <p><b>Fail-fast Behaviour:</b>
- * If any non-optional job fails (i.e., not marked {@code failures: true}),
- * all subsequent jobs are marked {@link JobStatus#SKIPPED}.
- * Execution does not abort mid-loop — every job always produces a result entry.
+ * <p><b>Failure Behaviour:</b>
+ * Within a stage, a failed job causes only its direct and transitive dependents
+ * to be skipped. Independent jobs in later waves are unaffected. If any
+ * non-optional job fails across the entire stage, all subsequent stages are
+ * fully skipped.
  *
  * <p><b>Fail-open DB Writes:</b>
  * All database operations are delegated to {@link ExecutionPersistenceService}, which
@@ -61,10 +63,10 @@ import reactor.core.scheduler.Schedulers;
  * and the returned {@link ExecutionResult} carries {@code runNumber=0}.
  *
  * <p><b>Blocking Operations:</b>
- * {@link DockerExecutor} uses a synchronous library. The entire
- * {@link #executeWithWorkspace} loop is therefore offloaded to
+ * {@link ParallelStageExecutor} uses a synchronous Docker library. The entire
+ * {@link #executeWithWorkspace} method is offloaded to
  * {@link Schedulers#boundedElastic()} so it never blocks the R2DBC event loop.
- * Persistence calls inside that loop use {@code .block()} safely because the
+ * Persistence calls inside that method use {@code .block()} safely because the
  * method already runs on a bounded-elastic thread.
  *
  * <p><b>Thread Safety:</b>
@@ -73,7 +75,8 @@ import reactor.core.scheduler.Schedulers;
  */
 @SuppressFBWarnings(
     value = "EI_EXPOSE_REP2",
-    justification = "ExecutionPersistenceService and Tracer are Spring-managed singleton beans; "
+    justification = "ExecutionPersistenceService, ParallelStageExecutor, Tracer, and "
+        + "MeterRegistry are Spring-managed singleton beans; "
         + "storing the references is intentional and safe."
 )
 @Service
@@ -83,25 +86,25 @@ public class ExecutionService {
   private static final String SKIPPED_MESSAGE = "Job skipped due to previous job failure";
   private static final String STAGE_RUN_ID_KEY = "__stageRunId__";
 
-  private final DockerExecutor dockerExecutor;
   private final ExecutionPersistenceService persistenceService;
+  private final ParallelStageExecutor parallelStageExecutor;
   private final Tracer tracer;
   private final MeterRegistry meterRegistry;
 
   /**
    * Constructs an {@code ExecutionService} with the required collaborators.
    *
-   * @param dockerExecutor     executes individual jobs inside Docker containers
-   * @param persistenceService writes and updates execution records in PostgreSQL
-   * @param tracer             Micrometer tracer for creating stage and job spans
-   * @param meterRegistry      Micrometer registry for recording pipeline, stage, and job metrics
+   * @param persistenceService   writes and updates execution records in PostgreSQL
+   * @param parallelStageExecutor executes jobs within a stage using parallel wave scheduling
+   * @param tracer               Micrometer tracer for creating stage spans
+   * @param meterRegistry        Micrometer registry for recording pipeline and stage metrics
    */
-  public ExecutionService(DockerExecutor dockerExecutor,
-                          ExecutionPersistenceService persistenceService,
+  public ExecutionService(ExecutionPersistenceService persistenceService,
+                          ParallelStageExecutor parallelStageExecutor,
                           Tracer tracer,
                           MeterRegistry meterRegistry) {
-    this.dockerExecutor = dockerExecutor;
     this.persistenceService = persistenceService;
+    this.parallelStageExecutor = parallelStageExecutor;
     this.tracer = tracer;
     this.meterRegistry = meterRegistry;
   }
@@ -279,8 +282,8 @@ public class ExecutionService {
   }
 
   /**
-   * Iterates over every stage and job in the plan, running each job in Docker and
-   * recording the outcome using the pre-created DB row IDs in {@code idMap}.
+   * Iterates over every stage in the plan, delegating job execution within each
+   * stage to {@link ParallelStageExecutor} and recording stage-level outcomes.
    *
    * <p>This method is intentionally synchronous. It is always invoked via
    * {@code Mono.fromCallable(...).subscribeOn(Schedulers.boundedElastic())}
@@ -288,18 +291,19 @@ public class ExecutionService {
    * this method use {@code .block()} safely because the method already runs on
    * a bounded-elastic thread.
    *
-   * <p>A job is skipped (without executing) when:
-   * <ul>
-   *   <li>An earlier job has already failed ({@code pipelineFailed == true}), or</li>
-   *   <li>One or more of the job's declared dependencies did not complete
-   *       successfully and are not marked {@code failures: true}.</li>
-   * </ul>
+   * <p>Stages execute sequentially. If any non-optional job fails in a stage,
+   * {@code pipelineFailed} is set and all subsequent stages are entirely skipped.
+   * Within a stage, {@link ParallelStageExecutor} ensures that only the direct
+   * and transitive dependents of a failed job are skipped — independent jobs
+   * in later waves continue to run.
    *
    * @param plan          the execution plan
    * @param workspacePath path to the cloned repository workspace
    * @param idMap         stage name → ({@code "__stageRunId__"} → stage DB id,
    *                      job name → job DB id); produced by
    *                      {@link ExecutionPersistenceService#preCreateStagesAndJobs}
+   * @param pipelineName  pipeline name for logging and metrics
+   * @param runNo         run number for logging and metrics
    * @return the complete execution result
    */
   private ExecutionResult executeWithWorkspace(ExecutionPlan plan,
@@ -307,10 +311,10 @@ public class ExecutionService {
                                                Map<String, Map<String, Long>> idMap,
                                                String pipelineName,
                                                int runNo) {
-    List<JobResult> jobResults = new ArrayList<>();
-    Map<String, JobStatus> jobStatusMap = new HashMap<>();
-    boolean pipelineFailed = false;
-    String failedJobName = null;
+    List<JobResult> allJobResults = new ArrayList<>();
+    Map<String, JobStatus> statusMap = new ConcurrentHashMap<>();
+    AtomicBoolean pipelineFailed = new AtomicBoolean(false);
+    AtomicReference<String> failedJobName = new AtomicReference<>(null);
 
     log.info("Starting pipeline execution: {} stage(s)", plan.getStages().size());
 
@@ -318,7 +322,7 @@ public class ExecutionService {
       Map<String, Long> stageIds = idMap.getOrDefault(stage.getStageName(), Map.of());
       Long stageRunId = stageIds.get(STAGE_RUN_ID_KEY);
       boolean stageFailed = false;
-      boolean stageSkipped = pipelineFailed;
+      boolean stageSkipped = pipelineFailed.get();
       long stageStartNanos = System.nanoTime();
 
       Span stageSpan = tracer.nextSpan()
@@ -330,72 +334,35 @@ public class ExecutionService {
           persistenceService.markStageRunning(stageRunId).block();
         }
 
-        Map<String, Job> jobsByName = new HashMap<>();
-        for (Job job : stage.getJobs()) {
-          jobsByName.put(job.getName(), job);
-        }
+        if (stageSkipped) {
+          for (Job job : stage.getJobs()) {
+            Long jobRunId = stageIds.get(job.getName());
+            persistenceService.updateJobRun(jobRunId, ExecutionStatus.FAILED).block();
+            JobResult skipped = skippedResult(job.getName());
+            allJobResults.add(skipped);
+            statusMap.put(job.getName(), JobStatus.SKIPPED);
+            log.info("Job '{}' skipped", job.getName());
+          }
+          stageFailed = true;
+        } else {
+          List<JobResult> stageResults = parallelStageExecutor.executeStage(
+              stage, plan.getJobDependencies(), workspacePath,
+              stageIds, statusMap, pipelineName, runNo);
+          allJobResults.addAll(stageResults);
 
-        for (Job job : stage.getJobs()) {
-          Long jobRunId = stageIds.get(job.getName());
-          JobResult jobResult;
-          long jobStartNanos = System.nanoTime();
-
-          Span jobSpan = tracer.nextSpan()
-              .name("job.execute")
-              .tag("job.name", job.getName());
-          try (Tracer.SpanInScope jobScope = tracer.withSpan(jobSpan.start())) {
-
-            if (pipelineFailed || !canRun(job, jobStatusMap, jobsByName)) {
-              jobResult = skippedResult(job.getName());
-              log.info("Job '{}' skipped", job.getName());
-            } else {
-              MDC.put("pipeline", pipelineName);
-              MDC.put("run_no", String.valueOf(runNo));
-              MDC.put("stage", stage.getStageName());
-              MDC.put("job", job.getName());
-              try {
-                persistenceService.markJobRunning(jobRunId).block();
-                log.info("Executing job '{}'", job.getName());
-                jobResult = runInDocker(job, workspacePath);
-                log.info("Job '{}' finished: {}", job.getName(), jobResult.getStatus());
-
-                if (jobResult.getStatus() == JobStatus.FAILED && !job.isFailures()) {
-                  pipelineFailed = true;
-                  stageFailed = true;
-                  failedJobName = job.getName();
-                }
-              } finally {
-                MDC.remove("pipeline");
-                MDC.remove("run_no");
-                MDC.remove("stage");
-                MDC.remove("job");
+          Map<String, Job> jobsByName = new HashMap<>();
+          for (Job job : stage.getJobs()) {
+            jobsByName.put(job.getName(), job);
+          }
+          for (JobResult result : stageResults) {
+            if (result.getStatus() == JobStatus.FAILED) {
+              Job job = jobsByName.get(result.getJobName());
+              if (job != null && !job.isFailures()) {
+                pipelineFailed.set(true);
+                stageFailed = true;
+                failedJobName.compareAndSet(null, result.getJobName());
               }
             }
-
-            jobSpan.tag("job.status", jobResult.getStatus().name());
-          } finally {
-            jobSpan.end();
-          }
-
-          jobResults.add(jobResult);
-          jobStatusMap.put(job.getName(), jobResult.getStatus());
-          persistenceService.updateJobRun(jobRunId, toDbStatus(jobResult.getStatus())).block();
-          Counter.builder("cicd.job.runs")
-              .tag("pipeline", pipelineName)
-              .tag("stage", stage.getStageName())
-              .tag("job_name", job.getName())
-              .tag("run_no", String.valueOf(runNo))
-              .tag("status", toStatusLabel(jobResult.getStatus()))
-              .register(meterRegistry)
-              .increment();
-          if (jobResult.getStatus() != JobStatus.SKIPPED) {
-            Timer.builder("cicd.job.duration")
-                .tag("pipeline", pipelineName)
-                .tag("stage", stage.getStageName())
-                .tag("job_name", job.getName())
-                .tag("run_no", String.valueOf(runNo))
-                .register(meterRegistry)
-                .record(System.nanoTime() - jobStartNanos, TimeUnit.NANOSECONDS);
           }
         }
 
@@ -418,44 +385,21 @@ public class ExecutionService {
       }
     }
 
-    boolean success = !pipelineFailed;
+    boolean success = !pipelineFailed.get();
     if (success) {
       log.info("All jobs completed successfully");
     }
 
     return ExecutionResult.builder()
-        .jobResults(jobResults)
+        .jobResults(allJobResults)
         .success(success)
-        .failedJobName(failedJobName)
+        .failedJobName(failedJobName.get())
         .build();
   }
 
   /**
-   * Delegates job execution to {@link DockerExecutor} and wraps any thrown
-   * exception in a {@link JobStatus#FAILED} result so the caller never has to
-   * handle exceptions.
-   *
-   * @param job           the job to execute
-   * @param workspacePath path to the cloned repository workspace
-   * @return the job result; never {@code null}
-   */
-  private JobResult runInDocker(Job job, Path workspacePath) {
-    try {
-      return dockerExecutor.executeJob(job, workspacePath);
-    } catch (Exception e) {
-      log.error("Docker error for job '{}': {}", job.getName(), e.getMessage(), e);
-      return JobResult.builder()
-          .jobName(job.getName())
-          .status(JobStatus.FAILED)
-          .output("Docker execution error: " + e.getMessage())
-          .exitCode(1)
-          .executionTime(Duration.ZERO)
-          .build();
-    }
-  }
-
-  /**
-   * Builds a {@link JobStatus#SKIPPED} result for a job that was not executed.
+   * Builds a {@link JobStatus#SKIPPED} result for a job that was not executed
+   * because its entire stage was skipped.
    *
    * @param jobName the name of the skipped job
    * @return a skipped {@link JobResult}
@@ -468,69 +412,6 @@ public class ExecutionService {
         .exitCode(0)
         .executionTime(null)
         .build();
-  }
-
-  /**
-   * Returns {@code true} if all of the job's declared dependencies are satisfied.
-   *
-   * <p>A job with no {@code needs} declaration is always eligible to run. A
-   * dependency absent from {@code statusMap} is treated as
-   * {@link JobStatus#SKIPPED}, which causes the dependent job to be skipped
-   * unless the dependency is marked {@code failures: true}.
-   *
-   * @param job       the job whose eligibility is being checked
-   * @param statusMap map of job name → completed status for jobs already run
-   * @param jobsByName map of job name → job definition for the current stage
-   * @return {@code true} if the job may execute
-   */
-  private boolean canRun(Job job, Map<String, JobStatus> statusMap, Map<String, Job> jobsByName) {
-    List<String> needs = job.getNeeds();
-    if (needs == null || needs.isEmpty()) {
-      return true;
-    }
-    return needs.stream()
-        .allMatch(dep -> {
-          JobStatus status = statusMap.getOrDefault(dep, JobStatus.SKIPPED);
-          if (status == JobStatus.COMPLETED) {
-            return true;
-          }
-          Job depJob = jobsByName.get(dep);
-          return depJob != null && depJob.isFailures();
-        });
-  }
-
-  /**
-   * Maps a {@link JobStatus} to the {@link ExecutionStatus} stored in the database.
-   *
-   * <p>Mapping rules:
-   * <ul>
-   *   <li>{@link JobStatus#COMPLETED} → {@link ExecutionStatus#SUCCESS}</li>
-   *   <li>All other statuses → {@link ExecutionStatus#FAILED}</li>
-   * </ul>
-   *
-   * @param status the job status to convert
-   * @return the corresponding DB execution status
-   */
-  private static ExecutionStatus toDbStatus(JobStatus status) {
-    return status == JobStatus.COMPLETED
-        ? ExecutionStatus.SUCCESS
-        : ExecutionStatus.FAILED;
-  }
-
-  /**
-   * Maps a {@link JobStatus} to a short label string for use as a metric tag.
-   *
-   * @param status the job status to convert
-   * @return {@code "success"}, {@code "failure"}, {@code "skipped"}, or the
-   *         lower-cased status name for any other value
-   */
-  private static String toStatusLabel(JobStatus status) {
-    return switch (status) {
-      case COMPLETED -> "success";
-      case FAILED -> "failure";
-      case SKIPPED -> "skipped";
-      default -> status.name().toLowerCase();
-    };
   }
 
   /**
