@@ -1,6 +1,6 @@
 package edu.northeastern.cs7580.cicd.executionservice.consumer;
 
-import edu.northeastern.cs7580.cicd.executionservice.config.RabbitMQConfig;
+import edu.northeastern.cs7580.cicd.executionservice.config.RabbitMqConfig;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionMessage;
 import edu.northeastern.cs7580.cicd.executionservice.service.ExecutionPersistenceService;
 import edu.northeastern.cs7580.cicd.executionservice.service.ExecutionService;
@@ -13,9 +13,9 @@ import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import java.nio.file.Path;
 import org.apache.logging.log4j.internal.annotation.SuppressFBWarnings;
-import org.slf4j.MDC;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 /**
  * RabbitMQ consumer that executes pipeline runs asynchronously.
  *
- * <p>Listens on {@link RabbitMQConfig#QUEUE_NAME} for {@link PipelineExecutionMessage}
+ * <p>Listens on {@link RabbitMqConfig#QUEUE_NAME} for {@link PipelineExecutionMessage}
  * objects published by the HTTP endpoint after validating and enqueuing a run request.
  * Each message represents one complete pipeline run to execute.</p>
  *
@@ -40,17 +40,19 @@ import org.springframework.stereotype.Component;
  * </ol>
  *
  * <h2>Error Handling</h2>
+ *
  * <p>If an unexpected exception occurs at any point, the run is marked
  * {@code FAILED} with an internal error message so users can query the
  * status via {@code cicd status} and know to file an issue. The run is
  * never left permanently {@code PENDING} or {@code RUNNING}.</p>
  *
  * <h2>Threading</h2>
+ *
  * <p>This listener runs on a RabbitMQ listener thread (concurrency configured
  * in {@code application.yml}). Blocking calls are safe here — unlike the
  * WebFlux event loop, listener threads are not shared reactor threads.</p>
  *
- * @see RabbitMQConfig
+ * @see RabbitMqConfig
  * @see ExecutionService#executeFromMessage
  */
 @SuppressFBWarnings(
@@ -124,7 +126,7 @@ public class PipelineExecutionConsumer {
    *
    * @param message the pipeline execution message published by the HTTP endpoint
    */
-  @RabbitListener(queues = RabbitMQConfig.QUEUE_NAME)
+  @RabbitListener(queues = RabbitMqConfig.QUEUE_NAME)
   public void consume(PipelineExecutionMessage message) {
     log.info("Picked up pipeline run: runId={}, runNo={}, pipeline={}",
         message.getRunId(), message.getRunNo(), message.getPipelineName());

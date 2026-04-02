@@ -1,6 +1,6 @@
 package edu.northeastern.cs7580.cicd.executionservice.controller;
 
-import edu.northeastern.cs7580.cicd.executionservice.config.RabbitMQConfig;
+import edu.northeastern.cs7580.cicd.executionservice.config.RabbitMqConfig;
 import edu.northeastern.cs7580.cicd.executionservice.dto.GitMetadata;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionMessage;
 import edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionRequest;
@@ -168,8 +168,8 @@ public class ExecutionController {
               .flatMap(message -> Mono.fromCallable(() -> {
                 // Publish to RabbitMQ — roll back DB records if this fails
                 rabbitTemplate.convertAndSend(
-                    RabbitMQConfig.EXCHANGE_NAME,
-                    RabbitMQConfig.ROUTING_KEY,
+                    RabbitMqConfig.EXCHANGE_NAME,
+                    RabbitMqConfig.ROUTING_KEY,
                     message);
                 logger.info(
                     "Enqueued pipeline run (ID: {}) run_no={} pipeline={}",

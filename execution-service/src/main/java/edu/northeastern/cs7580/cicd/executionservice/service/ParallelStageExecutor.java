@@ -276,6 +276,14 @@ public class ParallelStageExecutor {
         persistenceService.updateJobRun(jobRunId, ExecutionStatus.FAILED).block();
         JobResult skipped = skippedResult(job.getName());
         statusMap.put(job.getName(), JobStatus.SKIPPED);
+        Counter.builder("cicd.job.runs")
+            .tag("pipeline", pipelineName)
+            .tag("stage", stageName)
+            .tag("job_name", job.getName())
+            .tag("run_no", String.valueOf(runNo))
+            .tag("status", "skipped")
+            .register(meterRegistry)
+            .increment();
         futures.add(CompletableFuture.completedFuture(skipped));
         log.info("Job '{}' skipped", job.getName());
       } else {

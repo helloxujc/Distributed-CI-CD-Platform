@@ -76,7 +76,8 @@ class ExecutionServiceTest {
     meterRegistry = new SimpleMeterRegistry();
     ParallelStageExecutor parallelStageExecutor =
         new ParallelStageExecutor(dockerExecutor, persistenceService, tracer, meterRegistry);
-    service = new ExecutionService(persistenceService, parallelStageExecutor, tracer, meterRegistry);
+    service = new ExecutionService(
+        persistenceService, parallelStageExecutor, tracer, meterRegistry);
 
     // Tracer stubs — span fluent API returns the same mock span
     when(tracer.nextSpan()).thenReturn(span);
@@ -112,7 +113,7 @@ class ExecutionServiceTest {
   void executeSequential_jobFails_returnsFailedResult() {
     setupPersistence();
     setupStageWithJobs("build", List.of(job));
-    when(job.getName()).thenReturn("test");
+    when(job.getName()).thenReturn("compile");
     when(job.getNeeds()).thenReturn(null);
     when(job.isFailures()).thenReturn(false);
     JobResult failed = jobResult(JobStatus.FAILED);
@@ -121,7 +122,7 @@ class ExecutionServiceTest {
     StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
         .assertNext(result -> {
           assertThat(result.isSuccess()).isFalse();
-          assertThat(result.getFailedJobName()).isEqualTo("test");
+          assertThat(result.getFailedJobName()).isEqualTo("compile");
           assertThat(result.getRunNumber()).isEqualTo(3);
         })
         .verifyComplete();
@@ -140,7 +141,7 @@ class ExecutionServiceTest {
     when(job1.getNeeds()).thenReturn(null);
     when(job1.isFailures()).thenReturn(false);
     when(job2.getName()).thenReturn("test");
-    when(job2.getNeeds()).thenReturn(null);
+    when(job2.getNeeds()).thenReturn(List.of("compile"));
     when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.FAILED));
 
@@ -441,12 +442,12 @@ class ExecutionServiceTest {
     when(job2.getNeeds()).thenReturn(null);
     when(job2.isFailures()).thenReturn(false);
     when(job3.getName()).thenReturn("after");
-    when(job3.getNeeds()).thenReturn(null);
+    when(job3.getNeeds()).thenReturn(List.of("critical"));
 
     when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.FAILED));
     when(dockerExecutor.executeJob(eq(job2), eq(WORKSPACE)))
-        .thenReturn(jobResult(JobStatus.FAILED));
+        .thenReturn(jobResultNamed("critical", JobStatus.FAILED));
 
     StepVerifier.create(service.executeSequential(plan, GIT, "my-pipeline", WORKSPACE))
         .assertNext(result -> {
@@ -529,7 +530,7 @@ class ExecutionServiceTest {
     when(job1.getNeeds()).thenReturn(null);
     when(job1.isFailures()).thenReturn(false);
     when(job2.getName()).thenReturn("test");
-    when(job2.getNeeds()).thenReturn(null);
+    when(job2.getNeeds()).thenReturn(List.of("compile"));
     when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.FAILED));
 
@@ -612,8 +613,12 @@ class ExecutionServiceTest {
   }
 
   private JobResult jobResult(JobStatus status) {
+    return jobResultNamed("compile", status);
+  }
+
+  private JobResult jobResultNamed(String name, JobStatus status) {
     return JobResult.builder()
-        .jobName("compile")
+        .jobName(name)
         .status(status)
         .output(status == JobStatus.FAILED ? "error" : "ok")
         .exitCode(status == JobStatus.COMPLETED ? 0 : 1)
@@ -726,7 +731,7 @@ class ExecutionServiceTest {
     when(job1.getNeeds()).thenReturn(null);
     when(job1.isFailures()).thenReturn(false);
     when(job2.getName()).thenReturn("test");
-    when(job2.getNeeds()).thenReturn(null);
+    when(job2.getNeeds()).thenReturn(List.of("compile"));
     when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.FAILED));
 
@@ -773,7 +778,7 @@ class ExecutionServiceTest {
     when(job1.getNeeds()).thenReturn(null);
     when(job1.isFailures()).thenReturn(false);
     when(job2.getName()).thenReturn("test");
-    when(job2.getNeeds()).thenReturn(null);
+    when(job2.getNeeds()).thenReturn(List.of("compile"));
     when(dockerExecutor.executeJob(eq(job1), eq(WORKSPACE)))
         .thenReturn(jobResult(JobStatus.FAILED));
 

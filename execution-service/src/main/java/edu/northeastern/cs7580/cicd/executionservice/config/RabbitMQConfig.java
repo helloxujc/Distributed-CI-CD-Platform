@@ -38,10 +38,12 @@ import org.springframework.context.annotation.Configuration;
  * </pre>
  *
  * <h2>Durability</h2>
+ *
  * <p>Both the queue and the exchange are declared as durable so they survive
  * RabbitMQ broker restarts without losing enqueued messages.</p>
  *
  * <h2>Message Serialization</h2>
+ *
  * <p>A {@link Jackson2JsonMessageConverter} is registered so that
  * {@link edu.northeastern.cs7580.cicd.executionservice.dto.PipelineExecutionMessage}
  * objects are serialized to/from JSON automatically. The same converter is
@@ -49,7 +51,7 @@ import org.springframework.context.annotation.Configuration;
  * serialization.</p>
  */
 @Configuration
-public class RabbitMQConfig {
+public class RabbitMqConfig {
 
   /** Name of the durable queue that holds pending pipeline execution messages. */
   public static final String QUEUE_NAME = "pipeline.execution.queue";
