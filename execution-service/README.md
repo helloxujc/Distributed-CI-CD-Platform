@@ -1,6 +1,6 @@
 # Execution Service
 
-The Execution Service is the core orchestration component of the CI/CD pipeline system. It accepts execution requests from the API Gateway, validates the pipeline configuration, initializes database records, and publishes the execution to a RabbitMQ queue — returning `202 Accepted` immediately. An async consumer then clones the Git workspace, re-parses the pipeline YAML, and executes jobs in Docker containers. Stages run sequentially; jobs within a stage run concurrently using parallel wave scheduling.
+The Execution Service is the core orchestration component of the CI/CD pipeline system. It accepts execution requests from the API Gateway, validates the pipeline configuration, initializes database records, and publishes the execution to a RabbitMQ queue — returning `202 Accepted` immediately. An async consumer then clones the Git workspace, re-parses the pipeline YAML, and executes jobs sequentially inside Docker containers with fail-fast behavior.
 
 ## Overview
 
@@ -9,11 +9,10 @@ As part of the microservices architecture (Phase 2), the Execution Service decou
 ### Purpose
 
 - **Async Execution**: Non-blocking pipeline submission via RabbitMQ; returns 202 immediately
-- **Pipeline Orchestration**: Sequential stage execution with parallel job wave scheduling within each stage
+- **Pipeline Orchestration**: Sequential execution of jobs in topological order
 - **Workspace Management**: Git repository cloning and checkout for each execution
 - **Container Execution**: Isolated job execution in Docker containers
-- **Fail-Fast Behavior**: A failed job skips its dependents; independent jobs in later waves are unaffected. Full stage skip on any non-optional failure (overridden per job with `failures: true`)
-- **Thread Safety**: Concurrent job state tracked via `ConcurrentHashMap`, `AtomicBoolean`, and `AtomicReference`
+- **Fail-Fast Behavior**: Immediate pipeline termination on job failure (overridden per job with `failures: true`)
 - **Result Tracking**: Comprehensive execution results with job-level details
 - **Persistence**: Full execution history stored in PostgreSQL at pipeline, stage, and job levels
 
@@ -27,8 +26,7 @@ src/main/java/edu/northeastern/cs7580/cicd/executionservice/
 ├── controller/
 │   └── ExecutionController.java        # REST API endpoints
 ├── service/
-│   ├── ExecutionService.java           # Pipeline orchestration (stage loop + thread-safe state)
-│   ├── ParallelStageExecutor.java      # Parallel wave scheduling within a stage
+│   ├── ExecutionService.java           # Pipeline orchestration
 │   ├── ExecutionPersistenceService.java # Database writes (fail-open)
 │   └── WorkspaceService.java           # Git workspace preparation
 ├── executor/
@@ -79,12 +77,10 @@ The service uses an async publish-subscribe pattern via RabbitMQ:
 2. Clone Git repository and checkout branch/commit
 3. Re-parse pipeline YAML and create execution plan with topologically sorted jobs
 4. Mark run as `RUNNING`
-5. For each stage (sequential):
-   a. Group jobs into dependency waves via `ParallelStageExecutor`
-   b. Run all jobs within a wave concurrently using `CompletableFuture`
-   c. A failed job skips its direct/transitive dependents; independent jobs in later waves still run
-   d. If any non-optional job fails, all subsequent stages are fully skipped
-6. Clean up workspace; mark run as `SUCCESS` or `FAILED`
+5. Execute jobs one-by-one using Docker, updating DB status as each job progresses
+6. Stop on first failure (fail-fast), unless job has `failures: true`
+7. Mark remaining jobs as `SKIPPED`
+8. Clean up workspace; mark run as `SUCCESS` or `FAILED`
 
 ## API Endpoints
 
@@ -135,41 +131,22 @@ Use `GET /api/v1/status/{pipeline}/runs/{runNo}` (Report Service) to track progr
 
 ### ExecutionService
 
-Orchestrates pipeline execution across stages and delegates per-stage job execution to `ParallelStageExecutor`. All database writes are delegated to `ExecutionPersistenceService`.
+Orchestrates sequential pipeline execution with fail-fast behavior and delegates all database writes to `ExecutionPersistenceService`.
 
 **Responsibilities**:
 - Upsert pipeline definition and open a pipeline run record
 - Pre-create all stage/job rows as `PENDING` for immediate UI visibility
-- Iterate stages sequentially; delegate the inner job loop to `ParallelStageExecutor`
-- Track pipeline-level state with thread-safe types (`ConcurrentHashMap`, `AtomicBoolean`, `AtomicReference`)
-- Skip all subsequent stages if any non-optional job fails
-- Update DB status for each stage as execution progresses
-- Aggregate results into `ExecutionResult`
+- Execute jobs sequentially using DockerExecutor
+- Track job status (COMPLETED, FAILED, SKIPPED)
+- Mark remaining jobs as SKIPPED on failure
+- Update DB status for each stage and job as execution progresses
+- Aggregate results into ExecutionResult
 
 **Execution Rules**:
-- Stages always run one at a time (sequential outer loop)
-- Within a stage, jobs are grouped into dependency waves and run concurrently
-- A failed job causes its direct and transitive dependents to be skipped; independent jobs are unaffected
-- If any non-optional job fails across the entire stage, all subsequent stages are fully skipped
-- Jobs with `failures: true` never block downstream jobs regardless of outcome
-
-### ParallelStageExecutor
-
-Executes the jobs of a single stage using parallel wave scheduling.
-
-**Wave Scheduling**:
-- **Wave 0**: jobs with no `needs`
-- **Wave N**: jobs whose every declared dependency completed in waves 0…N-1
-- All jobs within a wave are dispatched concurrently via `CompletableFuture` on a dedicated cached thread pool
-- Waves execute sequentially — wave N only starts after wave N-1 is fully resolved
-
-**Responsibilities**:
-- Compute wave assignments from the job dependency graph
-- Dispatch each wave concurrently and collect results
-- Skip jobs whose dependencies were not satisfied
-- Update per-job DB rows (`PENDING → RUNNING → SUCCESS|FAILED`)
-- Restore MDC context on async threads for consistent log correlation
-- Record per-job metrics (counters and timers)
+- Jobs execute in dependency order (topological sort)
+- Each job waits for its dependencies to complete successfully
+- First job failure stops all remaining jobs, unless the job has `failures: true` — in that case execution continues with subsequent jobs
+- Skipped jobs receive SKIPPED status with informative message
 
 ### ExecutionPersistenceService
 

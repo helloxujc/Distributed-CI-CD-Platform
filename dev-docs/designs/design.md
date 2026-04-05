@@ -400,14 +400,9 @@ Execution Service (Spring Boot WebFlux Application)
 │
 ├── Service Layer (Business Logic)
 │   ├── ExecutionService
-│   │   ├── Orchestrates stage-sequential, job-parallel execution
-│   │   ├── Delegates per-stage job execution to ParallelStageExecutor
+│   │   ├── Orchestrates sequential job execution
 │   │   ├── Delegates DB writes to ExecutionPersistenceService
 │   │   └── Offloads blocking Docker execution to Schedulers.boundedElastic()
-│   ├── ParallelStageExecutor
-│   │   ├── Groups jobs into dependency waves (Wave 0 = no needs, Wave N = deps in waves 0…N-1)
-│   │   ├── Dispatches all jobs in a wave concurrently via CompletableFuture
-│   │   └── Skips only direct/transitive dependents of a failed job; independent jobs still run
 │   ├── ExecutionPersistenceService
 │   │   ├── Upsert pipeline definition row
 │   │   ├── Create / update pipeline_runs, stage_runs, job_runs rows
@@ -464,17 +459,14 @@ PipelineExecutionConsumer.consume(PipelineExecutionMessage)
   ├─ PipelineService.createExecutionPlan()                  ← re-parse YAML
   │
   └─ ExecutionService.executeFromMessage()
-        ├─ For each stage (sequential):
+        ├─ For each stage:
         │     ├─ markStageRunning
-        │     └─ ParallelStageExecutor.executeStage()
-        │           ├─ Compute dependency waves
-        │           └─ For each wave (sequential):
-        │                 ├─ For each job in wave (concurrent — CompletableFuture):
-        │                 │     ├─ canRun check → skip if deps not satisfied
-        │                 │     ├─ markJobRunning
-        │                 │     ├─ DockerExecutor.executeJob()   ← blocking
-        │                 │     └─ updateJobRun (SUCCESS / FAILED / SKIPPED)
-        │                 └─ allOf.join() — wait for full wave before next wave
+        │     ├─ For each job:
+        │     │     ├─ Dependency check (canRun)
+        │     │     ├─ markJobRunning
+        │     │     ├─ DockerExecutor.executeJob()          ← blocking
+        │     │     └─ updateJobRun (SUCCESS / FAILED / SKIPPED)
+        │     └─ updateStageRun
         │
         ├─ R2DBC: updatePipelineRun  (SUCCESS / FAILED)
         └─ [finally] WorkspaceService.cleanupWorkspace()
@@ -484,9 +476,11 @@ PipelineExecutionConsumer.consume(PipelineExecutionMessage)
 
 ---
 
-#### Failure Behaviour
+#### Fail-fast Behaviour
 
-Within a stage, a failed job causes only its direct and transitive dependents to be marked `SKIPPED`. Independent jobs in later waves are unaffected and still run. If any non-optional job fails across the entire stage, all jobs in all subsequent stages are fully skipped. Execution never aborts mid-loop — every job always produces a result entry. Skipped jobs transition directly `PENDING → FAILED` without a `RUNNING` transition. Jobs with `failures: true` are treated as successful for the purposes of dependency evaluation regardless of their actual exit code.
+If any job fails, all subsequent jobs within the pipeline are marked `SKIPPED`. Execution does not abort mid-loop —
+every job always produces a result entry. Skipped jobs transition directly `PENDING → FAILED` without a `RUNNING`
+transition.
 
 ---
 
