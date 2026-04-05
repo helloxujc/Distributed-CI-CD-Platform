@@ -1,3 +1,0 @@
-services:
-  execution-service:
-    image: cicd/execution-service:local
