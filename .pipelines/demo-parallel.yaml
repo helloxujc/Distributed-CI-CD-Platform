@@ -49,4 +49,3 @@ deploy-app:
       - echo "[deploy] deploying..."
       - sleep 1
       - echo "[deploy] done"
-  - needs: [job-package]
