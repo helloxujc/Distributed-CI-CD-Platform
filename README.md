@@ -235,8 +235,8 @@ The system operates as a distributed architecture with the following components:
 - Accepts pipeline execution requests and returns 202 Accepted immediately (port 8081)
 - Validates YAML and initializes DB records (`PENDING`) before publishing
 - Publishes execution messages to RabbitMQ for asynchronous processing
-- Consumer clones workspace, executes jobs sequentially via Docker, updates DB state
-- Fail-fast behavior per run (overridden per job with `failures: true`)
+- Consumer clones workspace, executes stages sequentially; jobs within each stage run concurrently via parallel wave scheduling
+- Failed job skips its dependents only; independent jobs in later waves still run. Full stage skip propagates to subsequent stages (overridden per job with `failures: true`)
 - Execution history persistence to PostgreSQL via R2DBC
 
 **Report Service**
@@ -416,7 +416,7 @@ The system uses a microservices architecture with clear separation of concerns:
 - Spring Boot application
 - Git workspace management (JGit)
 - Docker container execution
-- Sequential job processing with fail-fast
+- Parallel wave scheduling within each stage; stages run sequentially
 - Execution history persistence to PostgreSQL
 
 **Report Service** - Execution history
@@ -474,9 +474,9 @@ The execution system uses an asynchronous publish-subscribe architecture via Rab
 3. Consumer picks message from queue asynchronously
 4. Clone workspace and re-parse pipeline YAML
 5. Mark run as `RUNNING` in DB
-6. Execute jobs sequentially in Docker containers in dependency order
-7. Stop on first failure (fail-fast), unless job has `failures: true`
-8. Mark remaining jobs as `SKIPPED`
+6. For each stage (sequential): group jobs into dependency waves, run each wave concurrently via `CompletableFuture`
+7. A failed job skips its direct/transitive dependents; independent jobs in later waves are unaffected
+8. If any non-optional job fails, all subsequent stages are fully skipped
 9. Clean up workspace; mark run as `SUCCESS` or `FAILED`
 
 ### CLI Framework
