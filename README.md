@@ -517,7 +517,7 @@ Step-by-step instructions for evaluators to run all required examples after inst
 
 ### System Setup
 
-Follow the **[Non-Developer Guide](dev-docs/nondeveloper-guide.md)** to install Docker, download the release files (`docker-compose.yml` and the CLI), install the CLI, and start the services. Then return here for the evaluation examples.
+Follow the **[Non-Developer Guide](dev-docs/non-developer-guide.md)** to install Docker, download the release files (`docker-compose.yml` and the CLI), install the CLI, and start the services. Then return here for the evaluation examples.
 
 ---
 
@@ -872,7 +872,7 @@ Exit code: `1`
 
 ## Getting Started
 
-- **Non-developers** (no Java required): follow the **[Non-Developer Guide](dev-docs/nondeveloper-guide.md)** — install Docker, download the release, and run.
+- **Non-developers** (no Java required): follow the **[Non-Developer Guide](dev-docs/non-developer-guide.md)** — install Docker, download the release, and run.
 - **Developers** (building from source): follow the **[Developer Guide](dev-docs/developer-guide.md)** — prerequisites, build commands, service startup, and testing.
 
 ### Deployment Options

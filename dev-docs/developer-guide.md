@@ -84,6 +84,16 @@ To build only the fat JAR (without the launcher script):
 java -jar cli/build/libs/cicd.jar --help
 ```
 
+### Download Pre-built CLI (Alternative)
+
+To use a released CLI binary instead of building from source, download it from the latest GitHub release.
+
+```bash
+curl -L \
+  "https://github.com/CS7580-SEA-SP26/c-team/releases/latest/download/cicd-linux-x64.tar.gz" \
+  -o cicd-linux-x64.tar.gz
+```
+
 ### Build Individual Service JARs
 
 Each Spring Boot service has a bootJar task that produces a runnable JAR:

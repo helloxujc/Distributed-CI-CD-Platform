@@ -29,84 +29,11 @@ You should see something like `Docker version 26.1.3` and `Docker Compose versio
 
 Download `docker-compose.yml` and the CLI binary from the latest GitHub release.
 
-> **Note:** The steps below differ depending on whether the repository is public or private.
-> Our repository is currently **private**, so use the **Private repository** steps.
-
-### Public repository
-
 ```bash
-# 1) Download docker-compose.yml
 curl -L \
   "https://github.com/CS7580-SEA-SP26/c-team/releases/latest/download/docker-compose.yml" \
   -o docker-compose.yml
-
-# 2) Download CLI
-curl -L \
-  "https://github.com/CS7580-SEA-SP26/c-team/releases/latest/download/cicd-linux-x64.tar.gz" \
-  -o cicd-linux-x64.tar.gz
 ```
-
-### Private repository
-
-You need a GitHub personal access token with `repo` scope.
-Replace `ghp_your_token_here` with your actual token:
-
-```bash
-export GITHUB_TOKEN="ghp_your_token_here"
-OWNER="CS7580-SEA-SP26"
-REPO="c-team"
-CLI_ASSET="cicd-linux-x64.tar.gz"
-COMPOSE_ASSET="docker-compose.yml"
-
-# 1) Download docker-compose.yml
-COMPOSE_ID=$(curl -s \
-  -H "Authorization: Bearer $GITHUB_TOKEN" \
-  -H "Accept: application/vnd.github+json" \
-  "https://api.github.com/repos/$OWNER/$REPO/releases/latest" \
-  | python3 -c "import sys,json; assets=json.load(sys.stdin)['assets']; print(next(a['id'] for a in assets if a['name'] == '$COMPOSE_ASSET'))")
-
-curl -L \
-  -H "Authorization: Bearer $GITHUB_TOKEN" \
-  -H "Accept: application/octet-stream" \
-  "https://api.github.com/repos/$OWNER/$REPO/releases/assets/$COMPOSE_ID" \
-  -o docker-compose.yml
-
-# 2) Download CLI
-CLI_ID=$(curl -s \
-  -H "Authorization: Bearer $GITHUB_TOKEN" \
-  -H "Accept: application/vnd.github+json" \
-  "https://api.github.com/repos/$OWNER/$REPO/releases/latest" \
-  | python3 -c "import sys,json; assets=json.load(sys.stdin)['assets']; print(next(a['id'] for a in assets if a['name'] == '$CLI_ASSET'))")
-
-curl -L \
-  -H "Authorization: Bearer $GITHUB_TOKEN" \
-  -H "Accept: application/octet-stream" \
-  "https://api.github.com/repos/$OWNER/$REPO/releases/assets/$CLI_ID" \
-  -o "$CLI_ASSET"
-```
-
----
-
-## Install the CLI
-
-Extract and install the CLI binary you downloaded:
-
-```bash
-tar -xzf cicd-linux-x64.tar.gz
-sudo mv cicd-linux-x64 /opt/cicd
-echo 'export PATH="/opt/cicd:$PATH"' >> ~/.bashrc
-source ~/.bashrc
-```
-
-Verify the CLI is installed:
-
-```bash
-cicd --help
-```
-
-You should see a list of available commands printed.
-
----
 
 ## Start All Services
 

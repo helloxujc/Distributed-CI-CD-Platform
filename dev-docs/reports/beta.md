@@ -40,6 +40,6 @@
 
 ## Installation and Usage
 
-Follow the **[Non-Developer Guide](dev-docs/nondeveloper-guide.md)** or **[Developer Guide](dev-docs/developer-guide.md)** 
+Follow the **[Non-Developer Guide](dev-docs/non-developer-guide.md)** or **[Developer Guide](dev-docs/developer-guide.md)** 
 to install Docker, download the release files (`docker-compose.yml` and the CLI), install the CLI, and start the services.
 Follow the **[Evaluator Guide](../../README.md)** to run examples after installing the system.
