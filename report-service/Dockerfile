@@ -23,4 +23,8 @@ FROM eclipse-temurin:21-jre-alpine
 
 WORKDIR /app
 COPY --from=builder /workspace/report-service/build/libs/report-service.jar app.jar
+
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+USER appuser
+
 ENTRYPOINT ["java", "-jar", "app.jar"]
