@@ -1,9 +1,7 @@
 package edu.northeastern.cs7580.cicd.executionservice.config;
 
-import edu.northeastern.cs7580.cicd.executionservice.model.ExecutionStatus;
 import io.r2dbc.postgresql.PostgresqlConnectionConfiguration;
 import io.r2dbc.postgresql.PostgresqlConnectionFactory;
-import io.r2dbc.postgresql.codec.EnumCodec;
 import io.r2dbc.spi.ConnectionFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
@@ -17,13 +15,6 @@ import org.springframework.data.r2dbc.config.AbstractR2dbcConfiguration;
  * Extends {@link AbstractR2dbcConfiguration} to integrate with Spring Data R2DBC,
  * providing a fully reactive, non-blocking database connection for the execution service.</p>
  *
- * <h2>Codec Registration</h2>
- *
- * <p>
- * Registers an {@link EnumCodec} that maps the PostgreSQL {@code execution_status}
- * ENUM type to the Java {@link ExecutionStatus} enum, allowing Spring Data R2DBC to
- * read and write status columns without manual conversion.</p>
- *
  * <h2>Required Properties</h2>
  * <ul>
  *   <li>{@code spring.r2dbc.host} – database host</li>
@@ -35,8 +26,6 @@ import org.springframework.data.r2dbc.config.AbstractR2dbcConfiguration;
  *
  * @see AbstractR2dbcConfiguration
  * @see PostgresqlConnectionFactory
- * @see EnumCodec
- * @see ExecutionStatus
  */
 @Configuration
 public class R2dbcConfig extends AbstractR2dbcConfiguration {
@@ -72,13 +61,9 @@ public class R2dbcConfig extends AbstractR2dbcConfiguration {
   private String password;
 
   /**
-   * Builds a {@link PostgresqlConnectionFactory} with {@link EnumCodec} registered
-   * for the {@code execution_status} PostgreSQL ENUM.
+   * Builds a {@link PostgresqlConnectionFactory} for reactive PostgreSQL connectivity.
    *
-   * <p>The codec name {@code "execution_status"} must match the ENUM type name
-   * in PostgreSQL exactly (case-sensitive).</p>
-   *
-   * @return a configured {@link ConnectionFactory} for reactive PostgreSQL connectivity
+   * @return a configured {@link ConnectionFactory}
    */
   @Override
   public ConnectionFactory connectionFactory() {
@@ -89,11 +74,6 @@ public class R2dbcConfig extends AbstractR2dbcConfiguration {
             .database(database)
             .username(username)
             .password(password)
-            .codecRegistrar(
-                EnumCodec.builder()
-                    .withEnum("execution_status", ExecutionStatus.class)
-                    .build()
-            )
             .build()
     );
   }
