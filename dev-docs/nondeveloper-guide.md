@@ -43,4 +43,4 @@ the system.
 
 ## Kubernetes Usage
 
-If you plan to run the system on Kubernetes instead of Docker Compose, see the **[Kubernetes & Helm Guide](k8s-and-helm-guide.md)** for installation and deployment instructions.
+If you plan to run the system on Kubernetes instead of Docker Compose, see the **[Kubernetes & Helm Guide](k8s-helm-guide.md)** for installation and deployment instructions.
