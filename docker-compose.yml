@@ -68,7 +68,7 @@ services:
       - DB_PASSWORD=cicd
       - RABBITMQ_HOST=rabbitmq
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
-      - OTEL_SERVICE_NAME=execution-service
+      - OTEL_SERVICE_NAME=cicd-execution-service
       - OTEL_METRICS_EXPORTER=otlp
       - OTEL_LOGS_EXPORTER=otlp
     volumes:
