@@ -266,6 +266,7 @@ public class ParallelStageExecutor {
       mdcSnapshot = Collections.emptyMap();
     }
     final Map<String, String> callerMdc = mdcSnapshot;
+    final Span callerSpan = tracer.currentSpan();
 
     List<CompletableFuture<JobResult>> futures = new ArrayList<>();
 
@@ -289,7 +290,7 @@ public class ParallelStageExecutor {
       } else {
         CompletableFuture<JobResult> future = CompletableFuture.supplyAsync(
             () -> executeJobAsync(job, workspacePath, jobRunId,
-                stageName, pipelineName, runNo, callerMdc),
+                stageName, pipelineName, runNo, callerMdc, callerSpan),
             jobExecutor
         );
         futures.add(future);
@@ -341,7 +342,8 @@ public class ParallelStageExecutor {
                                     String stageName,
                                     String pipelineName,
                                     int runNo,
-                                    Map<String, String> mdcSnapshot) {
+                                    Map<String, String> mdcSnapshot,
+                                    Span parentSpan) {
     MDC.setContextMap(mdcSnapshot);
     MDC.put("pipeline", pipelineName);
     MDC.put("run_no", String.valueOf(runNo));
@@ -349,7 +351,7 @@ public class ParallelStageExecutor {
     MDC.put("job", job.getName());
 
     long jobStartNanos = System.nanoTime();
-    Span jobSpan = tracer.nextSpan()
+    Span jobSpan = (parentSpan != null ? tracer.nextSpan(parentSpan) : tracer.nextSpan())
         .name("job.execute")
         .tag("job.name", job.getName());
 
