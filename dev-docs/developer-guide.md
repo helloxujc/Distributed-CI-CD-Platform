@@ -225,7 +225,7 @@ See the **[Docker Compose Guide](docker-guide.md)** for full instructions on run
 
 ### Option 3: Kubernetes + Helm
 
-See the **[Kubernetes & Helm Guide](k8s-and-helm-guide.md)** for full instructions covering Helm deployment, raw manifest deployment, CLI connection, and Helm values reference.
+See the **[Kubernetes & Helm Guide](k8s-helm-guide.md)** for full instructions covering Helm deployment, raw manifest deployment, CLI connection, and Helm values reference.
 
 ---
 

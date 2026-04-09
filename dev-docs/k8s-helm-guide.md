@@ -64,7 +64,19 @@ sudo install minikube-linux-amd64 /usr/local/bin/minikube
 This configuration deploys all components — stateless services plus PostgreSQL and RabbitMQ —
 entirely inside the cluster. This is the recommended starting point.
 
-### Step 1 — Start your cluster
+### Step 1 — Download the Helm chart
+
+Download the packaged Helm chart from the latest GitHub release:
+
+```bash
+curl -L \
+  "https://github.com/CS7580-SEA-SP26/c-team/releases/latest/download/cicd-system-0.1.0.tgz" \
+  -o cicd-system.tgz
+```
+
+---
+
+### Step 2 — Start your cluster
 
 **minikube (local):**
 ```bash
@@ -78,10 +90,10 @@ kubectl cluster-info
 
 ---
 
-### Step 2 — Deploy with Helm
+### Step 3 — Deploy with Helm
 
 ```bash
-helm install cicd ./helm/cicd-system
+helm install cicd-system cicd-system.tgz
 ```
 
 That's it. The chart creates all Deployments, StatefulSets, Services, ConfigMaps, and Secrets
@@ -96,7 +108,7 @@ Wait until every pod shows `Running` and all containers are `Ready`.
 
 ---
 
-### Step 3 — Connect the CLI
+### Step 4 — Connect the CLI
 
 **minikube:**
 ```bash
