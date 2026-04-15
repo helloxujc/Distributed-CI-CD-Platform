@@ -825,6 +825,7 @@ JOB_RUNS {
     bigint      stage_run_id FK
     varchar     job_name
     varchar     status
+    boolean     failures
     timestamptz start_time
     timestamptz end_time
     timestamptz created_at
