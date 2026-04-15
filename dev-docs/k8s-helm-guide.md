@@ -93,7 +93,7 @@ kubectl cluster-info
 ### Step 3 — Deploy with Helm
 
 ```bash
-helm install cicd-system cicd-system.tgz
+helm install cicd-system cicd-system-0.1.0.tgz
 ```
 
 That's it. The chart creates all Deployments, StatefulSets, Services, ConfigMaps, and Secrets
